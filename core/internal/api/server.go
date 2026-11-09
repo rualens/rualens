@@ -51,10 +51,22 @@ func (s *Server) Handler() http.Handler {
 
 		r.Group(func(r chi.Router) {
 			r.Use(s.authenticate)
+			r.Get("/me", s.handle(s.me))
+			r.Post("/orgs", s.handle(s.createOrg))
+			r.Post("/invitations/{invitationID}/accept", s.handle(s.acceptInvitation))
+			r.Post("/invitations/{invitationID}/decline", s.handle(s.declineInvitation))
 
 			r.Route("/orgs/{orgID}", func(r chi.Router) {
 				r.Use(s.orgAccess)
+				r.Get("/", s.handle(s.getOrg))
+				r.With(requireRole(roleAdmin)).Patch("/", s.handle(s.updateOrg))
+				r.With(requireRole(roleOwner)).Delete("/", s.handle(s.deleteOrg))
 
+				r.Get("/members", s.handle(s.listMembers))
+				r.With(requireRole(roleOwner)).Patch("/members/{userID}", s.handle(s.updateMember))
+				r.Delete("/members/{userID}", s.handle(s.removeMember))
+				r.With(requireRole(roleAdmin)).Post("/invitations", s.handle(s.createInvitation))
+				r.With(requireRole(roleAdmin)).Delete("/invitations/{invitationID}", s.handle(s.deleteInvitation))
 
 
 

@@ -1,0 +1,376 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/mail"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/rualens/rualens/core/internal/auth"
+)
+
+type orgSummary struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+	Role string    `json:"role"`
+}
+
+type pendingInvitation struct {
+	ID      uuid.UUID `json:"id"`
+	OrgID   uuid.UUID `json:"org_id"`
+	OrgName string    `json:"org_name"`
+	Role    string    `json:"role"`
+}
+
+func (s *Server) me(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	u := auth.UserFrom(ctx)
+
+	orgs, err := collect(ctx, s, func(row pgx.Rows) (orgSummary, error) {
+		var o orgSummary
+		return o, row.Scan(&o.ID, &o.Name, &o.Role)
+	}, `SELECT o.id, o.name, m.role FROM memberships m JOIN organizations o ON o.id = m.org_id
+		WHERE m.user_id = $1 ORDER BY o.name`, u.ID)
+	if err != nil {
+		return err
+	}
+
+	invitations := []pendingInvitation{}
+	// Invitations are matched by email, which must be verified by the IdP.
+	if u.EmailVerified && u.Email != "" {
+		invitations, err = collect(ctx, s, func(row pgx.Rows) (pendingInvitation, error) {
+			var i pendingInvitation
+			return i, row.Scan(&i.ID, &i.OrgID, &i.OrgName, &i.Role)
+		}, `SELECT i.id, o.id, o.name, i.role FROM invitations i JOIN organizations o ON o.id = i.org_id
+			WHERE i.email = $1 AND NOT EXISTS (
+				SELECT 1 FROM memberships m WHERE m.org_id = i.org_id AND m.user_id = $2)
+			ORDER BY i.created_at`, u.Email, u.ID)
+		if err != nil {
+			return err
+		}
+	}
+	return writeJSON(w, http.StatusOK, map[string]any{
+		"user":         u,
+		"orgs":         orgs,
+		"invitations":  invitations,
+		"org_creation": s.cfg.AllowOrgCreation,
+	})
+}
+
+type orgInput struct {
+	Name string `json:"name"`
+}
+
+func (in *orgInput) validate() error {
+	in.Name = strings.TrimSpace(in.Name)
+	if in.Name == "" || len(in.Name) > 100 {
+		return badRequest("name must be between 1 and 100 characters")
+	}
+	return nil
+}
+
+func (s *Server) createOrg(w http.ResponseWriter, r *http.Request) error {
+	if !s.cfg.AllowOrgCreation {
+		return &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "organization creation is disabled"}
+	}
+	var in orgInput
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	if err := in.validate(); err != nil {
+		return err
+	}
+	ctx := r.Context()
+	var org orgSummary
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `INSERT INTO organizations (name) VALUES ($1) RETURNING id, name`, in.Name).
+			Scan(&org.ID, &org.Name); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'owner')`,
+			org.ID, auth.UserFrom(ctx).ID)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	org.Role = "owner"
+	return writeJSON(w, http.StatusCreated, org)
+}
+
+func (s *Server) getOrg(w http.ResponseWriter, r *http.Request) error {
+	o := orgFrom(r.Context())
+	var org struct {
+		ID        uuid.UUID `json:"id"`
+		Name      string    `json:"name"`
+		Role      string    `json:"role"`
+		CreatedAt time.Time `json:"created_at"`
+	}
+	if err := s.db.QueryRow(r.Context(), `SELECT id, name, created_at FROM organizations WHERE id = $1`, o.ID).
+		Scan(&org.ID, &org.Name, &org.CreatedAt); err != nil {
+		return err
+	}
+	org.Role = roleName(o.Role)
+	return writeJSON(w, http.StatusOK, org)
+}
+
+func (s *Server) updateOrg(w http.ResponseWriter, r *http.Request) error {
+	var in orgInput
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	if err := in.validate(); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(r.Context(), `UPDATE organizations SET name = $2 WHERE id = $1`,
+		orgFrom(r.Context()).ID, in.Name); err != nil {
+		return err
+	}
+	return s.getOrg(w, r)
+}
+
+func (s *Server) deleteOrg(w http.ResponseWriter, r *http.Request) error {
+	if _, err := s.db.Exec(r.Context(), `DELETE FROM organizations WHERE id = $1`, orgFrom(r.Context()).ID); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+type member struct {
+	UserID    uuid.UUID `json:"user_id"`
+	Email     string    `json:"email"`
+	Name      string    `json:"name"`
+	Role      string    `json:"role"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type invitation struct {
+	ID        uuid.UUID `json:"id"`
+	Email     string    `json:"email"`
+	Role      string    `json:"role"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (s *Server) listMembers(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	orgID := orgFrom(ctx).ID
+	members, err := collect(ctx, s, func(row pgx.Rows) (member, error) {
+		var m member
+		return m, row.Scan(&m.UserID, &m.Email, &m.Name, &m.Role, &m.CreatedAt)
+	}, `SELECT u.id, u.email, u.name, m.role, m.created_at FROM memberships m JOIN users u ON u.id = m.user_id
+		WHERE m.org_id = $1 ORDER BY m.created_at`, orgID)
+	if err != nil {
+		return err
+	}
+	invitations, err := collect(ctx, s, func(row pgx.Rows) (invitation, error) {
+		var i invitation
+		return i, row.Scan(&i.ID, &i.Email, &i.Role, &i.CreatedAt)
+	}, `SELECT id, email, role, created_at FROM invitations WHERE org_id = $1 ORDER BY created_at`, orgID)
+	if err != nil {
+		return err
+	}
+	return writeJSON(w, http.StatusOK, map[string]any{"members": members, "invitations": invitations})
+}
+
+func (s *Server) createInvitation(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Email string `json:"email"`
+		Role  string `json:"role"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	addr, err := mail.ParseAddress(strings.TrimSpace(in.Email))
+	if err != nil {
+		return badRequest("invalid email address")
+	}
+	rl, ok := parseRole(in.Role)
+	if !ok {
+		return badRequest("role must be viewer, admin or owner")
+	}
+	ctx := r.Context()
+	o := orgFrom(ctx)
+	if rl > o.Role {
+		return errForbidden
+	}
+	var inv invitation
+	err = s.db.QueryRow(ctx, `
+		INSERT INTO invitations (org_id, email, role, invited_by) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (org_id, email) DO UPDATE SET role = EXCLUDED.role
+		RETURNING id, email, role, created_at`,
+		o.ID, addr.Address, in.Role, auth.UserFrom(ctx).ID).Scan(&inv.ID, &inv.Email, &inv.Role, &inv.CreatedAt)
+	if err != nil {
+		return err
+	}
+	return writeJSON(w, http.StatusCreated, inv)
+}
+
+func (s *Server) deleteInvitation(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathUUID(r, "invitationID")
+	if err != nil {
+		return err
+	}
+	tag, err := s.db.Exec(r.Context(), `DELETE FROM invitations WHERE id = $1 AND org_id = $2`, id, orgFrom(r.Context()).ID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errNotFound
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Server) acceptInvitation(w http.ResponseWriter, r *http.Request) error {
+	return s.resolveInvitation(w, r, true)
+}
+
+func (s *Server) declineInvitation(w http.ResponseWriter, r *http.Request) error {
+	return s.resolveInvitation(w, r, false)
+}
+
+func (s *Server) resolveInvitation(w http.ResponseWriter, r *http.Request, accept bool) error {
+	id, err := pathUUID(r, "invitationID")
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	u := auth.UserFrom(ctx)
+	if !u.EmailVerified {
+		return &apiError{Status: http.StatusForbidden, Code: "email_unverified", Message: "verify your email address first"}
+	}
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		var orgID uuid.UUID
+		var roleName string
+		err := tx.QueryRow(ctx, `DELETE FROM invitations WHERE id = $1 AND email = $2 RETURNING org_id, role`,
+			id, u.Email).Scan(&orgID, &roleName)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNotFound
+		}
+		if err != nil || !accept {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, $3)
+			ON CONFLICT (org_id, user_id) DO NOTHING`, orgID, u.ID, roleName)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Server) updateMember(w http.ResponseWriter, r *http.Request) error {
+	userID, err := pathUUID(r, "userID")
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Role string `json:"role"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	if _, ok := parseRole(in.Role); !ok {
+		return badRequest("role must be viewer, admin or owner")
+	}
+	ctx := r.Context()
+	orgID := orgFrom(ctx).ID
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE memberships SET role = $3 WHERE org_id = $1 AND user_id = $2`, orgID, userID, in.Role)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errNotFound
+		}
+		return ensureOwner(ctx, tx, orgID)
+	})
+	if err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) error {
+	userID, err := pathUUID(r, "userID")
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	o := orgFrom(ctx)
+	self := userID == auth.UserFrom(ctx).ID
+	// Anyone may leave; removing others requires admin.
+	if !self && o.Role < roleAdmin {
+		return errForbidden
+	}
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		var target string
+		err := tx.QueryRow(ctx, `DELETE FROM memberships WHERE org_id = $1 AND user_id = $2 RETURNING role`,
+			o.ID, userID).Scan(&target)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if !self && target == "owner" && o.Role < roleOwner {
+			return errForbidden
+		}
+		return ensureOwner(ctx, tx, o.ID)
+	})
+	if err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// ensureOwner fails when an organization would be left without owners.
+func ensureOwner(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error {
+	var owners int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM memberships WHERE org_id = $1 AND role = 'owner'`, orgID).
+		Scan(&owners); err != nil {
+		return err
+	}
+	if owners == 0 {
+		return conflict("an organization must keep at least one owner")
+	}
+	return nil
+}
+
+func roleName(r role) string {
+	switch r {
+	case roleOwner:
+		return "owner"
+	case roleAdmin:
+		return "admin"
+	}
+	return "viewer"
+}
+
+// collect runs a query and scans every row with scan.
+func collect[T any](ctx context.Context, s *Server, scan func(pgx.Rows) (T, error), sql string, args ...any) ([]T, error) {
+	rows, err := s.db.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []T{}
+	for rows.Next() {
+		v, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
