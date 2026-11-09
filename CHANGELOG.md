@@ -18,5 +18,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - OIDC authentication, with automatic provisioning of the bundled Zitadel instance.
 - Web UI with dashboard, report explorer, failure reports, domains, sources, upload and organization settings, in light and dark themes.
 - Docker Compose stack with Caddy, PostgreSQL, Valkey and Zitadel.
+- Fixed top bar with organization breadcrumb switcher, search (Cmd/Ctrl+K) over pages, domains and reporters, and a user menu with theme (system, light, dark), language and sign out.
 
 [Unreleased]: https://github.com/rualens/rualens/commits/main
