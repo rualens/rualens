@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to RuaLens are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until v1.0, minor versions may contain breaking changes.
+
+## [Unreleased]
+
+### Added
+
+- Parsing of DMARC aggregate reports (RFC 7489 and DMARCbis) and failure reports (RFC 6591), from raw XML, `.gz`/`.zip` archives or whole emails.
+- Report ingestion from IMAP mailboxes, with scheduled fetching, optional move of processed messages, and per-source encrypted credentials.
+- Report upload from the web UI.
+- Deduplication of reports and daily statistics rollup.
+- Reverse DNS and optional GeoIP/ASN enrichment of source IPs.
+- DMARC and SPF DNS record checks.
+- Organizations with owner, admin and viewer roles, and invitations.
+- OIDC authentication, with automatic provisioning of the bundled Zitadel instance.
+- Web UI with dashboard, report explorer, failure reports, domains, sources, upload and organization settings, in light and dark themes.
+- Docker Compose stack with Caddy, PostgreSQL, Valkey and Zitadel.
+
+[Unreleased]: https://github.com/rualens/rualens/commits/main
