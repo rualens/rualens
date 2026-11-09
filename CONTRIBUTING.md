@@ -21,4 +21,6 @@ See [docs/development.md](docs/development.md).
 
 ## License
 
-By contributing, you agree that your contributions are licensed under the [AGPL-3.0](LICENSE).
+RuaLens is licensed under the [AGPL-3.0](LICENSE). Before your first pull request can be merged, you need to sign the [Contributor License Agreement](CLA.md): a bot will ask you to post a short comment on the pull request, and the signature covers all your future contributions.
+
+You keep the copyright in your contributions. The agreement lets the maintainer also distribute them under other licenses, for example in commercial editions of RuaLens, while every contribution stays available under an open source license.
