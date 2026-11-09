@@ -68,6 +68,10 @@ func (s *Server) Handler() http.Handler {
 				r.With(requireRole(roleAdmin)).Post("/invitations", s.handle(s.createInvitation))
 				r.With(requireRole(roleAdmin)).Delete("/invitations/{invitationID}", s.handle(s.deleteInvitation))
 
+				r.Get("/domains", s.handle(s.listDomains))
+				r.With(requireRole(roleAdmin)).Post("/domains", s.handle(s.createDomain))
+				r.With(requireRole(roleAdmin)).Delete("/domains/{domainID}", s.handle(s.deleteDomain))
+				r.Get("/domains/{domainID}/dns", s.handle(s.checkDomainDNS))
 
 
 
