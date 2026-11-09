@@ -59,11 +59,6 @@ This is the high-level direction of RuaLens. Individual tasks and bugs are track
 - [ ] Configuration and environment variable reference
 - [ ] User guide
 
-## v0.8 — Multi-client management
-
-- [ ] Cross-organization overview for MSPs and consultants
-- [ ] Scheduled per-organization reports
-
 ## v1.0 — Stable
 
 - [ ] Stable API and database upgrade guarantees
@@ -72,3 +67,9 @@ This is the high-level direction of RuaLens. Individual tasks and bugs are track
 
 - [ ] Lightweight single-container mode (SQLite, local accounts)
 - [ ] Hosted (SaaS) edition
+  - Dedicated `rua=` report addresses, with no mailbox to set up
+  - Verified Google and Microsoft OAuth apps for one-click mailbox connectors
+  - Included GeoIP and ASN data
+  - Continuously updated known sender catalog
+  - Managed backups, upgrades and notification delivery
+  - Multi-client management for MSPs and consultants: cross-organization overview and scheduled per-organization reports
