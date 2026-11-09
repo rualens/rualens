@@ -26,14 +26,13 @@ function readTheme(): ChartTheme {
   }
 }
 
-/** useChartTheme re-reads the tokens when the color scheme changes. */
+/** useChartTheme re-reads the tokens when the theme on <html> changes. */
 export function useChartTheme(): ChartTheme {
   const [theme, setTheme] = useState(readTheme)
   useEffect(() => {
-    const mq = matchMedia('(prefers-color-scheme: dark)')
-    const update = () => setTheme(readTheme())
-    mq.addEventListener('change', update)
-    return () => mq.removeEventListener('change', update)
+    const mo = new MutationObserver(() => setTheme(readTheme()))
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    return () => mo.disconnect()
   }, [])
   return theme
 }

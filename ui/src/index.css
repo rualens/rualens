@@ -29,28 +29,27 @@
   --critical-ink: #b42727;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #121211;
-    --surface: #1a1a19;
-    --surface-2: #242422;
-    --border: #33332f;
-    --ink: #f0efec;
-    --ink-2: #c3c2b7;
-    --ink-3: #8d8c84;
-    --accent: #3987e5;
-    --accent-ink: #ffffff;
-    --grid: #2b2b28;
+/* data-theme is set on <html> from the user's choice or the OS (lib/theme.ts). */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #121211;
+  --surface: #1a1a19;
+  --surface-2: #242422;
+  --border: #33332f;
+  --ink: #f0efec;
+  --ink-2: #c3c2b7;
+  --ink-3: #8d8c84;
+  --accent: #3987e5;
+  --accent-ink: #ffffff;
+  --grid: #2b2b28;
 
-    --series-1: #3987e5;
-    --series-2: #d95926;
-    --series-3: #199e70;
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
 
-    --good-ink: #4cc44c;
-    --warning-ink: #fab219;
-    --critical-ink: #ef7474;
-  }
+  --good-ink: #4cc44c;
+  --warning-ink: #fab219;
+  --critical-ink: #ef7474;
 }
 
 @theme inline {

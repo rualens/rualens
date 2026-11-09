@@ -8,7 +8,10 @@ import { BrowserRouter } from 'react-router'
 import App from './App'
 import { ApiError, fetchConfig, setUserManager } from './lib/api'
 import { ConfigContext } from './lib/hooks'
+import { initTheme } from './lib/theme'
 import './index.css'
+
+initTheme()
 
 const root = createRoot(document.getElementById('root')!)
 
