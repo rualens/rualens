@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-10
+
 ### Added
 
 - Parsing of DMARC aggregate reports (RFC 7489 and DMARCbis) and failure reports (RFC 6591), from raw XML, `.gz`/`.zip` archives or whole emails.
@@ -20,4 +22,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Docker Compose stack with Caddy, PostgreSQL, Valkey and Zitadel.
 - Fixed top bar with organization breadcrumb switcher, search (Cmd/Ctrl+K) over pages, domains and reporters, and a user menu with theme (system, light, dark), language and sign out.
 
-[Unreleased]: https://github.com/rualens/rualens/commits/main
+[Unreleased]: https://github.com/rualens/rualens/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/rualens/rualens/releases/tag/v0.1.0
