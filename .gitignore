@@ -1,0 +1,24 @@
+# Environment
+.env
+*.env.local
+deploy/.env
+
+# Go
+core/bin/
+*.test
+*.out
+coverage.*
+
+# Node
+node_modules/
+web/dist/
+*.tsbuildinfo
+
+# GeoIP databases
+*.mmdb
+
+# Editors / OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
