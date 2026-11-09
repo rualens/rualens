@@ -1,0 +1,82 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+RuaLens is a self-hosted DMARC report analyzer (AGPL-3.0, open source with a planned SaaS edition). Monorepo: `core/` (Go engine and API), `ui/` (React SPA), `deploy/` (Docker Compose stack). Everything in the repo — code, comments, docs, commit messages — is written in English.
+
+## Commands
+
+Core (run in `core/`, Go 1.27+):
+
+```sh
+make build                  # bin/rualens, version injected via ldflags
+make lint                   # go vet + gofmt check
+make test                   # go test -race ./...
+go test ./internal/dmarc -run TestParseAggregate     # single test
+go run ./cmd/rualens all    # api + worker + scheduler in one process
+```
+
+Tests that need PostgreSQL (e.g. `internal/ingest`) skip unless `RUALENS_TEST_DATABASE_URL` is set, e.g. `postgres://postgres:postgres@localhost:5432/rualens_test?sslmode=disable` (CI provides one).
+
+UI (run in `ui/`, Node 24, pnpm 12 pinned via `packageManager`):
+
+```sh
+pnpm install
+pnpm dev          # Vite on :5173, proxies /api to $RUALENS_API_URL or localhost:8000
+pnpm lint         # oxlint
+pnpm build        # tsc -b && vite build
+```
+
+Full stack (run in `deploy/`): `./setup.sh` once to generate `.env`, then `docker compose up -d --build`. App on http://localhost:8080, Zitadel on http://auth.localhost:8080. See `docs/development.md` for running core/UI from source against the containerized dependencies.
+
+`scripts/generate-sample-reports.py --days N --out file.zip` produces synthetic reports for upload testing.
+
+## Architecture
+
+**One binary, many roles.** `core/cmd/rualens/main.go` dispatches subcommands: `api`, `worker`, `scheduler`, `all`, `migrate`, `bootstrap-zitadel`, `healthcheck`, `version`. Compose runs api/worker/scheduler as separate containers from the same image; `bootstrap` is a one-shot that runs migrations and provisions the OIDC app in Zitadel.
+
+**Ingestion pipeline.**
+- `internal/dmarc` is pure parsing with no I/O: `Extract` unwraps gzip/zip/MIME emails, `ParseAggregate` handles RFC 7489 and DMARCbis XML (namespace-agnostic), `ParseForensic` handles ARF failure reports.
+- `internal/ingest` stores reports in one transaction and increments the `daily_stats` rollup in that same transaction. Reports are deduplicated on (org, reporter, report_id, policy_domain), and the outcome is imported, duplicate or invalid.
+- Entry points into ingest:
+  - the upload API endpoint;
+  - `internal/sources` connectors (currently IMAP; Gmail and Microsoft 365 API connectors are planned). A connector implements the `Connector` interface and keeps an opaque per-source state, such as UID validity and last UID for IMAP.
+- `internal/jobs` uses asynq on Valkey:
+  - the scheduler claims due sources with `FOR UPDATE SKIP LOCKED` and enqueues fetch tasks, made unique for 1h;
+  - the worker takes a lease through `sources.running_since`, fetches, ingests and saves the connector state;
+  - new IPs are queued for `internal/enrich`, which adds reverse DNS plus optional GeoIP/ASN from mmdb files and caches results in `ip_info`.
+
+**Statistics read from `daily_stats`, not raw records.** The `/stats/*` endpoints in `internal/api/stats.go` only query the rollup. If you change what ingest stores, update the rollup increments too.
+
+**Multi-tenancy and auth.**
+- Organizations, memberships (owner/admin/viewer) and invitations live in Postgres; Zitadel only handles identity.
+- `internal/auth` verifies JWT access tokens via JWKS. The accepted audiences are the client and project IDs stored in the `settings` table by `bootstrap-zitadel`, plus `RUALENS_OIDC_AUDIENCES`. Users are provisioned just-in-time from userinfo.
+- `auth.HTTPClient` rewrites calls to the public issuer host so they go to `RUALENS_OIDC_INTERNAL_URL`, keeping the public Host header. This is how containers reach Zitadel without hairpin DNS.
+
+**API conventions** (`internal/api/server.go`):
+- Routes live under `/api/v1`.
+- Org-scoped routes sit under `/orgs/{orgID}`. The `orgAccess` middleware resolves the caller's role there, and mutations are gated with `requireRole(roleAdmin|roleOwner)`.
+- Handlers have the signature `func(w, r) error` and are wrapped with `s.handle`. Return an `*apiError` (status, code, message) for client errors; any other error becomes a 500.
+- Write the HTTP response only after a DB transaction commits.
+
+**Database.**
+- Goose migrations are embedded from `core/internal/db/migrations`. Add a new numbered file; never edit a released migration.
+- Source credentials are sealed with AES-256-GCM (`internal/crypto`) using `RUALENS_ENCRYPTION_KEY`, with the source ID as additional data.
+- All configuration comes from `RUALENS_*` env vars (`internal/config`; the reference table is in `docs/deployment.md`).
+
+**UI** (`ui/src`):
+- Stack: React 19, React Router, TanStack Query, oidc-client-ts / react-oidc-context, ECharts (tree-shaken), Tailwind v4.
+- `main.tsx` fetches `/api/v1/config` to build the OIDC `UserManager` at runtime, so the image carries no build-time config.
+- Pages live under `/o/:orgId`. Data hooks are in `lib/hooks.ts`, the fetch wrapper in `lib/api.ts`, and API types in `lib/types.ts`, which must be kept in sync with the Go handlers.
+- Colors are CSS tokens in `index.css` (light/dark); chart colors come from `lib/chartTheme.ts`. Status colors are always paired with an icon.
+- oxlint enforces only-export-components, so non-component helpers belong in `lib/`.
+
+**Deploy.**
+- Caddy (`deploy/Caddyfile`) serves two sites built from `RUALENS_PUBLIC_URL` and `AUTH_PUBLIC_URL`:
+  - the app site routes `/api` to `api:8000` and everything else to `ui:8080`;
+  - the auth site routes to `zitadel-login` and `zitadel-api` over h2c.
+- Postgres hosts separate databases and roles for RuaLens and Zitadel, created by `deploy/postgres/init.sh`.
+
+## Commits
+
+Small atomic commits in strict Conventional Commits format. Scopes are `core`, `ui` and `deploy`; docs and CI use the bare type (`docs: …`, `ci: …`). No `Co-Authored-By` or other AI attribution trailers. Commits are GPG signed.
