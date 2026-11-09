@@ -11,7 +11,7 @@ coverage.*
 
 # Node
 node_modules/
-web/dist/
+ui/dist/
 *.tsbuildinfo
 
 # GeoIP databases

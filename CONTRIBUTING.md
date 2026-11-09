@@ -14,8 +14,8 @@ See [docs/development.md](docs/development.md).
 ## Pull requests
 
 - Keep each pull request focused on one change, and include tests for parser and API changes.
-- Run `make lint test` in `core/` and `pnpm lint && pnpm build` in `web/`.
-- Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages, for example `feat(core): add Gmail connector` or `fix(web): keep filters when paginating`.
+- Run `make lint test` in `core/` and `pnpm lint && pnpm build` in `ui/`.
+- Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages, for example `feat(core): add Gmail connector` or `fix(ui): keep filters when paginating`.
 - Sample reports in tests must not contain real personal data or real third-party domains; use `example.com` and documentation IP ranges (RFC 5737 / RFC 3849).
 
 ## License

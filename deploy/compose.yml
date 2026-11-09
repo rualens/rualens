@@ -54,7 +54,7 @@ services:
 
   web:
     image: ghcr.io/rualens/rualens-web:${RUALENS_VERSION:-latest}
-    build: ../web
+    build: ../ui
     restart: unless-stopped
 
   api:

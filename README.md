@@ -45,7 +45,7 @@ For deployment on a server with HTTPS, see [docs/deployment.md](docs/deployment.
             │  app domain                          auth domain           │
             ▼                                       ▼                    │
    ┌─────────────────┐   /api   ┌───────────┐   ┌──────────────────────┐ │
-   │ web (React SPA) │ ───────▶ │ core: api │   │ Zitadel (OIDC, login)│ │
+   │ ui (React SPA)  │ ───────▶ │ core: api │   │ Zitadel (OIDC, login)│ │
    └─────────────────┘          └─────┬─────┘   └──────────────────────┘ │
                                       │ jobs                              │
                      ┌────────────────┼──────────────┐                    │
@@ -61,7 +61,7 @@ For deployment on a server with HTTPS, see [docs/deployment.md](docs/deployment.
 ```
 
 - **core** (Go): one binary with the `api`, `worker`, `scheduler`, `migrate` and `bootstrap-zitadel` commands. The worker fetches mailboxes, parses reports, stores them in PostgreSQL and updates daily statistics.
-- **web** (React + TypeScript): the management and analysis UI.
+- **ui** (React + TypeScript): the management and analysis UI.
 - More details in [docs/architecture.md](docs/architecture.md).
 
 ## Development
@@ -70,7 +70,7 @@ See [docs/development.md](docs/development.md). In short:
 
 ```sh
 cd core && go test ./...
-cd web && pnpm install && pnpm dev
+cd ui && pnpm install && pnpm dev
 ```
 
 ## Contributing

@@ -49,7 +49,7 @@ The simplest loop runs the dependencies and Zitadel in Docker, and the core and 
 5. Run the web UI. Vite proxies `/api` to `localhost:8000`:
 
    ```sh
-   cd web && pnpm install && pnpm dev
+   cd ui && pnpm install && pnpm dev
    ```
 
    Open <http://localhost:5173>. Add `http://localhost:5173/auth/callback` as a redirect URI of the "RuaLens Web" application in the Zitadel console, or set `RUALENS_PUBLIC_URL=http://localhost:5173` and re-run `go run ./cmd/rualens bootstrap-zitadel` with `RUALENS_ZITADEL_PAT_FILE` pointing to a copy of the token.
@@ -58,7 +58,7 @@ The simplest loop runs the dependencies and Zitadel in Docker, and the core and 
 
 ```sh
 cd core && make lint test
-cd web && pnpm lint && pnpm build
+cd ui && pnpm lint && pnpm build
 ```
 
 ## Database migrations
@@ -79,7 +79,7 @@ core/
   internal/enrich/      reverse DNS and GeoIP
   internal/dnscheck/    DMARC/SPF record checks
   internal/zitadel/     IdP bootstrap
-web/
+ui/
   src/pages/            one file per screen
   src/components/       shared UI
   src/lib/              API client, hooks, types, formatting
