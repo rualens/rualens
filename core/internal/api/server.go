@@ -1,0 +1,297 @@
+// Package api implements the HTTP API used by the web UI.
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/rualens/rualens/core/internal/auth"
+	"github.com/rualens/rualens/core/internal/config"
+	"github.com/rualens/rualens/core/internal/crypto"
+	"github.com/rualens/rualens/core/internal/ingest"
+	"github.com/rualens/rualens/core/internal/jobs"
+	"github.com/rualens/rualens/core/internal/version"
+)
+
+type Server struct {
+	cfg      *config.Config
+	db       *pgxpool.Pool
+	auth     *auth.Authenticator
+	box      *crypto.Box
+	jobs     *jobs.Client
+	ingestor *ingest.Ingestor
+}
+
+func New(cfg *config.Config, db *pgxpool.Pool, a *auth.Authenticator, box *crypto.Box, jc *jobs.Client, in *ingest.Ingestor) *Server {
+	return &Server{cfg: cfg, db: db, auth: a, box: box, jobs: jc, ingestor: in}
+}
+
+// Handler returns the HTTP handler serving the API.
+func (s *Server) Handler() http.Handler {
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID, middleware.RealIP, requestLogger, middleware.Recoverer)
+
+	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	r.Get("/readyz", s.handle(s.ready))
+
+	r.Route("/api/v1", func(r chi.Router) {
+		r.Get("/config", s.handle(s.publicConfig))
+
+		r.Group(func(r chi.Router) {
+			r.Use(s.authenticate)
+
+			r.Route("/orgs/{orgID}", func(r chi.Router) {
+				r.Use(s.orgAccess)
+
+
+
+
+
+
+			})
+		})
+	})
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) { writeError(w, r, errNotFound) })
+	return r
+}
+
+// ListenAndServe serves the API until ctx is cancelled.
+func (s *Server) ListenAndServe(ctx context.Context) error {
+	srv := &http.Server{
+		Addr:              s.cfg.ListenAddr,
+		Handler:           s.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+	slog.Info("api listening", "addr", s.cfg.ListenAddr)
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		return srv.Shutdown(shutdownCtx)
+	}
+}
+
+func (s *Server) ready(w http.ResponseWriter, r *http.Request) error {
+	if err := s.db.Ping(r.Context()); err != nil {
+		return &apiError{Status: http.StatusServiceUnavailable, Code: "unavailable", Message: "database unavailable"}
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Server) publicConfig(w http.ResponseWriter, r *http.Request) error {
+	clientID, err := s.auth.ClientID(r.Context())
+	if err != nil {
+		return err
+	}
+	return writeJSON(w, http.StatusOK, map[string]any{
+		"version": version.Version,
+		"oidc": map[string]any{
+			"issuer":    s.cfg.OIDC.Issuer,
+			"client_id": clientID,
+			"scopes":    s.cfg.OIDC.Scopes,
+		},
+		"features": map[string]any{
+			"org_creation": s.cfg.AllowOrgCreation,
+			"source_kinds": []string{"imap"},
+		},
+	})
+}
+
+// --- errors ---
+
+type apiError struct {
+	Status  int    `json:"-"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func (e *apiError) Error() string { return e.Message }
+
+var (
+	errNotFound     = &apiError{Status: http.StatusNotFound, Code: "not_found", Message: "not found"}
+	errForbidden    = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "insufficient permissions"}
+	errUnauthorized = &apiError{Status: http.StatusUnauthorized, Code: "unauthorized", Message: "authentication required"}
+)
+
+func badRequest(format string, args ...any) error {
+	return &apiError{Status: http.StatusBadRequest, Code: "bad_request", Message: fmt.Sprintf(format, args...)}
+}
+
+func conflict(format string, args ...any) error {
+	return &apiError{Status: http.StatusConflict, Code: "conflict", Message: fmt.Sprintf(format, args...)}
+}
+
+type handlerFunc func(http.ResponseWriter, *http.Request) error
+
+// handle adapts a handler returning an error, rendering errors as JSON.
+func (s *Server) handle(fn handlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := fn(w, r); err != nil {
+			writeError(w, r, err)
+		}
+	}
+}
+
+// writeError renders err as JSON. Errors other than apiError are logged and
+// reported as internal errors without details.
+func writeError(w http.ResponseWriter, r *http.Request, err error) {
+	var ae *apiError
+	if !errors.As(err, &ae) {
+		if !errors.Is(err, context.Canceled) {
+			slog.Error("request failed", "method", r.Method, "path", r.URL.Path,
+				"request_id", middleware.GetReqID(r.Context()), "err", err)
+		}
+		ae = &apiError{Status: http.StatusInternalServerError, Code: "internal", Message: "internal server error"}
+	}
+	_ = writeJSON(w, ae.Status, map[string]any{"error": ae})
+}
+
+// --- helpers ---
+
+func writeJSON(w http.ResponseWriter, status int, v any) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	return json.NewEncoder(w).Encode(v)
+}
+
+const maxJSONBody = 1 << 20
+
+func readJSON(r *http.Request, v any) error {
+	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxJSONBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return badRequest("invalid JSON body: %v", err)
+	}
+	return nil
+}
+
+func pathUUID(r *http.Request, name string) (uuid.UUID, error) {
+	id, err := uuid.Parse(chi.URLParam(r, name))
+	if err != nil {
+		return id, errNotFound
+	}
+	return id, nil
+}
+
+func requestLogger(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		next.ServeHTTP(ww, r)
+		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
+			return
+		}
+		slog.Info("http request", "method", r.Method, "path", r.URL.Path, "status", ww.Status(),
+			"duration_ms", time.Since(start).Milliseconds(), "request_id", middleware.GetReqID(r.Context()))
+	})
+}
+
+// --- authentication and authorization ---
+
+func (s *Server) authenticate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := r.Header.Get("Authorization")
+		token, ok := strings.CutPrefix(h, "Bearer ")
+		if !ok || token == "" {
+			writeError(w, r, errUnauthorized)
+			return
+		}
+		u, err := s.auth.Authenticate(r.Context(), token)
+		if err != nil {
+			if errors.Is(err, auth.ErrUnauthenticated) {
+				slog.Debug("authentication failed", "err", err)
+				err = errUnauthorized
+			}
+			writeError(w, r, err)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(auth.WithUser(r.Context(), u)))
+	})
+}
+
+type role int
+
+const (
+	roleViewer role = iota + 1
+	roleAdmin
+	roleOwner
+)
+
+func parseRole(s string) (role, bool) {
+	switch s {
+	case "viewer":
+		return roleViewer, true
+	case "admin":
+		return roleAdmin, true
+	case "owner":
+		return roleOwner, true
+	}
+	return 0, false
+}
+
+type orgCtxKey struct{}
+
+type orgAccess struct {
+	ID   uuid.UUID
+	Role role
+}
+
+func orgFrom(ctx context.Context) orgAccess {
+	return ctx.Value(orgCtxKey{}).(orgAccess)
+}
+
+// orgAccess resolves the organization in the URL and the caller's role in it.
+func (s *Server) orgAccess(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		orgID, err := pathUUID(r, "orgID")
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		var roleName string
+		err = s.db.QueryRow(r.Context(), `SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2`,
+			orgID, auth.UserFrom(r.Context()).ID).Scan(&roleName)
+		if errors.Is(err, pgx.ErrNoRows) {
+			// Do not reveal whether the organization exists.
+			writeError(w, r, errNotFound)
+			return
+		}
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		rl, _ := parseRole(roleName)
+		ctx := context.WithValue(r.Context(), orgCtxKey{}, orgAccess{ID: orgID, Role: rl})
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func requireRole(min role) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if orgFrom(r.Context()).Role < min {
+				writeError(w, r, errForbidden)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
