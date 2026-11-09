@@ -1,0 +1,29 @@
+{
+	admin off
+}
+
+# RuaLens web UI and API.
+{$RUALENS_PUBLIC_URL} {
+	encode zstd gzip
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+	handle {
+		reverse_proxy web:8080
+	}
+}
+
+# Zitadel: login UI and OIDC/management APIs.
+{$AUTH_PUBLIC_URL} {
+	@root path /
+	handle @root {
+		rewrite * /ui/v2/login/
+		reverse_proxy zitadel-login:3000
+	}
+	handle /ui/v2/login* {
+		reverse_proxy zitadel-login:3000
+	}
+	handle {
+		reverse_proxy h2c://zitadel-api:8080
+	}
+}
