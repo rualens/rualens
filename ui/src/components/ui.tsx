@@ -1,6 +1,6 @@
 import clsx from 'clsx'
-import { AlertTriangle, CheckCircle2, Info, Loader2, X, XCircle } from 'lucide-react'
-import { useEffect, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { AlertTriangle, Check, CheckCircle2, Info, Loader2, X, XCircle } from 'lucide-react'
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'
 
@@ -295,4 +295,100 @@ export function DescItem({ label, children }: { label: string; children: ReactNo
       <dd className="min-w-0">{children}</dd>
     </>
   )
+}
+
+/** A button that toggles a popover menu; closes on outside click, Escape or item selection. */
+export function Dropdown({
+  label,
+  trigger,
+  triggerClassName,
+  align = 'start',
+  children,
+}: {
+  label: string
+  trigger: ReactNode
+  triggerClassName?: string
+  align?: 'start' | 'end'
+  children: (close: () => void) => ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onPointer = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      button.current?.focus()
+    }
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+  return (
+    <div ref={root} className="relative min-w-0">
+      <button
+        ref={button}
+        type="button"
+        aria-label={label}
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className={clsx(
+          'flex min-w-0 items-center gap-1.5 rounded-md text-sm focus-visible:outline-2 focus-visible:outline-accent',
+          triggerClassName,
+        )}
+      >
+        {trigger}
+      </button>
+      {open && (
+        <div
+          className={clsx(
+            'absolute top-full z-50 mt-1.5 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-surface py-1 shadow-lg',
+            align === 'end' ? 'right-0' : 'left-0',
+          )}
+        >
+          {children(() => setOpen(false))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function MenuItem({
+  icon,
+  selected,
+  onClick,
+  children,
+}: {
+  icon?: ReactNode
+  selected?: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={selected || undefined}
+      className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-sm text-ink-2 hover:bg-surface-2 hover:text-ink focus-visible:bg-surface-2 focus-visible:outline-none"
+    >
+      {icon}
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {selected && <Check className="size-4 shrink-0 text-accent" aria-hidden />}
+    </button>
+  )
+}
+
+export function MenuLabel({ children }: { children: ReactNode }) {
+  return <p className="px-3 pt-2 pb-1 text-xs font-medium text-ink-3">{children}</p>
+}
+
+export function MenuSeparator() {
+  return <hr className="my-1 border-line" />
 }
