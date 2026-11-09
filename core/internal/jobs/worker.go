@@ -1,0 +1,158 @@
+package jobs
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/hibiken/asynq"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/rualens/rualens/core/internal/crypto"
+	"github.com/rualens/rualens/core/internal/enrich"
+	"github.com/rualens/rualens/core/internal/ingest"
+	"github.com/rualens/rualens/core/internal/sources"
+)
+
+// leaseTimeout bounds how long a crashed worker can block a source.
+const leaseTimeout = 45 * time.Minute
+
+type Worker struct {
+	db       *pgxpool.Pool
+	box      *crypto.Box
+	ingestor *ingest.Ingestor
+	enricher *enrich.Enricher
+}
+
+func NewWorker(db *pgxpool.Pool, box *crypto.Box, ingestor *ingest.Ingestor, enricher *enrich.Enricher) *Worker {
+	return &Worker{db: db, box: box, ingestor: ingestor, enricher: enricher}
+}
+
+// Run processes tasks until ctx is cancelled.
+func (w *Worker) Run(ctx context.Context, opt asynq.RedisConnOpt, concurrency int) error {
+	srv := asynq.NewServer(opt, asynq.Config{
+		Concurrency:     concurrency,
+		Queues:          map[string]int{queueDefault: 6, queueLow: 2},
+		ShutdownTimeout: 30 * time.Second,
+		Logger:          asynqLogger{},
+		ErrorHandler: asynq.ErrorHandlerFunc(func(ctx context.Context, task *asynq.Task, err error) {
+			slog.Error("task failed", "type", task.Type(), "err", err)
+		}),
+	})
+	mux := asynq.NewServeMux()
+	mux.HandleFunc(TypeFetchSource, w.handleFetch)
+	mux.HandleFunc(TypeEnrichIPs, w.handleEnrich)
+
+	if err := srv.Start(mux); err != nil {
+		return fmt.Errorf("jobs: start worker: %w", err)
+	}
+	<-ctx.Done()
+	srv.Shutdown()
+	return nil
+}
+
+func (w *Worker) handleEnrich(ctx context.Context, t *asynq.Task) error {
+	var p enrichPayload
+	if err := json.Unmarshal(t.Payload(), &p); err != nil {
+		return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
+	}
+	return w.enricher.Enrich(ctx, p.IPs)
+}
+
+func (w *Worker) handleFetch(ctx context.Context, t *asynq.Task) error {
+	var p fetchSourcePayload
+	if err := json.Unmarshal(t.Payload(), &p); err != nil {
+		return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
+	}
+	return w.FetchSource(ctx, p.SourceID)
+}
+
+type sourceRow struct {
+	orgID  uuid.UUID
+	kind   string
+	config json.RawMessage
+	secret []byte
+	state  json.RawMessage
+}
+
+// FetchSource collects and ingests new messages from a source.
+func (w *Worker) FetchSource(ctx context.Context, sourceID uuid.UUID) error {
+	var src sourceRow
+	// Take a lease so the same source is never processed concurrently.
+	err := w.db.QueryRow(ctx, `
+		UPDATE sources SET running_since = now()
+		WHERE id = $1 AND enabled
+		  AND (running_since IS NULL OR running_since < now() - make_interval(secs => $2))
+		RETURNING org_id, kind, config, secret, state`, sourceID, leaseTimeout.Seconds(),
+	).Scan(&src.orgID, &src.kind, &src.config, &src.secret, &src.state)
+	if errors.Is(err, pgx.ErrNoRows) {
+		slog.Info("source busy, disabled or deleted; skipping", "source", sourceID)
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("jobs: lease source: %w", err)
+	}
+
+	log := slog.With("source", sourceID, "org", src.orgID, "kind", src.kind)
+	stats := map[string]int{}
+	newState, runErr := w.fetch(ctx, sourceID, src, func(ctx context.Context, msg sources.Message) error {
+		outcomes, err := w.ingestor.Ingest(ctx, src.orgID, &sourceID, "message "+msg.ID, msg.Data)
+		if err != nil {
+			return err
+		}
+		for _, o := range outcomes {
+			stats[o.Status]++
+		}
+		return nil
+	})
+
+	status, lastErr := "ok", ""
+	if runErr != nil {
+		status, lastErr = "error", runErr.Error()
+		log.Warn("source fetch failed", "err", runErr)
+	} else {
+		log.Info("source fetched", "imported", stats[ingest.StatusImported],
+			"duplicate", stats[ingest.StatusDuplicate], "invalid", stats[ingest.StatusInvalid])
+	}
+	// Use a fresh context: progress must be saved even when ctx was cancelled.
+	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if _, err := w.db.Exec(saveCtx, `
+		UPDATE sources SET running_since = NULL, last_run_at = now(), last_status = $2, last_error = $3,
+			state = COALESCE($4, state)
+		WHERE id = $1`, sourceID, status, lastErr, newState); err != nil {
+		return fmt.Errorf("jobs: save source state: %w", err)
+	}
+	// Connector errors (bad credentials, unreachable host) are reported on the
+	// source and retried at the next poll rather than by the queue.
+	return nil
+}
+
+func (w *Worker) fetch(ctx context.Context, sourceID uuid.UUID, src sourceRow, handle sources.Handler) (json.RawMessage, error) {
+	var secret []byte
+	if len(src.secret) > 0 {
+		var err error
+		if secret, err = w.box.Open(src.secret, sourceID[:]); err != nil {
+			return nil, fmt.Errorf("decrypt credentials: %w", err)
+		}
+	}
+	conn, err := sources.New(src.kind, src.config, secret)
+	if err != nil {
+		return nil, err
+	}
+	return conn.Fetch(ctx, src.state, handle)
+}
+
+// asynqLogger routes asynq logs to slog.
+type asynqLogger struct{}
+
+func (asynqLogger) Debug(args ...any) { slog.Debug(fmt.Sprint(args...)) }
+func (asynqLogger) Info(args ...any)  { slog.Info(fmt.Sprint(args...)) }
+func (asynqLogger) Warn(args ...any)  { slog.Warn(fmt.Sprint(args...)) }
+func (asynqLogger) Error(args ...any) { slog.Error(fmt.Sprint(args...)) }
+func (asynqLogger) Fatal(args ...any) { slog.Error(fmt.Sprint(args...)) }
