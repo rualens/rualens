@@ -1,0 +1,275 @@
+package sources
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/emersion/go-imap/v2"
+	"github.com/emersion/go-imap/v2/imapclient"
+)
+
+const (
+	imapDialTimeout = 20 * time.Second
+	imapBatchSize   = 25
+)
+
+// IMAPConfig holds the non-secret settings of an IMAP source.
+type IMAPConfig struct {
+	Host string `json:"host"`
+	Port int    `json:"port"`
+	// Security is "tls" (implicit TLS), "starttls" or "none".
+	Security string `json:"security"`
+	Username string `json:"username"`
+	// Folder to read reports from; defaults to INBOX.
+	Folder string `json:"folder,omitempty"`
+	// MoveTo, when set, is the folder processed messages are moved to.
+	MoveTo string `json:"move_to,omitempty"`
+	// SkipTLSVerify disables certificate verification (self-signed servers).
+	SkipTLSVerify bool `json:"skip_tls_verify,omitempty"`
+}
+
+type imapSecret struct {
+	Password string `json:"password"`
+}
+
+type imapState struct {
+	UIDValidity uint32 `json:"uid_validity"`
+	LastUID     uint32 `json:"last_uid"`
+}
+
+type imapConnector struct {
+	cfg      IMAPConfig
+	password string
+}
+
+func parseIMAP(config, secret json.RawMessage) (IMAPConfig, imapSecret, error) {
+	var cfg IMAPConfig
+	var sec imapSecret
+	if err := json.Unmarshal(config, &cfg); err != nil {
+		return cfg, sec, fmt.Errorf("invalid IMAP configuration: %w", err)
+	}
+	if len(secret) > 0 {
+		if err := json.Unmarshal(secret, &sec); err != nil {
+			return cfg, sec, fmt.Errorf("invalid IMAP credentials: %w", err)
+		}
+	}
+	cfg.Host = strings.TrimSpace(cfg.Host)
+	if cfg.Security == "" {
+		cfg.Security = "tls"
+	}
+	if cfg.Port == 0 {
+		cfg.Port = 993
+		if cfg.Security != "tls" {
+			cfg.Port = 143
+		}
+	}
+	if cfg.Folder == "" {
+		cfg.Folder = "INBOX"
+	}
+	return cfg, sec, nil
+}
+
+func validateIMAP(config, secret json.RawMessage) error {
+	cfg, sec, err := parseIMAP(config, secret)
+	if err != nil {
+		return err
+	}
+	switch {
+	case cfg.Host == "":
+		return errors.New("host is required")
+	case cfg.Port < 1 || cfg.Port > 65535:
+		return errors.New("port is out of range")
+	case cfg.Security != "tls" && cfg.Security != "starttls" && cfg.Security != "none":
+		return errors.New(`security must be "tls", "starttls" or "none"`)
+	case cfg.Username == "":
+		return errors.New("username is required")
+	case secret != nil && sec.Password == "":
+		return errors.New("password is required")
+	case cfg.MoveTo != "" && cfg.MoveTo == cfg.Folder:
+		return errors.New("move_to must differ from folder")
+	}
+	return nil
+}
+
+func newIMAP(config, secret json.RawMessage) (*imapConnector, error) {
+	cfg, sec, err := parseIMAP(config, secret)
+	if err != nil {
+		return nil, err
+	}
+	return &imapConnector{cfg: cfg, password: sec.Password}, nil
+}
+
+func (c *imapConnector) connect(ctx context.Context) (*imapclient.Client, error) {
+	addr := net.JoinHostPort(c.cfg.Host, strconv.Itoa(c.cfg.Port))
+	dialer := &net.Dialer{Timeout: imapDialTimeout}
+	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("connect to %s: %w", addr, err)
+	}
+	tlsCfg := &tls.Config{ServerName: c.cfg.Host, InsecureSkipVerify: c.cfg.SkipTLSVerify} //nolint:gosec // opt-in for self-signed servers
+	opts := &imapclient.Options{TLSConfig: tlsCfg}
+
+	var client *imapclient.Client
+	switch c.cfg.Security {
+	case "tls":
+		tlsConn := tls.Client(conn, tlsCfg)
+		hctx, cancel := context.WithTimeout(ctx, imapDialTimeout)
+		err = tlsConn.HandshakeContext(hctx)
+		cancel()
+		if err != nil {
+			conn.Close()
+			return nil, fmt.Errorf("tls handshake with %s: %w", addr, err)
+		}
+		client = imapclient.New(tlsConn, opts)
+	case "starttls":
+		if client, err = imapclient.NewStartTLS(conn, opts); err != nil {
+			conn.Close()
+			return nil, fmt.Errorf("starttls with %s: %w", addr, err)
+		}
+	default:
+		client = imapclient.New(conn, opts)
+	}
+
+	// Abort blocking network calls when the context is cancelled.
+	stop := context.AfterFunc(ctx, func() { client.Close() })
+	go func() {
+		<-client.Closed()
+		stop()
+	}()
+
+	if err := client.Login(c.cfg.Username, c.password).Wait(); err != nil {
+		client.Close()
+		return nil, fmt.Errorf("login: %w", err)
+	}
+	return client, nil
+}
+
+func (c *imapConnector) Test(ctx context.Context) error {
+	client, err := c.connect(ctx)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	if _, err := client.Select(c.cfg.Folder, &imap.SelectOptions{ReadOnly: true}).Wait(); err != nil {
+		return fmt.Errorf("open folder %q: %w", c.cfg.Folder, err)
+	}
+	if c.cfg.MoveTo != "" {
+		if err := c.ensureFolder(client, c.cfg.MoveTo); err != nil {
+			return err
+		}
+	}
+	return client.Logout().Wait()
+}
+
+func (c *imapConnector) ensureFolder(client *imapclient.Client, name string) error {
+	list, err := client.List("", name, nil).Collect()
+	if err != nil {
+		return fmt.Errorf("list folders: %w", err)
+	}
+	if len(list) > 0 {
+		return nil
+	}
+	if err := client.Create(name, nil).Wait(); err != nil {
+		return fmt.Errorf("create folder %q: %w", name, err)
+	}
+	return nil
+}
+
+func (c *imapConnector) Fetch(ctx context.Context, rawState json.RawMessage, handle Handler) (json.RawMessage, error) {
+	var state imapState
+	if len(rawState) > 0 {
+		_ = json.Unmarshal(rawState, &state)
+	}
+	save := func() json.RawMessage {
+		b, _ := json.Marshal(state)
+		return b
+	}
+
+	client, err := c.connect(ctx)
+	if err != nil {
+		return save(), err
+	}
+	defer client.Close()
+
+	if c.cfg.MoveTo != "" {
+		if err := c.ensureFolder(client, c.cfg.MoveTo); err != nil {
+			return save(), err
+		}
+	}
+	sel, err := client.Select(c.cfg.Folder, nil).Wait()
+	if err != nil {
+		return save(), fmt.Errorf("open folder %q: %w", c.cfg.Folder, err)
+	}
+	if sel.UIDValidity != state.UIDValidity {
+		// UIDs were reset by the server: start over. Already ingested
+		// reports are de-duplicated downstream.
+		state = imapState{UIDValidity: sel.UIDValidity}
+	}
+
+	var uidSet imap.UIDSet
+	uidSet.AddRange(imap.UID(state.LastUID+1), 0)
+	search, err := client.UIDSearch(&imap.SearchCriteria{UID: []imap.UIDSet{uidSet}}, nil).Wait()
+	if err != nil {
+		return save(), fmt.Errorf("search: %w", err)
+	}
+	var uids []imap.UID
+	for _, uid := range search.AllUIDs() {
+		// "n:*" always matches the highest UID, even if it is below n.
+		if uint32(uid) > state.LastUID {
+			uids = append(uids, uid)
+		}
+	}
+
+	section := &imap.FetchItemBodySection{Peek: true}
+	for start := 0; start < len(uids); start += imapBatchSize {
+		batch := uids[start:min(start+imapBatchSize, len(uids))]
+		msgs, err := client.Fetch(imap.UIDSetNum(batch...), &imap.FetchOptions{
+			UID:         true,
+			BodySection: []*imap.FetchItemBodySection{section},
+		}).Collect()
+		if err != nil {
+			return save(), fmt.Errorf("fetch: %w", err)
+		}
+		// Servers may return messages in any order.
+		byUID := make(map[imap.UID][]byte, len(msgs))
+		for _, m := range msgs {
+			byUID[m.UID] = m.FindBodySection(section)
+		}
+
+		var done []imap.UID
+		for _, uid := range batch {
+			data, ok := byUID[uid]
+			if ok {
+				if err := handle(ctx, Message{ID: strconv.FormatUint(uint64(uid), 10), Data: data}); err != nil {
+					c.move(client, done)
+					return save(), err
+				}
+				done = append(done, uid)
+			}
+			// Messages deleted concurrently are skipped as well.
+			state.LastUID = uint32(uid)
+		}
+		if err := c.move(client, done); err != nil {
+			return save(), err
+		}
+	}
+	_ = client.Logout().Wait()
+	return save(), nil
+}
+
+func (c *imapConnector) move(client *imapclient.Client, uids []imap.UID) error {
+	if c.cfg.MoveTo == "" || len(uids) == 0 {
+		return nil
+	}
+	if _, err := client.Move(imap.UIDSetNum(uids...), c.cfg.MoveTo).Wait(); err != nil {
+		return fmt.Errorf("move messages to %q: %w", c.cfg.MoveTo, err)
+	}
+	return nil
+}
