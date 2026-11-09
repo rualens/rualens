@@ -2,7 +2,7 @@
 
 **Open-source DMARC report analysis.** RuaLens collects the DMARC aggregate (RUA) and failure (RUF) reports that mailbox providers send about your domains, and turns them into dashboards that show who is sending mail as you, whether it passes SPF and DKIM, and what receivers do with the mail that fails.
 
-> Status: early development (v0.1). Expect breaking changes until v1.0.
+> Status: early development (v0.1). Expect breaking changes until v1.0. See the [roadmap](ROADMAP.md) for what comes next.
 
 ## Features
 
