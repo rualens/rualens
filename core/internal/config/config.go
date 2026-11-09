@@ -1,0 +1,147 @@
+// Package config loads runtime configuration from environment variables.
+package config
+
+import (
+	"encoding/base64"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Config struct {
+	// DatabaseURL is a PostgreSQL connection string.
+	DatabaseURL string
+	// RedisURL is used by the job queue, e.g. redis://redis:6379/0.
+	RedisURL string
+	// EncryptionKey (32 bytes) encrypts source credentials at rest.
+	EncryptionKey []byte
+
+	// ListenAddr is the HTTP listen address of the API.
+	ListenAddr string
+	// PublicURL is the externally visible base URL of the web UI.
+	PublicURL string
+	// AutoMigrate applies database migrations on startup.
+	AutoMigrate bool
+
+	OIDC OIDCConfig
+
+	// AllowOrgCreation lets any authenticated user create organizations.
+	AllowOrgCreation bool
+
+	// GeoIP databases in MaxMind DB format (optional).
+	GeoIPCountryDB string
+	GeoIPASNDB     string
+
+	WorkerConcurrency int
+	SchedulerInterval time.Duration
+	MaxUploadBytes    int64
+
+	LogLevel  string
+	LogFormat string
+}
+
+type OIDCConfig struct {
+	// Issuer is the OIDC issuer URL, e.g. https://auth.example.com.
+	Issuer string
+	// InternalURL optionally routes requests for the issuer through a private
+	// address (e.g. http://zitadel-api:8080 inside Docker Compose).
+	InternalURL string
+	// ClientID of the public (PKCE) client used by the web UI. When empty, it
+	// is read from the settings table (written by bootstrap-zitadel).
+	ClientID string
+	// Audiences accepted in access tokens, in addition to ClientID.
+	Audiences []string
+	// Scopes requested by the web UI.
+	Scopes string
+}
+
+// Load reads the configuration from the environment.
+func Load() (*Config, error) {
+	c := &Config{
+		DatabaseURL:       env("RUALENS_DATABASE_URL", "postgres://rualens:rualens@localhost:5432/rualens?sslmode=disable"),
+		RedisURL:          env("RUALENS_REDIS_URL", "redis://localhost:6379/0"),
+		ListenAddr:        env("RUALENS_LISTEN_ADDR", ":8000"),
+		PublicURL:         strings.TrimRight(env("RUALENS_PUBLIC_URL", "http://localhost:8080"), "/"),
+		AutoMigrate:       envBool("RUALENS_AUTO_MIGRATE", true),
+		AllowOrgCreation:  envBool("RUALENS_ALLOW_ORG_CREATION", true),
+		GeoIPCountryDB:    os.Getenv("RUALENS_GEOIP_COUNTRY_DB"),
+		GeoIPASNDB:        os.Getenv("RUALENS_GEOIP_ASN_DB"),
+		WorkerConcurrency: envInt("RUALENS_WORKER_CONCURRENCY", 10),
+		SchedulerInterval: envDuration("RUALENS_SCHEDULER_INTERVAL", 30*time.Second),
+		MaxUploadBytes:    int64(envInt("RUALENS_MAX_UPLOAD_MB", 25)) << 20,
+		LogLevel:          env("RUALENS_LOG_LEVEL", "info"),
+		LogFormat:         env("RUALENS_LOG_FORMAT", "json"),
+		OIDC: OIDCConfig{
+			Issuer:      strings.TrimRight(os.Getenv("RUALENS_OIDC_ISSUER"), "/"),
+			InternalURL: strings.TrimRight(os.Getenv("RUALENS_OIDC_INTERNAL_URL"), "/"),
+			ClientID:    os.Getenv("RUALENS_OIDC_CLIENT_ID"),
+			Audiences:   splitList(os.Getenv("RUALENS_OIDC_AUDIENCES")),
+			Scopes:      env("RUALENS_OIDC_SCOPES", "openid profile email"),
+		},
+	}
+
+	if key := os.Getenv("RUALENS_ENCRYPTION_KEY"); key != "" {
+		b, err := base64.StdEncoding.DecodeString(key)
+		if err != nil || len(b) != 32 {
+			return nil, fmt.Errorf("config: RUALENS_ENCRYPTION_KEY must be 32 bytes, base64 encoded (generate with: openssl rand -base64 32)")
+		}
+		c.EncryptionKey = b
+	}
+	return c, nil
+}
+
+// RequireEncryptionKey returns an error when no encryption key is configured.
+func (c *Config) RequireEncryptionKey() error {
+	if len(c.EncryptionKey) == 0 {
+		return fmt.Errorf("config: RUALENS_ENCRYPTION_KEY is required (generate with: openssl rand -base64 32)")
+	}
+	return nil
+}
+
+// RequireOIDC returns an error when the OIDC issuer is not configured.
+func (c *Config) RequireOIDC() error {
+	if c.OIDC.Issuer == "" {
+		return fmt.Errorf("config: RUALENS_OIDC_ISSUER is required")
+	}
+	return nil
+}
+
+func env(key, def string) string {
+	if v, ok := os.LookupEnv(key); ok && v != "" {
+		return v
+	}
+	return def
+}
+
+func envBool(key string, def bool) bool {
+	if v, err := strconv.ParseBool(os.Getenv(key)); err == nil {
+		return v
+	}
+	return def
+}
+
+func envInt(key string, def int) int {
+	if v, err := strconv.Atoi(os.Getenv(key)); err == nil {
+		return v
+	}
+	return def
+}
+
+func envDuration(key string, def time.Duration) time.Duration {
+	if v, err := time.ParseDuration(os.Getenv(key)); err == nil {
+		return v
+	}
+	return def
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
