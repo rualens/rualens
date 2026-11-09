@@ -1,0 +1,37 @@
+From: DMARC Reporter <dmarc@reporter.example>
+To: ruf@example.com
+Subject: Report Domain: example.com Submitter: reporter.example
+Date: Fri, 01 Nov 2024 10:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/report; report-type=feedback-report;
+	boundary="BOUNDARY"
+
+--BOUNDARY
+Content-Type: text/plain; charset="US-ASCII"
+
+This is an authentication failure report for an email message.
+
+--BOUNDARY
+Content-Type: message/feedback-report
+
+Feedback-Type: auth-failure
+User-Agent: Reporter/1.0
+Version: 1
+Original-Mail-From: <bounce@attacker.example>
+Original-Rcpt-To: <victim@reporter.example>
+Arrival-Date: Fri, 01 Nov 2024 09:59:00 +0000
+Source-IP: 192.0.2.66
+Reported-Domain: example.com
+Auth-Failure: dmarc
+Delivery-Result: reject
+Authentication-Results: reporter.example; dmarc=fail header.from=example.com
+
+--BOUNDARY
+Content-Type: text/rfc822-headers
+
+From: "CEO" <ceo@example.com>
+To: victim@reporter.example
+Subject: =?UTF-8?B?VXJnZW50IHBheW1lbnQ=?=
+Date: Fri, 01 Nov 2024 09:58:00 +0000
+
+--BOUNDARY--
