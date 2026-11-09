@@ -1,0 +1,62 @@
+# Architecture
+
+## Components
+
+| Component | Technology | Role |
+|---|---|---|
+| `core` | Go | API, background worker, scheduler, migrations, Zitadel bootstrap |
+| `web` | React, TypeScript, Vite | Single-page web UI |
+| PostgreSQL | 17 | All application data |
+| Valkey | Redis-compatible | Job queue ([asynq](https://github.com/hibiken/asynq)) |
+| Zitadel | OIDC provider | Users, login, MFA, SSO |
+| Caddy | Reverse proxy | Routing and automatic HTTPS |
+
+The `core` binary runs in one of several modes, so each part can be scaled on its own:
+
+- `rualens api` serves the REST API under `/api/v1`.
+- `rualens worker` processes jobs: fetching sources and enriching IP addresses. Run more replicas to process more mailboxes in parallel.
+- `rualens scheduler` enqueues a fetch for every source whose poll interval has elapsed. Due sources are claimed with `SELECT … FOR UPDATE SKIP LOCKED`, so running more than one scheduler is safe.
+- `rualens all` runs the three together, which is convenient for small installations.
+
+## Ingestion pipeline
+
+1. **Fetch.** The worker takes a lease on the source (`sources.running_since`), so a source is never processed twice at the same time, and decrypts its credentials.
+2. **Collect.** The IMAP connector reads messages with a UID above the last processed one (`sources.state`), and optionally moves them to another folder. If UIDVALIDITY changes, it starts over; duplicates are discarded later.
+3. **Extract.** `dmarc.Extract` walks the MIME structure and any gzip and zip archives (with size and nesting limits) and returns aggregate XML documents and ARF failure reports.
+4. **Parse.** Aggregate reports are normalized: lower-cased domains, validated IPs and canonical dispositions. Both the RFC 7489 and the namespaced DMARCbis schemas are accepted.
+5. **Store.** In a single transaction:
+   - the domain is upserted;
+   - the report is inserted, and de-duplicated on `(org, reporter, report_id, policy domain)`;
+   - records are bulk-loaded with `COPY`;
+   - the `daily_stats` rollup is incremented.
+
+   The original XML is kept, gzip-compressed, for download.
+6. **Enrich.** New source IPs are queued for reverse DNS and GeoIP/ASN lookups. Results are cached for 30 days in `ip_info`, which is shared across tenants because it only holds public information.
+
+## Data model
+
+```
+organizations ─┬─ memberships ── users
+               ├─ invitations
+               ├─ domains ─┬─ aggregate_reports ── aggregate_records
+               │           ├─ forensic_reports
+               │           └─ daily_stats
+               └─ sources
+ip_info  (shared cache)
+settings (application key/value)
+```
+
+Dashboards read only from `daily_stats`, which has one row per organization, domain, day (UTC), source IP, disposition and alignment result. Because it does not grow with the number of reporters or reports, queries stay fast as volume grows. The full records remain available for drill-down.
+
+## Authentication and multi-tenancy
+
+- The web UI signs in with OIDC authorization code + PKCE and calls the API with the access token.
+- The API validates the token as a JWT against the issuer's JWKS. The audience must be the client id or project id that `bootstrap-zitadel` wrote to `settings`, or a value listed in `RUALENS_OIDC_AUDIENCES`.
+- Users are provisioned just-in-time from the `userinfo` endpoint.
+- Tenancy lives in RuaLens, not in the IdP. Organizations, roles (`owner`, `admin`, `viewer`) and invitations are stored in PostgreSQL. Every query is scoped by `org_id`, after a membership check in the `orgAccess` middleware. This keeps RuaLens independent of the IdP: any OIDC provider that issues JWT access tokens works.
+- Invitations are matched by email and require `email_verified`.
+
+## Secrets
+
+- Source credentials are encrypted with AES-256-GCM using `RUALENS_ENCRYPTION_KEY`. Each ciphertext is bound to its source id through the additional data, so it cannot be copied to another source. A version byte allows key rotation later.
+- The API never returns credentials.
