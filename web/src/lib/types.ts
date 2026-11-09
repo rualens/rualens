@@ -1,0 +1,263 @@
+// Types mirroring the JSON returned by the RuaLens API (core/internal/api).
+
+export type Role = 'owner' | 'admin' | 'viewer'
+
+export interface PublicConfig {
+  version: string
+  oidc: { issuer: string; client_id: string; scopes: string }
+  features: { org_creation: boolean; source_kinds: string[] }
+}
+
+export interface User {
+  id: string
+  email: string
+  email_verified: boolean
+  name: string
+}
+
+export interface OrgSummary {
+  id: string
+  name: string
+  role: Role
+}
+
+export interface PendingInvitation {
+  id: string
+  org_id: string
+  org_name: string
+  role: Role
+}
+
+export interface Me {
+  user: User
+  orgs: OrgSummary[]
+  invitations: PendingInvitation[]
+  org_creation: boolean
+}
+
+export interface Org extends OrgSummary {
+  created_at: string
+}
+
+export interface Member {
+  user_id: string
+  email: string
+  name: string
+  role: Role
+  created_at: string
+}
+
+export interface Invitation {
+  id: string
+  email: string
+  role: Role
+  created_at: string
+}
+
+export interface Domain {
+  id: string
+  name: string
+  created_at: string
+  messages_30d: number
+  compliant_30d: number
+  last_report_at: string | null
+}
+
+export interface DNSFinding {
+  severity: 'error' | 'warning' | 'info'
+  message: string
+}
+
+export interface DNSRecordCheck {
+  records: string[]
+  tags?: Record<string, string>
+  findings: DNSFinding[]
+}
+
+export interface DNSCheck {
+  domain: string
+  dmarc: DNSRecordCheck
+  spf: DNSRecordCheck
+}
+
+export interface IMAPConfig {
+  host: string
+  port: number
+  security: 'tls' | 'starttls' | 'none'
+  username: string
+  folder?: string
+  move_to?: string
+  skip_tls_verify?: boolean
+}
+
+export interface Source {
+  id: string
+  name: string
+  kind: 'imap' | 'gmail' | 'msgraph'
+  config: IMAPConfig
+  has_secret: boolean
+  enabled: boolean
+  poll_interval_seconds: number
+  next_poll_at: string
+  running: boolean
+  last_run_at: string | null
+  last_status: 'pending' | 'ok' | 'error'
+  last_error: string
+  created_at: string
+}
+
+export interface Page<T> {
+  items: T[]
+  total: number
+}
+
+export interface ReportSummary {
+  id: string
+  domain: string
+  domain_id: string
+  reporter_org: string
+  report_id: string
+  date_begin: string
+  date_end: string
+  policy_p: string
+  record_count: number
+  message_count: number
+  compliant_count: number
+  created_at: string
+}
+
+export interface AuthResultDKIM {
+  domain: string
+  selector?: string
+  result: string
+  human_result?: string
+}
+
+export interface AuthResultSPF {
+  domain: string
+  scope?: string
+  result: string
+}
+
+export interface ReportRecord {
+  source_ip: string
+  ptr: string
+  asn: number | null
+  as_org: string
+  country: string
+  count: number
+  disposition: string
+  dkim_aligned: boolean
+  spf_aligned: boolean
+  header_from: string
+  envelope_from: string
+  envelope_to: string
+  reasons: { type: string; comment?: string }[]
+  dkim_results: AuthResultDKIM[]
+  spf_results: AuthResultSPF[]
+}
+
+export interface ReportDetail extends ReportSummary {
+  reporter_email: string
+  reporter_extra: string
+  policy_domain: string
+  policy_adkim: string
+  policy_aspf: string
+  policy_sp: string
+  policy_np: string
+  policy_pct: number | null
+  policy_fo: string
+  errors: string[]
+  source_id: string | null
+  records: ReportRecord[]
+}
+
+export interface ForensicSummary {
+  id: string
+  domain: string
+  reporter: string
+  feedback_type: string
+  arrival_date: string | null
+  source_ip: string | null
+  original_mail_from: string
+  original_from: string
+  original_subject: string
+  auth_failure: string
+  delivery_result: string
+  created_at: string
+}
+
+export interface ForensicDetail extends ForensicSummary {
+  user_agent: string
+  report_date: string | null
+  original_rcpt_to: string
+  dkim_domain: string
+  dkim_selector: string
+  spf_dns: string
+  identity_alignment: string
+  auth_results: string
+  original_headers: string
+  ptr: string
+  asn: number | null
+  as_org: string
+  country: string
+}
+
+export interface StatsSummary {
+  messages: number
+  compliant: number
+  dkim_aligned: number
+  spf_aligned: number
+  quarantined: number
+  rejected: number
+  sources: number
+  reports: number
+  reporters: number
+  forensic: number
+}
+
+export interface TimeseriesPoint {
+  day: string
+  messages: number
+  compliant: number
+  dkim_aligned: number
+  spf_aligned: number
+  quarantined: number
+  rejected: number
+}
+
+export interface SourceStat {
+  ip: string
+  ptr: string
+  asn: number | null
+  as_org: string
+  country: string
+  messages: number
+  compliant: number
+  dkim_aligned: number
+  spf_aligned: number
+}
+
+export interface DomainStat {
+  domain_id: string
+  domain: string
+  messages: number
+  compliant: number
+  rejected: number
+  sources: number
+}
+
+export interface IngestOutcome {
+  kind?: 'aggregate' | 'forensic'
+  name?: string
+  status: 'imported' | 'duplicate' | 'invalid'
+  report_id?: string
+  domain?: string
+  error?: string
+  messages?: number
+  reporter?: string
+}
+
+export interface UploadResult {
+  files: { file: string; outcomes: IngestOutcome[] }[]
+}

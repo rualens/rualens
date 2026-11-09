@@ -1,0 +1,103 @@
+import type { UserManager } from 'oidc-client-ts'
+
+import type { PublicConfig } from './types'
+
+export class ApiError extends Error {
+  status: number
+  code: string
+
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+let userManager: UserManager | null = null
+
+// setUserManager wires the OIDC session into API requests.
+export function setUserManager(um: UserManager) {
+  userManager = um
+}
+
+export async function fetchConfig(): Promise<PublicConfig> {
+  const res = await fetch('/api/v1/config')
+  if (!res.ok) throw new ApiError(res.status, 'config', 'Could not load configuration')
+  return res.json()
+}
+
+async function request(method: string, path: string, body?: BodyInit, headers: HeadersInit = {}): Promise<Response> {
+  const user = await userManager?.getUser()
+  const res = await fetch(`/api/v1${path}`, {
+    method,
+    body,
+    headers: {
+      ...headers,
+      ...(user?.access_token ? { Authorization: `Bearer ${user.access_token}` } : {}),
+    },
+  })
+  if (res.status === 401 && userManager) {
+    // Session expired or revoked: start a new login and come back here.
+    await userManager.removeUser()
+    await userManager.signinRedirect({ state: { returnTo: location.pathname + location.search } })
+    throw new ApiError(401, 'unauthorized', 'Session expired')
+  }
+  if (!res.ok) {
+    let code = 'error'
+    let message = res.statusText
+    try {
+      const data = await res.json()
+      code = data.error?.code ?? code
+      message = data.error?.message ?? message
+    } catch {
+      // Non-JSON error body.
+    }
+    throw new ApiError(res.status, code, message)
+  }
+  return res
+}
+
+async function json<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await request(
+    method,
+    path,
+    body === undefined ? undefined : JSON.stringify(body),
+    body === undefined ? {} : { 'Content-Type': 'application/json' },
+  )
+  if (res.status === 204 || res.status === 202) return undefined as T
+  return res.json()
+}
+
+export const api = {
+  get: <T>(path: string) => json<T>('GET', path),
+  post: <T>(path: string, body?: unknown) => json<T>('POST', path, body ?? {}),
+  patch: <T>(path: string, body: unknown) => json<T>('PATCH', path, body),
+  delete: (path: string) => json<void>('DELETE', path),
+  upload: async <T>(path: string, files: File[]): Promise<T> => {
+    const form = new FormData()
+    for (const f of files) form.append('files', f)
+    const res = await request('POST', path, form)
+    return res.json()
+  },
+  download: async (path: string, fallbackName: string) => {
+    const res = await request('GET', path)
+    const disposition = res.headers.get('Content-Disposition') ?? ''
+    const name = /filename="?([^"]+)"?/.exec(disposition)?.[1] ?? fallbackName
+    const url = URL.createObjectURL(await res.blob())
+    const a = document.createElement('a')
+    a.href = url
+    a.download = name
+    a.click()
+    URL.revokeObjectURL(url)
+  },
+}
+
+// qs builds a query string, skipping empty values.
+export function qs(params: Record<string, string | number | undefined | null>): string {
+  const p = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== '') p.set(k, String(v))
+  }
+  const s = p.toString()
+  return s ? `?${s}` : ''
+}
