@@ -9,13 +9,66 @@ This is the high-level direction of RuaLens. Individual tasks and bugs are track
 - [x] Organizations, roles and OIDC sign-in
 - [x] Dashboard, report explorer and DNS checks
 - [x] Docker Compose deployment
-- [ ] First tagged release with published container images
 
-## v0.2 — Native mailbox connectors
+## v0.2 — Alerts and notifications
+
+- [ ] Email (SMTP) and webhook notification channels
+- [ ] Invitation emails
+- [ ] Alerts for new unauthorized senders, pass rate drops, missing reports and DNS record changes
+- [ ] Weekly digest
+
+## v0.3 — Integrations
 
 - [ ] Gmail API connector (OAuth)
 - [ ] Microsoft 365 connector via Microsoft Graph (OAuth)
+- [ ] Sign-in with external identity providers (Entra ID, Keycloak, Google, generic OIDC), directly or through the bundled Zitadel
+- [ ] Role mapping from identity provider groups
+
+## v0.4 — Path to p=reject
+
+- [ ] Sender inventory with known provider detection and approved senders
+- [ ] Plain-language explanations of failures with suggested DNS fixes
+- [ ] Failure classification into spoofing, forwarding and misconfiguration
+- [ ] SPF analysis with lookup count and include tree
+- [ ] DNS record change history
+- [ ] DKIM, MTA-STS and BIMI checks
+- [ ] External report destination (`_report._dmarc`) checks
+- [ ] Guided policy rollout from none to quarantine to reject
+
+## v0.5 — Operations
+
+- [ ] Configurable data retention
+- [ ] Redaction of personal data in failure reports
+- [ ] CSV export
+- [ ] API tokens
+- [ ] Audit log
+- [ ] SMTP TLS reporting (TLS-RPT) ingestion
+
+## v0.6 — Polish
+
+- [ ] Visual redesign
+- [ ] Mobile-friendly layout
+- [ ] Translations
+
+## v0.7 — Documentation and demo
+
+- [ ] Documentation site at docs.rualens.com
+- [ ] Demo mode with sample data
+- [ ] API reference (OpenAPI)
+- [ ] Deployment, upgrade and backup guides
+- [ ] Configuration and environment variable reference
+- [ ] User guide
+
+## v0.8 — Multi-client management
+
+- [ ] Cross-organization overview for MSPs and consultants
+- [ ] Scheduled per-organization reports
+
+## v1.0 — Stable
+
+- [ ] Stable API and database upgrade guarantees
 
 ## Later
 
+- [ ] Lightweight single-container mode (SQLite, local accounts)
 - [ ] Hosted (SaaS) edition
