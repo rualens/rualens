@@ -1,0 +1,249 @@
+// Command rualens runs the RuaLens API, background worker and scheduler.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/sync/errgroup"
+
+	"github.com/rualens/rualens/core/internal/api"
+	"github.com/rualens/rualens/core/internal/auth"
+	"github.com/rualens/rualens/core/internal/config"
+	"github.com/rualens/rualens/core/internal/crypto"
+	"github.com/rualens/rualens/core/internal/db"
+	"github.com/rualens/rualens/core/internal/enrich"
+	"github.com/rualens/rualens/core/internal/ingest"
+	"github.com/rualens/rualens/core/internal/jobs"
+	"github.com/rualens/rualens/core/internal/settings"
+	"github.com/rualens/rualens/core/internal/version"
+	"github.com/rualens/rualens/core/internal/zitadel"
+)
+
+const usage = `Usage: rualens <command>
+
+Commands:
+  api                 Serve the HTTP API
+  worker              Process background jobs (fetching sources, enrichment)
+  scheduler           Schedule periodic source fetches
+  all                 Run api, worker and scheduler in one process
+  migrate             Apply database migrations and exit
+  bootstrap-zitadel   Provision the OIDC application in Zitadel and exit
+  healthcheck         Probe the local API (for container health checks)
+  version             Print the version
+
+Configuration is read from RUALENS_* environment variables.`
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, usage)
+		os.Exit(2)
+	}
+	cmd := os.Args[1]
+	if cmd == "version" {
+		fmt.Println(version.Version)
+		return
+	}
+	if cmd == "help" || cmd == "-h" || cmd == "--help" {
+		fmt.Println(usage)
+		return
+	}
+	if cmd == "healthcheck" {
+		os.Exit(healthcheck())
+	}
+
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	setupLogging(cfg)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if err := run(ctx, cmd, cfg); err != nil {
+		slog.Error("fatal", "command", cmd, "err", err)
+		os.Exit(1)
+	}
+}
+
+func setupLogging(cfg *config.Config) {
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(cfg.LogLevel)); err != nil {
+		level = slog.LevelInfo
+	}
+	opts := &slog.HandlerOptions{Level: level}
+	var h slog.Handler = slog.NewJSONHandler(os.Stderr, opts)
+	if strings.EqualFold(cfg.LogFormat, "text") {
+		h = slog.NewTextHandler(os.Stderr, opts)
+	}
+	slog.SetDefault(slog.New(h))
+}
+
+func run(ctx context.Context, cmd string, cfg *config.Config) error {
+	runAPI, runWorker, runScheduler := false, false, false
+	switch cmd {
+	case "api":
+		runAPI = true
+	case "worker":
+		runWorker = true
+	case "scheduler":
+		runScheduler = true
+	case "all":
+		runAPI, runWorker, runScheduler = true, true, true
+	case "migrate", "bootstrap-zitadel":
+	default:
+		return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
+	}
+
+	pool, err := connectDB(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	switch cmd {
+	case "migrate":
+		return db.Migrate(ctx, pool)
+	case "bootstrap-zitadel":
+		return bootstrapZitadel(ctx, cfg, pool)
+	}
+	if cfg.AutoMigrate && runAPI {
+		if err := db.Migrate(ctx, pool); err != nil {
+			return err
+		}
+	}
+
+	if err := cfg.RequireEncryptionKey(); err != nil && (runAPI || runWorker) {
+		return err
+	}
+	var box *crypto.Box
+	if len(cfg.EncryptionKey) > 0 {
+		if box, err = crypto.NewBox(cfg.EncryptionKey); err != nil {
+			return err
+		}
+	}
+
+	redisOpt, err := jobs.RedisOpt(cfg.RedisURL)
+	if err != nil {
+		return err
+	}
+	jobClient := jobs.NewClient(redisOpt)
+	defer jobClient.Close()
+	ingestor := ingest.New(pool, jobClient)
+
+	g, ctx := errgroup.WithContext(ctx)
+	if runAPI {
+		if err := cfg.RequireOIDC(); err != nil {
+			return err
+		}
+		httpClient, err := auth.HTTPClient(cfg.OIDC.Issuer, cfg.OIDC.InternalURL)
+		if err != nil {
+			return fmt.Errorf("oidc internal url: %w", err)
+		}
+		authn := auth.New(cfg.OIDC.Issuer, cfg.OIDC.ClientID, cfg.OIDC.Audiences, httpClient, pool, settings.New(pool))
+		srv := api.New(cfg, pool, authn, box, jobClient, ingestor)
+		g.Go(func() error { return srv.ListenAndServe(ctx) })
+	}
+	if runWorker {
+		enricher, err := enrich.New(pool, cfg.GeoIPCountryDB, cfg.GeoIPASNDB)
+		if err != nil {
+			return err
+		}
+		defer enricher.Close()
+		w := jobs.NewWorker(pool, box, ingestor, enricher)
+		g.Go(func() error { return w.Run(ctx, redisOpt, cfg.WorkerConcurrency) })
+	}
+	if runScheduler {
+		s := jobs.NewScheduler(pool, jobClient, cfg.SchedulerInterval)
+		g.Go(func() error { return s.Run(ctx) })
+	}
+	slog.Info("rualens started", "command", cmd, "version", version.Version)
+	return g.Wait()
+}
+
+// healthcheck probes the API on its configured port and returns an exit code.
+func healthcheck() int {
+	addr := os.Getenv("RUALENS_LISTEN_ADDR")
+	if addr == "" {
+		addr = ":8000"
+	}
+	if strings.HasPrefix(addr, ":") {
+		addr = "127.0.0.1" + addr
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get("http://" + addr + "/readyz")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		fmt.Fprintln(os.Stderr, "unhealthy:", resp.Status)
+		return 1
+	}
+	return 0
+}
+
+// connectDB retries for a while so containers can start in any order.
+func connectDB(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	deadline := time.Now().Add(60 * time.Second)
+	for {
+		pool, err := db.Connect(ctx, url)
+		if err == nil || time.Now().After(deadline) {
+			return pool, err
+		}
+		slog.Warn("database not ready, retrying", "err", err)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+func bootstrapZitadel(ctx context.Context, cfg *config.Config, pool *pgxpool.Pool) error {
+	if err := cfg.RequireOIDC(); err != nil {
+		return err
+	}
+	patFile := os.Getenv("RUALENS_ZITADEL_PAT_FILE")
+	if patFile == "" {
+		return errors.New("RUALENS_ZITADEL_PAT_FILE is required")
+	}
+	if err := db.Migrate(ctx, pool); err != nil {
+		return err
+	}
+	httpClient, err := auth.HTTPClient(cfg.OIDC.Issuer, cfg.OIDC.InternalURL)
+	if err != nil {
+		return err
+	}
+	res, err := zitadel.Bootstrap(ctx, zitadel.Options{
+		Issuer:    cfg.OIDC.Issuer,
+		Client:    httpClient,
+		PATFile:   patFile,
+		PublicURL: cfg.PublicURL,
+		Wait:      5 * time.Minute,
+	})
+	if err != nil {
+		return err
+	}
+	st := settings.New(pool)
+	if err := st.Set(ctx, settings.KeyOIDCClientID, res.ClientID); err != nil {
+		return err
+	}
+	if err := st.Set(ctx, settings.KeyOIDCProjectID, res.ProjectID); err != nil {
+		return err
+	}
+	slog.Info("zitadel bootstrap complete", "project_id", res.ProjectID, "client_id", res.ClientID)
+	return nil
+}
