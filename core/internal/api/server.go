@@ -88,6 +88,10 @@ func (s *Server) Handler() http.Handler {
 				r.Get("/forensic", s.handle(s.listForensic))
 				r.Get("/forensic/{reportID}", s.handle(s.getForensic))
 
+				r.Get("/stats/summary", s.handle(s.statsSummary))
+				r.Get("/stats/timeseries", s.handle(s.statsTimeseries))
+				r.Get("/stats/sources", s.handle(s.statsSources))
+				r.Get("/stats/domains", s.handle(s.statsDomains))
 			})
 		})
 	})
