@@ -73,6 +73,12 @@ func (s *Server) Handler() http.Handler {
 				r.With(requireRole(roleAdmin)).Delete("/domains/{domainID}", s.handle(s.deleteDomain))
 				r.Get("/domains/{domainID}/dns", s.handle(s.checkDomainDNS))
 
+				r.Get("/sources", s.handle(s.listSources))
+				r.With(requireRole(roleAdmin)).Post("/sources", s.handle(s.createSource))
+				r.With(requireRole(roleAdmin)).Patch("/sources/{sourceID}", s.handle(s.updateSource))
+				r.With(requireRole(roleAdmin)).Delete("/sources/{sourceID}", s.handle(s.deleteSource))
+				r.With(requireRole(roleAdmin)).Post("/sources/{sourceID}/test", s.handle(s.testSource))
+				r.With(requireRole(roleAdmin)).Post("/sources/{sourceID}/sync", s.handle(s.syncSource))
 
 
 
