@@ -81,6 +81,11 @@ func (s *Server) Handler() http.Handler {
 				r.With(requireRole(roleAdmin)).Post("/sources/{sourceID}/sync", s.handle(s.syncSource))
 
 
+				r.Get("/reports", s.handle(s.listReports))
+				r.Get("/reports/{reportID}", s.handle(s.getReport))
+				r.Get("/reports/{reportID}/raw", s.handle(s.getReportRaw))
+				r.Get("/forensic", s.handle(s.listForensic))
+				r.Get("/forensic/{reportID}", s.handle(s.getForensic))
 
 			})
 		})
