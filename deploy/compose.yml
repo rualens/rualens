@@ -48,12 +48,12 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
     depends_on:
-      - web
+      - ui
       - api
       - zitadel-login
 
-  web:
-    image: ghcr.io/rualens/rualens-web:${RUALENS_VERSION:-latest}
+  ui:
+    image: ghcr.io/rualens/rualens-ui:${RUALENS_VERSION:-latest}
     build: ../ui
     restart: unless-stopped
 

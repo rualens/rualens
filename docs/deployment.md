@@ -87,7 +87,7 @@ docker compose exec postgres pg_dump -U postgres -Fc zitadel > zitadel.dump
 
 ## Using another OIDC provider
 
-The core works with any OIDC provider that issues JWT access tokens: Keycloak, Authentik, Okta, Entra ID and others. Run the core and web images with your own proxy, skip the Zitadel services, and set:
+The core works with any OIDC provider that issues JWT access tokens: Keycloak, Authentik, Okta, Entra ID and others. Run the core and ui images with your own proxy, skip the Zitadel services, and set:
 
 | Variable | Value |
 |---|---|
