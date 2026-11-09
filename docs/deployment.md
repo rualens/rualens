@@ -1,0 +1,118 @@
+# Deployment
+
+RuaLens ships as a Docker Compose stack in [`deploy/`](../deploy).
+
+## Local / evaluation
+
+```sh
+cd deploy
+./setup.sh
+docker compose up -d
+```
+
+- UI: <http://localhost:8080>
+- Zitadel console: <http://auth.localhost:8080/ui/console>
+
+Chrome, Firefox and Safari resolve `*.localhost` to `127.0.0.1`. If yours does not, add `127.0.0.1 auth.localhost` to `/etc/hosts`.
+
+## Production with HTTPS
+
+You need two DNS names pointing to the server, for example `dmarc.example.com` and `auth.example.com`, and ports 80 and 443 open.
+
+1. Edit `deploy/.env`:
+
+   ```sh
+   RUALENS_PUBLIC_URL=https://dmarc.example.com
+   AUTH_PUBLIC_URL=https://auth.example.com
+   ZITADEL_DOMAIN=auth.example.com
+   ZITADEL_EXTERNALPORT=443
+   ZITADEL_EXTERNALSECURE=true
+   ZITADEL_PUBLIC_SCHEME=https
+   RUALENS_ADMIN_EMAIL=you@example.com
+   ```
+
+2. Publish ports 80 and 443 instead of 8080. Create `deploy/compose.override.yml`:
+
+   ```yaml
+   services:
+     proxy:
+       ports: !override
+         - 80:80
+         - 443:443
+         - 443:443/udp
+   ```
+
+   Caddy obtains and renews certificates automatically.
+
+3. Start the stack with `docker compose up -d`.
+
+The Zitadel settings (domain, port, secure) are applied when the instance is first created and must match `AUTH_PUBLIC_URL`. If you change them later, Zitadel answers "Instance not found"; see the Zitadel documentation on custom domains.
+
+### Behind an existing reverse proxy
+
+Terminate TLS in your proxy and forward both host names to the `proxy` service on port 8080. Keep the `https://` URLs in `.env`, and leave `ZITADEL_EXTERNALSECURE=true` and `ZITADEL_EXTERNALPORT=443`.
+
+## Scaling
+
+- More worker replicas process more mailboxes in parallel:
+
+  ```sh
+  docker compose up -d --scale worker=4
+  ```
+
+- `RUALENS_WORKER_CONCURRENCY` (default 10) sets the number of jobs each worker runs at once.
+
+## GeoIP enrichment
+
+Reverse DNS works out of the box. For country and ASN, put MaxMind DB files in `deploy/geoip/` and point to them in `.env`. Two options:
+
+- [DB-IP Lite](https://db-ip.com/db/lite.php): free, CC BY 4.0, no account needed. Attribution is required.
+- [MaxMind GeoLite2](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data): free account required.
+
+```sh
+RUALENS_GEOIP_COUNTRY_DB=/geoip/dbip-country-lite.mmdb
+RUALENS_GEOIP_ASN_DB=/geoip/dbip-asn-lite.mmdb
+```
+
+Restart the worker after updating the files.
+
+## Backups
+
+All state is in PostgreSQL (the `rualens` and `zitadel` databases). Back up both, together with `.env`: the encryption key and the Zitadel master key cannot be recovered.
+
+```sh
+docker compose exec postgres pg_dump -U postgres -Fc rualens > rualens.dump
+docker compose exec postgres pg_dump -U postgres -Fc zitadel > zitadel.dump
+```
+
+## Using another OIDC provider
+
+The core works with any OIDC provider that issues JWT access tokens: Keycloak, Authentik, Okta, Entra ID and others. Run the core and web images with your own proxy, skip the Zitadel services, and set:
+
+| Variable | Value |
+|---|---|
+| `RUALENS_OIDC_ISSUER` | Issuer URL |
+| `RUALENS_OIDC_CLIENT_ID` | Public client using PKCE, with redirect URI `<RUALENS_PUBLIC_URL>/auth/callback` |
+| `RUALENS_OIDC_AUDIENCES` | Extra accepted `aud` values, if the access token audience is not the client id |
+
+## Configuration reference
+
+| Variable | Default | Description |
+|---|---|---|
+| `RUALENS_DATABASE_URL` | – | PostgreSQL connection string |
+| `RUALENS_REDIS_URL` | `redis://localhost:6379/0` | Valkey/Redis URL for the job queue |
+| `RUALENS_ENCRYPTION_KEY` | – | 32 bytes, base64 encoded; encrypts source credentials |
+| `RUALENS_PUBLIC_URL` | `http://localhost:8080` | Public URL of the web UI |
+| `RUALENS_LISTEN_ADDR` | `:8000` | API listen address |
+| `RUALENS_AUTO_MIGRATE` | `true` | Apply migrations when the API starts |
+| `RUALENS_OIDC_ISSUER` | – | OIDC issuer URL |
+| `RUALENS_OIDC_INTERNAL_URL` | – | Private address for reaching the issuer (keeps the public Host header) |
+| `RUALENS_OIDC_CLIENT_ID` | from `settings` | Client id of the web UI |
+| `RUALENS_OIDC_AUDIENCES` | – | Comma-separated extra accepted audiences |
+| `RUALENS_OIDC_SCOPES` | `openid profile email` | Scopes requested by the web UI |
+| `RUALENS_ALLOW_ORG_CREATION` | `true` | Whether any user can create organizations |
+| `RUALENS_GEOIP_COUNTRY_DB` / `RUALENS_GEOIP_ASN_DB` | – | Paths to MaxMind DB files |
+| `RUALENS_WORKER_CONCURRENCY` | `10` | Concurrent jobs per worker |
+| `RUALENS_SCHEDULER_INTERVAL` | `30s` | How often due sources are checked |
+| `RUALENS_MAX_UPLOAD_MB` | `25` | Maximum upload request size |
+| `RUALENS_LOG_LEVEL` / `RUALENS_LOG_FORMAT` | `info` / `json` | Logging (`text` for human-readable logs) |
