@@ -1,0 +1,210 @@
+# RuaLens all-in-one stack: web UI, API, worker, scheduler, PostgreSQL,
+# Valkey (Redis-compatible queue) and Zitadel for identity.
+#
+#   ./setup.sh            # creates .env with random secrets
+#   docker compose up -d
+#
+# See docs/deployment.md for production settings.
+name: rualens
+
+x-core: &core
+  image: ghcr.io/rualens/rualens-core:${RUALENS_VERSION:-latest}
+  build:
+    context: ../core
+    args:
+      VERSION: ${RUALENS_BUILD_VERSION:-dev}
+  restart: unless-stopped
+  environment: &core-env
+    RUALENS_DATABASE_URL: postgres://rualens:${RUALENS_DB_PASSWORD}@postgres:5432/rualens?sslmode=disable
+    RUALENS_REDIS_URL: redis://valkey:6379/0
+    RUALENS_ENCRYPTION_KEY: ${RUALENS_ENCRYPTION_KEY}
+    RUALENS_PUBLIC_URL: ${RUALENS_PUBLIC_URL}
+    RUALENS_OIDC_ISSUER: ${AUTH_PUBLIC_URL}
+    # Reach Zitadel over the internal network; tokens still carry the public issuer.
+    RUALENS_OIDC_INTERNAL_URL: http://zitadel-api:8080
+    RUALENS_OIDC_SCOPES: openid profile email offline_access
+    RUALENS_ALLOW_ORG_CREATION: ${RUALENS_ALLOW_ORG_CREATION:-true}
+    RUALENS_LOG_LEVEL: ${RUALENS_LOG_LEVEL:-info}
+    RUALENS_GEOIP_COUNTRY_DB: ${RUALENS_GEOIP_COUNTRY_DB:-}
+    RUALENS_GEOIP_ASN_DB: ${RUALENS_GEOIP_ASN_DB:-}
+  volumes:
+    - ./geoip:/geoip:ro
+  depends_on: &core-deps
+    postgres:
+      condition: service_healthy
+    valkey:
+      condition: service_healthy
+
+services:
+  proxy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    ports:
+      - ${PROXY_HTTP_PORT:-8080}:8080
+    environment:
+      RUALENS_PUBLIC_URL: ${RUALENS_PUBLIC_URL}
+      AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - web
+      - api
+      - zitadel-login
+
+  web:
+    image: ghcr.io/rualens/rualens-web:${RUALENS_VERSION:-latest}
+    build: ../web
+    restart: unless-stopped
+
+  api:
+    <<: *core
+    command: api
+    healthcheck:
+      test: [CMD, /usr/local/bin/rualens, healthcheck]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  worker:
+    <<: *core
+    command: worker
+    depends_on:
+      <<: *core-deps
+      api:
+        condition: service_healthy
+
+  scheduler:
+    <<: *core
+    command: scheduler
+    depends_on:
+      <<: *core-deps
+      api:
+        condition: service_healthy
+
+  # Creates the RuaLens project and OIDC app in Zitadel, then exits.
+  bootstrap:
+    <<: *core
+    command: bootstrap-zitadel
+    restart: on-failure
+    # The token file written by Zitadel is only readable by root.
+    user: "0"
+    environment:
+      <<: *core-env
+      RUALENS_ZITADEL_PAT_FILE: /zitadel/bootstrap/admin.pat
+    volumes:
+      - zitadel-bootstrap:/zitadel/bootstrap:ro
+    depends_on:
+      <<: *core-deps
+      zitadel-api:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      RUALENS_DB_PASSWORD: ${RUALENS_DB_PASSWORD}
+      ZITADEL_DB_PASSWORD: ${ZITADEL_DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres -d rualens]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  valkey:
+    image: valkey/valkey:8.1-alpine
+    restart: unless-stopped
+    command: [valkey-server, --appendonly, "yes"]
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test: [CMD, valkey-cli, ping]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  zitadel-api:
+    image: ghcr.io/zitadel/zitadel:${ZITADEL_VERSION:-v4.19.5}
+    restart: unless-stopped
+    user: "0"
+    command: start-from-init --masterkey "${ZITADEL_MASTERKEY}"
+    environment:
+      ZITADEL_PORT: 8080
+      # TLS is terminated by the proxy.
+      ZITADEL_TLS_ENABLED: "false"
+      ZITADEL_EXTERNALDOMAIN: ${ZITADEL_DOMAIN}
+      ZITADEL_EXTERNALPORT: ${ZITADEL_EXTERNALPORT}
+      ZITADEL_EXTERNALSECURE: ${ZITADEL_EXTERNALSECURE}
+      ZITADEL_DATABASE_POSTGRES_DSN: postgresql://zitadel:${ZITADEL_DB_PASSWORD}@postgres:5432/zitadel?sslmode=disable
+
+      ZITADEL_FIRSTINSTANCE_ORG_NAME: RuaLens
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_USERNAME: ${RUALENS_ADMIN_EMAIL}
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_FIRSTNAME: RuaLens
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_LASTNAME: Admin
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_EMAIL_ADDRESS: ${RUALENS_ADMIN_EMAIL}
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_EMAIL_VERIFIED: "true"
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: ${RUALENS_ADMIN_PASSWORD}
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED: "false"
+
+      # IAM owner used by the bootstrap service.
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME: rualens-bootstrap
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_NAME: RuaLens bootstrap
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_PAT_EXPIRATIONDATE: "2099-01-01T00:00:00Z"
+      ZITADEL_FIRSTINSTANCE_PATPATH: /zitadel/bootstrap/admin.pat
+
+      # Service account of the login UI.
+      ZITADEL_FIRSTINSTANCE_LOGINCLIENTPATPATH: /zitadel/bootstrap/login-client.pat
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_USERNAME: login-client
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_NAME: Login client
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: "2099-01-01T00:00:00Z"
+
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED: "true"
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_BASEURI: ${AUTH_PUBLIC_URL}/ui/v2/login/
+      ZITADEL_OIDC_DEFAULTLOGINURLV2: ${AUTH_PUBLIC_URL}/ui/v2/login/login?authRequest=
+      ZITADEL_OIDC_DEFAULTLOGOUTURLV2: ${AUTH_PUBLIC_URL}/ui/v2/login/logout?post_logout_redirect=
+      ZITADEL_SAML_DEFAULTLOGINURLV2: ${AUTH_PUBLIC_URL}/ui/v2/login/login?samlRequest=
+    volumes:
+      - zitadel-bootstrap:/zitadel/bootstrap
+    healthcheck:
+      test: [CMD, /app/zitadel, ready]
+      interval: 10s
+      timeout: 30s
+      retries: 12
+      start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  zitadel-login:
+    image: ghcr.io/zitadel/zitadel-login:${ZITADEL_VERSION:-v4.19.5}
+    restart: unless-stopped
+    user: "0"
+    environment:
+      ZITADEL_API_URL: http://zitadel-api:8080
+      NEXT_PUBLIC_BASE_PATH: /ui/v2/login
+      ZITADEL_SERVICE_USER_TOKEN_FILE: /zitadel/bootstrap/login-client.pat
+      ZITADEL_SESSION_COOKIE_SECRET: ${LOGIN_SESSION_COOKIE_SECRET}
+      CUSTOM_REQUEST_HEADERS: Host:${ZITADEL_DOMAIN},X-Forwarded-Proto:${ZITADEL_PUBLIC_SCHEME:-http}
+    volumes:
+      - zitadel-bootstrap:/zitadel/bootstrap:ro
+    healthcheck:
+      test: [CMD, /bin/sh, -c, node /app/healthcheck.mjs http://localhost:3000/ui/v2/login/healthy]
+      interval: 10s
+      timeout: 30s
+      retries: 12
+      start_period: 20s
+    depends_on:
+      zitadel-api:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  valkey-data:
+  caddy-data:
+  zitadel-bootstrap:
