@@ -1,0 +1,85 @@
+// Package jobs defines background tasks and the worker and scheduler that run
+// them on top of a Redis-backed queue.
+package jobs
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/netip"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/hibiken/asynq"
+)
+
+const (
+	TypeFetchSource = "source:fetch"
+	TypeEnrichIPs   = "ip:enrich"
+
+	queueDefault = "default"
+	queueLow     = "low"
+
+	enrichChunk = 500
+)
+
+type fetchSourcePayload struct {
+	SourceID uuid.UUID `json:"source_id"`
+}
+
+type enrichPayload struct {
+	IPs []netip.Addr `json:"ips"`
+}
+
+// Client enqueues tasks.
+type Client struct {
+	c *asynq.Client
+}
+
+// RedisOpt parses a redis:// URL into asynq connection options.
+func RedisOpt(url string) (asynq.RedisConnOpt, error) {
+	opt, err := asynq.ParseRedisURI(url)
+	if err != nil {
+		return nil, fmt.Errorf("jobs: parse redis url: %w", err)
+	}
+	return opt, nil
+}
+
+func NewClient(opt asynq.RedisConnOpt) *Client {
+	return &Client{c: asynq.NewClient(opt)}
+}
+
+func (c *Client) Close() error { return c.c.Close() }
+
+// EnqueueFetch schedules a fetch of the given source. Concurrent requests for
+// the same source are collapsed while one is pending or running.
+func (c *Client) EnqueueFetch(ctx context.Context, sourceID uuid.UUID) error {
+	payload, _ := json.Marshal(fetchSourcePayload{SourceID: sourceID})
+	_, err := c.c.EnqueueContext(ctx, asynq.NewTask(TypeFetchSource, payload),
+		asynq.Queue(queueDefault),
+		asynq.Unique(time.Hour),
+		asynq.MaxRetry(3),
+		asynq.Timeout(30*time.Minute),
+	)
+	if err != nil && !errors.Is(err, asynq.ErrDuplicateTask) {
+		return fmt.Errorf("jobs: enqueue fetch: %w", err)
+	}
+	return nil
+}
+
+// EnqueueEnrich schedules enrichment of source IPs.
+func (c *Client) EnqueueEnrich(ctx context.Context, ips []netip.Addr) error {
+	for start := 0; start < len(ips); start += enrichChunk {
+		chunk := ips[start:min(start+enrichChunk, len(ips))]
+		payload, _ := json.Marshal(enrichPayload{IPs: chunk})
+		if _, err := c.c.EnqueueContext(ctx, asynq.NewTask(TypeEnrichIPs, payload),
+			asynq.Queue(queueLow),
+			asynq.MaxRetry(5),
+			asynq.Timeout(10*time.Minute),
+		); err != nil {
+			return fmt.Errorf("jobs: enqueue enrich: %w", err)
+		}
+	}
+	return nil
+}
