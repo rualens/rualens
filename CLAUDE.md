@@ -80,3 +80,5 @@ Full stack (run in `deploy/`): `./setup.sh` once to generate `.env`, then `docke
 ## Commits
 
 Small atomic commits in strict Conventional Commits format. Scopes are `core`, `ui` and `deploy`; docs and CI use the bare type (`docs: …`, `ci: …`). No `Co-Authored-By` or other AI attribution trailers. Commits are GPG signed.
+
+User-visible changes get a line under `## [Unreleased]` in `CHANGELOG.md`. `ROADMAP.md` holds only high-level milestones; individual tasks belong in GitHub issues.
