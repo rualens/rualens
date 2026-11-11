@@ -31,6 +31,9 @@ type Config struct {
 
 	// AllowOrgCreation lets any authenticated user create organizations.
 	AllowOrgCreation bool
+	// WebhookAllowPrivate allows webhook deliveries to private, loopback and
+	// link-local addresses.
+	WebhookAllowPrivate bool
 
 	// GeoIP databases in MaxMind DB format (optional).
 	GeoIPCountryDB string
@@ -86,19 +89,20 @@ func (c SMTPConfig) Enabled() bool { return c.Host != "" }
 // Load reads the configuration from the environment.
 func Load() (*Config, error) {
 	c := &Config{
-		DatabaseURL:       env("RUALENS_DATABASE_URL", "postgres://rualens:rualens@localhost:5432/rualens?sslmode=disable"),
-		RedisURL:          env("RUALENS_REDIS_URL", "redis://localhost:6379/0"),
-		ListenAddr:        env("RUALENS_LISTEN_ADDR", ":8000"),
-		PublicURL:         strings.TrimRight(env("RUALENS_PUBLIC_URL", "http://localhost:8080"), "/"),
-		AutoMigrate:       envBool("RUALENS_AUTO_MIGRATE", true),
-		AllowOrgCreation:  envBool("RUALENS_ALLOW_ORG_CREATION", true),
-		GeoIPCountryDB:    os.Getenv("RUALENS_GEOIP_COUNTRY_DB"),
-		GeoIPASNDB:        os.Getenv("RUALENS_GEOIP_ASN_DB"),
-		WorkerConcurrency: envInt("RUALENS_WORKER_CONCURRENCY", 10),
-		SchedulerInterval: envDuration("RUALENS_SCHEDULER_INTERVAL", 30*time.Second),
-		MaxUploadBytes:    int64(envInt("RUALENS_MAX_UPLOAD_MB", 25)) << 20,
-		LogLevel:          env("RUALENS_LOG_LEVEL", "info"),
-		LogFormat:         env("RUALENS_LOG_FORMAT", "json"),
+		DatabaseURL:         env("RUALENS_DATABASE_URL", "postgres://rualens:rualens@localhost:5432/rualens?sslmode=disable"),
+		RedisURL:            env("RUALENS_REDIS_URL", "redis://localhost:6379/0"),
+		ListenAddr:          env("RUALENS_LISTEN_ADDR", ":8000"),
+		PublicURL:           strings.TrimRight(env("RUALENS_PUBLIC_URL", "http://localhost:8080"), "/"),
+		AutoMigrate:         envBool("RUALENS_AUTO_MIGRATE", true),
+		AllowOrgCreation:    envBool("RUALENS_ALLOW_ORG_CREATION", true),
+		WebhookAllowPrivate: envBool("RUALENS_WEBHOOK_ALLOW_PRIVATE", false),
+		GeoIPCountryDB:      os.Getenv("RUALENS_GEOIP_COUNTRY_DB"),
+		GeoIPASNDB:          os.Getenv("RUALENS_GEOIP_ASN_DB"),
+		WorkerConcurrency:   envInt("RUALENS_WORKER_CONCURRENCY", 10),
+		SchedulerInterval:   envDuration("RUALENS_SCHEDULER_INTERVAL", 30*time.Second),
+		MaxUploadBytes:      int64(envInt("RUALENS_MAX_UPLOAD_MB", 25)) << 20,
+		LogLevel:            env("RUALENS_LOG_LEVEL", "info"),
+		LogFormat:           env("RUALENS_LOG_FORMAT", "json"),
 		OIDC: OIDCConfig{
 			Issuer:      strings.TrimRight(os.Getenv("RUALENS_OIDC_ISSUER"), "/"),
 			InternalURL: strings.TrimRight(os.Getenv("RUALENS_OIDC_INTERNAL_URL"), "/"),
