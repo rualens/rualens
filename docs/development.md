@@ -76,6 +76,7 @@ core/
   internal/ingest/      storing reports and statistics
   internal/sources/     mailbox connectors
   internal/jobs/        queue, worker, scheduler
+  internal/notify/      email, templates and notification channels
   internal/enrich/      reverse DNS and GeoIP
   internal/dnscheck/    DMARC/SPF record checks
   internal/zitadel/     IdP bootstrap

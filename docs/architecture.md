@@ -41,7 +41,8 @@ organizations ─┬─ memberships ── users
                ├─ domains ─┬─ aggregate_reports ── aggregate_records
                │           ├─ forensic_reports
                │           └─ daily_stats
-               └─ sources
+               ├─ sources
+               └─ notification_channels
 ip_info  (shared cache)
 settings (application key/value)
 ```
@@ -58,5 +59,5 @@ Dashboards read only from `daily_stats`, which has one row per organization, dom
 
 ## Secrets
 
-- Source credentials are encrypted with AES-256-GCM using `RUALENS_ENCRYPTION_KEY`. Each ciphertext is bound to its source id through the additional data, so it cannot be copied to another source. A version byte allows key rotation later.
+- Source credentials and webhook signing secrets are encrypted with AES-256-GCM using `RUALENS_ENCRYPTION_KEY`. Each ciphertext is bound to the id of its source or notification channel through the additional data, so it cannot be copied to another one. A version byte allows key rotation later.
 - The API never returns credentials.
