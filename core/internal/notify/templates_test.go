@@ -76,3 +76,19 @@ func TestParseTemplatesMissingHTML(t *testing.T) {
 		t.Fatal("parseTemplates succeeded without hi.html")
 	}
 }
+
+func TestRenderChannelTest(t *testing.T) {
+	msg, err := NewRenderer("").Render("channel_test", []string{"a@example.com"}, map[string]string{"Channel": "Ops <team>"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg.Subject != "RuaLens test notification" {
+		t.Errorf("Subject = %q", msg.Subject)
+	}
+	if !strings.Contains(msg.Text, `"Ops <team>" channel`) {
+		t.Errorf("text misses channel name:\n%s", msg.Text)
+	}
+	if !strings.Contains(msg.HTML, "Ops &lt;team&gt;") {
+		t.Errorf("HTML misses escaped channel name:\n%s", msg.HTML)
+	}
+}

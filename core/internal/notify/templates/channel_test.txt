@@ -1,0 +1,2 @@
+{{define "subject"}}RuaLens test notification{{end}}
+{{define "content"}}This is a test notification for the "{{.Data.Channel}}" channel. Alerts and digests sent to this channel will reach this address.{{end}}
