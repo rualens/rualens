@@ -76,6 +76,27 @@ RUALENS_GEOIP_ASN_DB=/geoip/dbip-asn-lite.mmdb
 
 Restart the worker after updating the files.
 
+## Email
+
+RuaLens sends email (invitations, notifications) through an SMTP server you provide. Without `RUALENS_SMTP_HOST` email features are disabled.
+
+```sh
+RUALENS_SMTP_HOST=smtp.example.com
+RUALENS_SMTP_PORT=587
+RUALENS_SMTP_USERNAME=dmarc@example.com
+RUALENS_SMTP_PASSWORD=...
+RUALENS_SMTP_FROM="RuaLens <dmarc@example.com>"
+RUALENS_SMTP_TLS=starttls
+```
+
+Emails are sent by the worker and retried when the server is unavailable. Check the settings with:
+
+```sh
+docker compose exec worker rualens send-test-email you@example.com
+```
+
+`RUALENS_SMTP_TLS=none` is meant for local relays and test servers such as Mailpit; credentials are only sent over TLS or to localhost.
+
 ## Backups
 
 All state is in PostgreSQL (the `rualens` and `zitadel` databases). Back up both, together with `.env`: the encryption key and the Zitadel master key cannot be recovered.
@@ -111,6 +132,11 @@ The core works with any OIDC provider that issues JWT access tokens: Keycloak, A
 | `RUALENS_OIDC_AUDIENCES` | – | Comma-separated extra accepted audiences |
 | `RUALENS_OIDC_SCOPES` | `openid profile email` | Scopes requested by the web UI |
 | `RUALENS_ALLOW_ORG_CREATION` | `true` | Whether any user can create organizations |
+| `RUALENS_SMTP_HOST` | – | SMTP server; email is disabled when empty |
+| `RUALENS_SMTP_PORT` | `587` / `465` / `25` | SMTP port; the default depends on `RUALENS_SMTP_TLS` |
+| `RUALENS_SMTP_USERNAME` / `RUALENS_SMTP_PASSWORD` | – | SMTP credentials (PLAIN auth); no authentication when empty |
+| `RUALENS_SMTP_FROM` | – | Sender address, optionally with a name, e.g. `RuaLens <dmarc@example.com>`; required with `RUALENS_SMTP_HOST` |
+| `RUALENS_SMTP_TLS` | `starttls` | `starttls`, `tls` (implicit TLS) or `none` |
 | `RUALENS_GEOIP_COUNTRY_DB` / `RUALENS_GEOIP_ASN_DB` | – | Paths to MaxMind DB files |
 | `RUALENS_WORKER_CONCURRENCY` | `10` | Concurrent jobs per worker |
 | `RUALENS_SCHEDULER_INTERVAL` | `30s` | How often due sources are checked |
