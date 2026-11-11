@@ -129,6 +129,11 @@ export interface WebhookChannelSecret {
   signing_secret: string
 }
 
+// Create and update responses carry the signing secret only when RuaLens
+// generated it (new webhook without a secret, or rotate_secret); it is not
+// shown again.
+export type SavedNotificationChannel = NotificationChannel & { signing_secret?: string }
+
 export interface ChannelTestResult {
   ok: boolean
   error?: string
