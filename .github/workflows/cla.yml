@@ -28,4 +28,4 @@ jobs:
           path-to-signatures: signatures/v1/cla.json
           # Signatures live on their own branch so main keeps only signed commits.
           branch: cla-signatures
-          allowlist: dependabot[bot],renovate[bot]
+          allowlist: riccardo-tralli,dependabot[bot],renovate[bot]
