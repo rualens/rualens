@@ -106,6 +106,34 @@ export interface Source {
   created_at: string
 }
 
+export interface EmailChannelConfig {
+  recipients: string[]
+}
+
+export interface WebhookChannelConfig {
+  url: string
+}
+
+export type NotificationChannel = {
+  id: string
+  name: string
+  has_secret: boolean
+  created_at: string
+  updated_at: string
+} & (
+  | { kind: 'email'; config: EmailChannelConfig }
+  | { kind: 'webhook'; config: WebhookChannelConfig }
+)
+
+export interface WebhookChannelSecret {
+  signing_secret: string
+}
+
+export interface ChannelTestResult {
+  ok: boolean
+  error?: string
+}
+
 export interface Page<T> {
   items: T[]
   total: number
