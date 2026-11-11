@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Outgoing email through SMTP (`RUALENS_SMTP_*`), delivered by the worker with retries, and a `send-test-email` command to check the settings.
+- Container images for amd64 and arm64 published to `ghcr.io/rualens/rualens-core` and `ghcr.io/rualens/rualens-ui` on each release, tagged with the version (`0.2.0`), the minor series (`0.2`) and `latest`.
 
 ### Security
 
