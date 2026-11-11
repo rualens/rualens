@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Security
 
 - Build with Go 1.27.4, which fixes a crash of the HTTP server (GO-2026-6859).
+- Update go-jose to 4.1.6, which fixes a denial of service through crafted RSA keys in the identity provider's JWKS (CVE-2026-116587).
 
 ## [0.1.0] - 2026-11-10
 
