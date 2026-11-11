@@ -33,6 +33,7 @@ x-core: &core
     RUALENS_SMTP_PASSWORD: ${RUALENS_SMTP_PASSWORD:-}
     RUALENS_SMTP_FROM: ${RUALENS_SMTP_FROM:-}
     RUALENS_SMTP_TLS: ${RUALENS_SMTP_TLS:-starttls}
+    RUALENS_WEBHOOK_ALLOW_PRIVATE: ${RUALENS_WEBHOOK_ALLOW_PRIVATE:-false}
   volumes:
     - ./geoip:/geoip:ro
   depends_on: &core-deps
