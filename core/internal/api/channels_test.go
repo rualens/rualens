@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -17,6 +19,7 @@ import (
 	"github.com/rualens/rualens/core/internal/config"
 	"github.com/rualens/rualens/core/internal/crypto"
 	"github.com/rualens/rualens/core/internal/db"
+	"github.com/rualens/rualens/core/internal/notify"
 )
 
 // testDB connects to RUALENS_TEST_DATABASE_URL and applies migrations. Tests
@@ -79,7 +82,7 @@ func testServer(t *testing.T, pool *pgxpool.Pool, cfg *config.Config) http.Handl
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(cfg, pool, nil, box, nil, nil, nil)
+	s := New(cfg, pool, nil, box, nil, nil, nil, notify.NewWebhookSender(true))
 	return s.routes(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			id, err := uuid.Parse(r.Header.Get("X-Test-User"))
@@ -114,7 +117,8 @@ func TestChannels(t *testing.T) {
 	base := "/api/v1/orgs/" + orgID.String() + "/notification-channels"
 	admin, viewer := users["admin"], users["viewer"]
 
-	webhook := `{"name":"Hooks","kind":"webhook","config":{"url":"https://hooks.example.com"},"secret":{"signing_secret":"0123456789abcdef"}}`
+	// Nothing listens on port 1, so test deliveries fail quickly.
+	webhook := `{"name":"Hooks","kind":"webhook","config":{"url":"http://127.0.0.1:1"},"secret":{"signing_secret":"0123456789abcdef"}}`
 	code, created := do(t, h, admin, http.MethodPost, base, webhook)
 	if code != http.StatusCreated {
 		t.Fatalf("create webhook = %d %v", code, created)
@@ -156,8 +160,8 @@ func TestChannels(t *testing.T) {
 
 	// The test endpoint reports delivery failures in the body.
 	code, out := do(t, h, admin, http.MethodPost, base+"/"+id+"/test", "")
-	if code != http.StatusOK || out["ok"] != false {
-		t.Errorf("test webhook = %d %v", code, out)
+	if code != http.StatusOK || out["ok"] != false || out["error"] == "" {
+		t.Errorf("test unreachable webhook = %d %v", code, out)
 	}
 
 	if code, out := do(t, h, admin, http.MethodDelete, base+"/"+id, ""); code != http.StatusNoContent {
@@ -296,5 +300,51 @@ func TestChannelsGeneratedSecret(t *testing.T) {
 	code, out := do(t, h, admin, http.MethodPatch, base+"/"+email["id"].(string), `{"rotate_secret":true}`)
 	if code != http.StatusBadRequest || !strings.Contains(out["error"].(map[string]any)["message"].(string), "only webhook") {
 		t.Errorf("rotate email = %d %v, want 400", code, out)
+	}
+}
+
+func TestChannelsTestWebhook(t *testing.T) {
+	pool := testDB(t)
+	orgID, users := testOrg(t, pool)
+	h := testServer(t, pool, &config.Config{})
+	base := "/api/v1/orgs/" + orgID.String() + "/notification-channels"
+	admin := users["admin"]
+
+	status := http.StatusNoContent
+	var got *http.Request
+	var gotBody []byte
+	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r
+		gotBody, _ = io.ReadAll(r.Body)
+		w.WriteHeader(status)
+	}))
+	defer receiver.Close()
+
+	code, created := do(t, h, admin, http.MethodPost, base,
+		`{"name":"Hooks","kind":"webhook","config":{"url":"`+receiver.URL+`"},"secret":{"signing_secret":"0123456789abcdef"}}`)
+	if code != http.StatusCreated {
+		t.Fatalf("create = %d %v", code, created)
+	}
+	test := base + "/" + created["id"].(string) + "/test"
+
+	if code, out := do(t, h, admin, http.MethodPost, test, ""); code != http.StatusOK || out["ok"] != true {
+		t.Fatalf("test = %d %v", code, out)
+	}
+	ts, _ := strconv.ParseInt(got.Header.Get("X-RuaLens-Timestamp"), 10, 64)
+	if got.Header.Get("X-RuaLens-Signature") != notify.Sign("0123456789abcdef", ts, gotBody) {
+		t.Error("signature does not verify")
+	}
+	var ev notify.Event
+	if err := json.Unmarshal(gotBody, &ev); err != nil {
+		t.Fatal(err)
+	}
+	if ev.Type != notify.EventTest || ev.Org.ID != orgID || ev.Org.Name != "test" || string(ev.Data) != `{"channel":"Hooks"}` {
+		t.Errorf("event = %+v", ev)
+	}
+
+	status = http.StatusUnauthorized
+	if code, out := do(t, h, admin, http.MethodPost, test, ""); code != http.StatusOK || out["ok"] != false ||
+		!strings.Contains(out["error"].(string), "401") {
+		t.Errorf("test rejected = %d %v", code, out)
 	}
 }

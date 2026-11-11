@@ -20,15 +20,26 @@ const (
 	TypeFetchSource = "source:fetch"
 	TypeEnrichIPs   = "ip:enrich"
 	TypeSendEmail   = "email:send"
+	// TypeDeliverWebhook retries with exponential backoff (see retryDelay).
+	TypeDeliverWebhook = "webhook:deliver"
 
 	queueDefault = "default"
 	queueLow     = "low"
 
 	enrichChunk = 500
+
+	webhookMaxRetry = 8
 )
 
 type fetchSourcePayload struct {
 	SourceID uuid.UUID `json:"source_id"`
+}
+
+type webhookPayload struct {
+	ChannelID uuid.UUID `json:"channel_id"`
+	EventType string    `json:"event_type"`
+	// Body is the encoded event, delivered unchanged on every attempt.
+	Body json.RawMessage `json:"body"`
 }
 
 type enrichPayload struct {
@@ -106,6 +117,23 @@ func (c *Client) EnqueueEmail(ctx context.Context, msg notify.Message) error {
 		asynq.Timeout(2*time.Minute),
 	); err != nil {
 		return fmt.Errorf("jobs: enqueue email: %w", err)
+	}
+	return nil
+}
+
+// EnqueueWebhook schedules delivery of an event built with notify.NewEvent to
+// a webhook channel.
+func (c *Client) EnqueueWebhook(ctx context.Context, channelID uuid.UUID, eventType string, body []byte) error {
+	payload, err := json.Marshal(webhookPayload{ChannelID: channelID, EventType: eventType, Body: body})
+	if err != nil {
+		return fmt.Errorf("jobs: encode webhook: %w", err)
+	}
+	if _, err := c.c.EnqueueContext(ctx, asynq.NewTask(TypeDeliverWebhook, payload),
+		asynq.Queue(queueDefault),
+		asynq.MaxRetry(webhookMaxRetry),
+		asynq.Timeout(time.Minute),
+	); err != nil {
+		return fmt.Errorf("jobs: enqueue webhook: %w", err)
 	}
 	return nil
 }

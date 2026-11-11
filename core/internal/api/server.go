@@ -36,10 +36,13 @@ type Server struct {
 	// mailer is nil when SMTP is not configured.
 	mailer   *notify.Mailer
 	renderer *notify.Renderer
+	webhooks *notify.WebhookSender
 }
 
-func New(cfg *config.Config, db *pgxpool.Pool, a *auth.Authenticator, box *crypto.Box, jc *jobs.Client, in *ingest.Ingestor, m *notify.Mailer) *Server {
-	return &Server{cfg: cfg, db: db, auth: a, box: box, jobs: jc, ingestor: in, mailer: m, renderer: notify.NewRenderer(cfg.PublicURL)}
+func New(cfg *config.Config, db *pgxpool.Pool, a *auth.Authenticator, box *crypto.Box, jc *jobs.Client, in *ingest.Ingestor,
+	m *notify.Mailer, wh *notify.WebhookSender) *Server {
+	return &Server{cfg: cfg, db: db, auth: a, box: box, jobs: jc, ingestor: in, mailer: m,
+		renderer: notify.NewRenderer(cfg.PublicURL), webhooks: wh}
 }
 
 // Handler returns the HTTP handler serving the API.

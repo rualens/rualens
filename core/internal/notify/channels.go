@@ -145,3 +145,20 @@ func isEmptyObject(data json.RawMessage) bool {
 	var m map[string]any
 	return json.Unmarshal(data, &m) == nil && len(m) == 0
 }
+
+// WebhookTarget returns the URL and signing secret of a webhook channel from
+// its stored configuration and decrypted secret.
+func WebhookTarget(config, secret json.RawMessage) (url, signingSecret string, err error) {
+	var cfg WebhookConfig
+	var sec WebhookSecret
+	if err := json.Unmarshal(config, &cfg); err != nil {
+		return "", "", fmt.Errorf("notify: invalid webhook configuration: %w", err)
+	}
+	if err := json.Unmarshal(secret, &sec); err != nil {
+		return "", "", fmt.Errorf("notify: invalid webhook secret: %w", err)
+	}
+	if cfg.URL == "" || sec.SigningSecret == "" {
+		return "", "", errors.New("notify: incomplete webhook channel")
+	}
+	return cfg.URL, sec.SigningSecret, nil
+}

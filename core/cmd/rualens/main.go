@@ -162,7 +162,7 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 			return fmt.Errorf("oidc internal url: %w", err)
 		}
 		authn := auth.New(cfg.OIDC.Issuer, cfg.OIDC.ClientID, cfg.OIDC.Audiences, httpClient, pool, settings.New(pool))
-		srv := api.New(cfg, pool, authn, box, jobClient, ingestor, notify.NewMailer(cfg.SMTP))
+		srv := api.New(cfg, pool, authn, box, jobClient, ingestor, notify.NewMailer(cfg.SMTP), notify.NewWebhookSender(cfg.WebhookAllowPrivate))
 		g.Go(func() error { return srv.ListenAndServe(ctx) })
 	}
 	if runWorker {
@@ -171,7 +171,7 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 			return err
 		}
 		defer enricher.Close()
-		w := jobs.NewWorker(pool, box, ingestor, enricher, notify.NewMailer(cfg.SMTP))
+		w := jobs.NewWorker(pool, box, ingestor, enricher, notify.NewMailer(cfg.SMTP), notify.NewWebhookSender(cfg.WebhookAllowPrivate))
 		g.Go(func() error { return w.Run(ctx, redisOpt, cfg.WorkerConcurrency) })
 	}
 	if runScheduler {

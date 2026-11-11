@@ -20,11 +20,16 @@ type channel struct {
 	Kind      string          `json:"kind"`
 	Config    json.RawMessage `json:"config"`
 	HasSecret bool            `json:"has_secret"`
-	CreatedAt time.Time       `json:"created_at"`
-	UpdatedAt time.Time       `json:"updated_at"`
+	// Outcome of the last delivery attempt; test notifications do not count.
+	LastDeliveryAt     *time.Time `json:"last_delivery_at"`
+	LastDeliveryStatus string     `json:"last_delivery_status"`
+	LastDeliveryError  string     `json:"last_delivery_error"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          time.Time  `json:"updated_at"`
 }
 
-const channelColumns = `id, name, kind, config, secret IS NOT NULL, created_at, updated_at`
+const channelColumns = `id, name, kind, config, secret IS NOT NULL, last_delivery_at, last_delivery_status,
+	last_delivery_error, created_at, updated_at`
 
 // channelWithSecret is returned when RuaLens generates a signing secret: it
 // is shown only in that response.
@@ -35,7 +40,8 @@ type channelWithSecret struct {
 
 func scanChannel(row pgx.Row) (channel, error) {
 	var ch channel
-	err := row.Scan(&ch.ID, &ch.Name, &ch.Kind, &ch.Config, &ch.HasSecret, &ch.CreatedAt, &ch.UpdatedAt)
+	err := row.Scan(&ch.ID, &ch.Name, &ch.Kind, &ch.Config, &ch.HasSecret, &ch.LastDeliveryAt,
+		&ch.LastDeliveryStatus, &ch.LastDeliveryError, &ch.CreatedAt, &ch.UpdatedAt)
 	return ch, err
 }
 
@@ -244,8 +250,8 @@ func (s *Server) testChannel(w http.ResponseWriter, r *http.Request) error {
 	switch ch.Kind {
 	case notify.ChannelEmail:
 		err = s.sendTestEmail(ctx, ch)
-	default:
-		err = errors.New("webhook delivery is not available yet")
+	case notify.ChannelWebhook:
+		err = s.sendTestWebhook(ctx, ch)
 	}
 	var ae *apiError
 	if errors.As(err, &ae) {
@@ -271,4 +277,27 @@ func (s *Server) sendTestEmail(ctx context.Context, ch channel) error {
 		return err
 	}
 	return s.mailer.Send(ctx, msg)
+}
+
+func (s *Server) sendTestWebhook(ctx context.Context, ch channel) error {
+	org := notify.EventOrg{ID: orgFrom(ctx).ID}
+	var encrypted []byte
+	if err := s.db.QueryRow(ctx, `
+		SELECT o.name, c.secret FROM notification_channels c JOIN organizations o ON o.id = c.org_id
+		WHERE c.id = $1`, ch.ID).Scan(&org.Name, &encrypted); err != nil {
+		return err
+	}
+	secret, err := s.box.Open(encrypted, ch.ID[:])
+	if err != nil {
+		return err
+	}
+	url, signingSecret, err := notify.WebhookTarget(ch.Config, secret)
+	if err != nil {
+		return err
+	}
+	body, err := notify.NewEvent(notify.EventTest, org, map[string]string{"channel": ch.Name})
+	if err != nil {
+		return err
+	}
+	return s.webhooks.Send(ctx, url, signingSecret, notify.EventTest, body)
 }

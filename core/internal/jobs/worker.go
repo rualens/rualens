@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"time"
 
 	"github.com/google/uuid"
@@ -29,11 +30,13 @@ type Worker struct {
 	ingestor *ingest.Ingestor
 	enricher *enrich.Enricher
 	// mailer is nil when SMTP is not configured.
-	mailer *notify.Mailer
+	mailer   *notify.Mailer
+	webhooks *notify.WebhookSender
 }
 
-func NewWorker(db *pgxpool.Pool, box *crypto.Box, ingestor *ingest.Ingestor, enricher *enrich.Enricher, mailer *notify.Mailer) *Worker {
-	return &Worker{db: db, box: box, ingestor: ingestor, enricher: enricher, mailer: mailer}
+func NewWorker(db *pgxpool.Pool, box *crypto.Box, ingestor *ingest.Ingestor, enricher *enrich.Enricher,
+	mailer *notify.Mailer, webhooks *notify.WebhookSender) *Worker {
+	return &Worker{db: db, box: box, ingestor: ingestor, enricher: enricher, mailer: mailer, webhooks: webhooks}
 }
 
 // Run processes tasks until ctx is cancelled.
@@ -43,6 +46,7 @@ func (w *Worker) Run(ctx context.Context, opt asynq.RedisConnOpt, concurrency in
 		Queues:          map[string]int{queueDefault: 6, queueLow: 2},
 		ShutdownTimeout: 30 * time.Second,
 		Logger:          asynqLogger{},
+		RetryDelayFunc:  retryDelay,
 		ErrorHandler: asynq.ErrorHandlerFunc(func(ctx context.Context, task *asynq.Task, err error) {
 			slog.Error("task failed", "type", task.Type(), "err", err)
 		}),
@@ -51,6 +55,7 @@ func (w *Worker) Run(ctx context.Context, opt asynq.RedisConnOpt, concurrency in
 	mux.HandleFunc(TypeFetchSource, w.handleFetch)
 	mux.HandleFunc(TypeEnrichIPs, w.handleEnrich)
 	mux.HandleFunc(TypeSendEmail, w.handleSendEmail)
+	mux.HandleFunc(TypeDeliverWebhook, w.handleDeliverWebhook)
 
 	if err := srv.Start(mux); err != nil {
 		return fmt.Errorf("jobs: start worker: %w", err)
@@ -84,6 +89,80 @@ func (w *Worker) handleSendEmail(ctx context.Context, t *asynq.Task) error {
 		return err
 	}
 	slog.Info("email sent", "subject", msg.Subject, "recipients", len(msg.To))
+	return nil
+}
+
+// retryDelay backs off webhook deliveries exponentially; other tasks keep
+// asynq's default.
+func retryDelay(n int, err error, t *asynq.Task) time.Duration {
+	if t.Type() == TypeDeliverWebhook {
+		return webhookRetryDelay(n)
+	}
+	return asynq.DefaultRetryDelayFunc(n, err, t)
+}
+
+// webhookRetryDelay is 30s before the first retry, doubling up to 1h, with up
+// to 10% jitter so failed deliveries to one receiver do not retry in lockstep.
+func webhookRetryDelay(n int) time.Duration {
+	d := min(30*time.Second<<min(n, 7), time.Hour)
+	return d + rand.N(d/10)
+}
+
+func (w *Worker) handleDeliverWebhook(ctx context.Context, t *asynq.Task) error {
+	var p webhookPayload
+	if err := json.Unmarshal(t.Payload(), &p); err != nil {
+		return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
+	}
+	err := w.DeliverWebhook(ctx, p.ChannelID, p.EventType, p.Body)
+	if err != nil && notify.IsPermanentWebhookError(err) {
+		return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
+	}
+	return err
+}
+
+// DeliverWebhook sends one delivery attempt to a webhook channel and records
+// its outcome on the channel.
+func (w *Worker) DeliverWebhook(ctx context.Context, channelID uuid.UUID, eventType string, body []byte) error {
+	var (
+		config    json.RawMessage
+		encrypted []byte
+	)
+	err := w.db.QueryRow(ctx, `SELECT config, secret FROM notification_channels WHERE id = $1 AND kind = 'webhook'`,
+		channelID).Scan(&config, &encrypted)
+	if errors.Is(err, pgx.ErrNoRows) {
+		slog.Info("webhook channel deleted; dropping delivery", "channel", channelID, "event", eventType)
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("jobs: load channel: %w", err)
+	}
+	secret, err := w.box.Open(encrypted, channelID[:])
+	if err != nil {
+		return fmt.Errorf("%w: decrypt channel secret: %v", asynq.SkipRetry, err)
+	}
+	url, signingSecret, err := notify.WebhookTarget(config, secret)
+	if err != nil {
+		return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
+	}
+
+	sendErr := w.webhooks.Send(ctx, url, signingSecret, eventType, body)
+	status, lastErr := "ok", ""
+	if sendErr != nil {
+		status, lastErr = "error", sendErr.Error()
+	}
+	// Use a fresh context: the outcome must be saved even when ctx was cancelled.
+	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if _, err := w.db.Exec(saveCtx, `
+		UPDATE notification_channels
+		SET last_delivery_at = now(), last_delivery_status = $2, last_delivery_error = $3
+		WHERE id = $1`, channelID, status, lastErr); err != nil {
+		return fmt.Errorf("jobs: save delivery outcome: %w", err)
+	}
+	if sendErr != nil {
+		return sendErr
+	}
+	slog.Info("webhook delivered", "channel", channelID, "event", eventType)
 	return nil
 }
 
