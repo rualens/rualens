@@ -2,6 +2,8 @@ package notify
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -121,6 +123,13 @@ func validateWebhook(config, secret json.RawMessage) (json.RawMessage, error) {
 		}
 	}
 	return json.Marshal(cfg)
+}
+
+// NewWebhookSecret returns a random signing secret for a webhook channel.
+func NewWebhookSecret() WebhookSecret {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return WebhookSecret{SigningSecret: hex.EncodeToString(b)}
 }
 
 func decodeStrict(data json.RawMessage, v any) error {

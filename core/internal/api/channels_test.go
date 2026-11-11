@@ -119,7 +119,8 @@ func TestChannels(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create webhook = %d %v", code, created)
 	}
-	if created["has_secret"] != true || created["secret"] != nil {
+	// A secret chosen by the user is never returned.
+	if created["has_secret"] != true || created["secret"] != nil || created["signing_secret"] != nil {
 		t.Errorf("created = %v, want has_secret and no secret", created)
 	}
 	id := created["id"].(string)
@@ -183,7 +184,8 @@ func TestChannelsValidation(t *testing.T) {
 		{"blank name", `{"name":" ","kind":"webhook","config":{"url":"https://example.com"},"secret":{"signing_secret":"0123456789abcdef"}}`, "name must be"},
 		{"unknown kind", `{"name":"x","kind":"sms","config":{}}`, "unknown channel kind"},
 		{"bad url", `{"name":"x","kind":"webhook","config":{"url":"ftp://example.com"},"secret":{"signing_secret":"0123456789abcdef"}}`, "http or https"},
-		{"missing secret", `{"name":"x","kind":"webhook","config":{"url":"https://example.com"}}`, "signing_secret"},
+		{"empty secret", `{"name":"x","kind":"webhook","config":{"url":"https://example.com"},"secret":{}}`, "signing_secret"},
+		{"rotate on create", `{"name":"x","kind":"webhook","config":{"url":"https://example.com"},"rotate_secret":true}`, "only valid when updating"},
 		{"email without smtp", `{"name":"x","kind":"email","config":{"recipients":["a@example.com"]}}`, "email is not configured"},
 		{"unknown field", `{"name":"x","kind":"webhook","url":"https://example.com"}`, "invalid JSON body"},
 	}
@@ -211,6 +213,7 @@ func TestChannelsValidation(t *testing.T) {
 		`{"config":{"url":"mailto:a@example.com"}}`: "http or https",
 		`{"secret":{"signing_secret":"short"}}`:     "signing_secret",
 		`{"name":""}`:                               "name must be",
+		`{"rotate_secret":true,"secret":{"signing_secret":"0123456789abcdef"}}`: "cannot be combined",
 	} {
 		code, out := do(t, h, admin, http.MethodPatch, base+"/"+id, body)
 		if code != http.StatusBadRequest || !strings.Contains(out["error"].(map[string]any)["message"].(string), want) {
@@ -251,5 +254,47 @@ func TestChannelsRoleGating(t *testing.T) {
 	}
 	if code, _ := do(t, h, outsider, http.MethodGet, base, ""); code != http.StatusNotFound {
 		t.Errorf("non-member list = %d, want 404", code)
+	}
+}
+
+func TestChannelsGeneratedSecret(t *testing.T) {
+	pool := testDB(t)
+	orgID, users := testOrg(t, pool)
+	h := testServer(t, pool, &config.Config{SMTP: config.SMTPConfig{Host: "smtp.example.com"}})
+	base := "/api/v1/orgs/" + orgID.String() + "/notification-channels"
+	admin := users["admin"]
+
+	code, created := do(t, h, admin, http.MethodPost, base,
+		`{"name":"Hooks","kind":"webhook","config":{"url":"https://hooks.example.com"}}`)
+	if code != http.StatusCreated {
+		t.Fatalf("create = %d %v", code, created)
+	}
+	first, _ := created["signing_secret"].(string)
+	if len(first) != 64 || created["has_secret"] != true {
+		t.Fatalf("created = %v, want a generated 64-character secret", created)
+	}
+	item := base + "/" + created["id"].(string)
+
+	// The secret is shown only once.
+	if code, out := do(t, h, admin, http.MethodPatch, item, `{"name":"Renamed"}`); code != http.StatusOK || out["signing_secret"] != nil {
+		t.Errorf("update = %d %v, want no secret", code, out)
+	}
+
+	code, rotated := do(t, h, admin, http.MethodPatch, item, `{"rotate_secret":true}`)
+	if code != http.StatusOK {
+		t.Fatalf("rotate = %d %v", code, rotated)
+	}
+	if second, _ := rotated["signing_secret"].(string); len(second) != 64 || second == first {
+		t.Errorf("rotated secret = %q, want a new 64-character secret", second)
+	}
+
+	code, email := do(t, h, admin, http.MethodPost, base,
+		`{"name":"Ops","kind":"email","config":{"recipients":["ops@example.com"]}}`)
+	if code != http.StatusCreated || email["signing_secret"] != nil {
+		t.Fatalf("create email = %d %v", code, email)
+	}
+	code, out := do(t, h, admin, http.MethodPatch, base+"/"+email["id"].(string), `{"rotate_secret":true}`)
+	if code != http.StatusBadRequest || !strings.Contains(out["error"].(map[string]any)["message"].(string), "only webhook") {
+		t.Errorf("rotate email = %d %v, want 400", code, out)
 	}
 }

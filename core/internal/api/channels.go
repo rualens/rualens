@@ -26,6 +26,13 @@ type channel struct {
 
 const channelColumns = `id, name, kind, config, secret IS NOT NULL, created_at, updated_at`
 
+// channelWithSecret is returned when RuaLens generates a signing secret: it
+// is shown only in that response.
+type channelWithSecret struct {
+	channel
+	SigningSecret string `json:"signing_secret,omitempty"`
+}
+
 func scanChannel(row pgx.Row) (channel, error) {
 	var ch channel
 	err := row.Scan(&ch.ID, &ch.Name, &ch.Kind, &ch.Config, &ch.HasSecret, &ch.CreatedAt, &ch.UpdatedAt)
@@ -56,6 +63,21 @@ type channelInput struct {
 	Kind   string          `json:"kind"`
 	Config json.RawMessage `json:"config"`
 	Secret json.RawMessage `json:"secret"`
+	// RotateSecret replaces the signing secret of a webhook with a new
+	// generated one (updates only).
+	RotateSecret bool `json:"rotate_secret"`
+}
+
+// generateSecret stores a new webhook signing secret in in.Secret and
+// returns it.
+func (in *channelInput) generateSecret() (string, error) {
+	sec := notify.NewWebhookSecret()
+	b, err := json.Marshal(sec)
+	if err != nil {
+		return "", err
+	}
+	in.Secret = b
+	return sec.SigningSecret, nil
 }
 
 func (in *channelInput) validateName() error {
@@ -81,11 +103,22 @@ func (s *Server) createChannel(w http.ResponseWriter, r *http.Request) error {
 	if err := in.validateName(); err != nil {
 		return err
 	}
+	if in.RotateSecret {
+		return badRequest("rotate_secret is only valid when updating a channel")
+	}
 	if in.Kind == notify.ChannelEmail && !s.cfg.SMTP.Enabled() {
 		return errEmailDisabled
 	}
+	// Without a secret of their own, webhooks get a generated one.
+	var generated string
 	if len(in.Secret) == 0 {
 		in.Secret = json.RawMessage("{}")
+		if in.Kind == notify.ChannelWebhook {
+			var err error
+			if generated, err = in.generateSecret(); err != nil {
+				return err
+			}
+		}
 	}
 	cfg, err := notify.ValidateChannel(in.Kind, in.Config, in.Secret)
 	if err != nil {
@@ -112,7 +145,7 @@ func (s *Server) createChannel(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return writeJSON(w, http.StatusCreated, ch)
+	return writeJSON(w, http.StatusCreated, channelWithSecret{ch, generated})
 }
 
 func (s *Server) updateChannel(w http.ResponseWriter, r *http.Request) error {
@@ -135,6 +168,18 @@ func (s *Server) updateChannel(w http.ResponseWriter, r *http.Request) error {
 	}
 	if in.Kind != "" && in.Kind != cur.Kind {
 		return badRequest("the kind of a channel cannot be changed")
+	}
+	var generated string
+	if in.RotateSecret {
+		switch {
+		case cur.Kind != notify.ChannelWebhook:
+			return badRequest("only webhook channels have a secret")
+		case len(in.Secret) > 0:
+			return badRequest("secret and rotate_secret cannot be combined")
+		}
+		if generated, err = in.generateSecret(); err != nil {
+			return err
+		}
 	}
 	cfg := cur.Config
 	if len(in.Config) > 0 {
@@ -163,7 +208,7 @@ func (s *Server) updateChannel(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return writeJSON(w, http.StatusOK, ch)
+	return writeJSON(w, http.StatusOK, channelWithSecret{ch, generated})
 }
 
 func (s *Server) deleteChannel(w http.ResponseWriter, r *http.Request) error {
