@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Outgoing email through SMTP (`RUALENS_SMTP_*`), delivered by the worker with retries, and a `send-test-email` command to check the settings.
 
+### Security
+
+- Build with Go 1.27.4, which fixes a crash of the HTTP server (GO-2026-6859).
+
 ## [0.1.0] - 2026-11-10
 
 ### Added

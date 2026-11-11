@@ -2,6 +2,8 @@ module github.com/rualens/rualens/core
 
 go 1.27.0
 
+toolchain go1.27.4
+
 require (
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/emersion/go-imap/v2 v2.0.0-beta.8
