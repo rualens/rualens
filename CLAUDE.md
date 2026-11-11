@@ -87,6 +87,14 @@ Issues are grouped into milestones that match the `ROADMAP.md` sections (v0.2, v
 - Before merging, tick the acceptance criteria in the issue body. Issues are closed by the merge, never by hand. Delete the branch locally and on GitHub afterwards.
 - When every issue behind a `ROADMAP.md` item is closed, tick the item. When a milestone has no open issues, close it and prepare the release.
 
+## CI and releases
+
+- `ci.yml` runs only the jobs whose paths changed (`core`, `ui`, `deploy`, workflows); a workflow change runs everything. The `ci` job sums up the results and is the check to require.
+- Core CI includes govulncheck and UI CI includes `pnpm audit --prod`. `security.yml` repeats them weekly and scans the latest published images with Trivy.
+- Actions are pinned to a commit SHA with the version in a comment. Workflows must pass zizmor.
+- The Go toolchain is set by the `toolchain` line in `core/go.mod`; raise it when a Go patch release fixes a vulnerability.
+- To release: move the `[Unreleased]` entries of `CHANGELOG.md` to a `## [X.Y.Z] - date` section in a `chore: release vX.Y.Z` commit, then push a signed `vX.Y.Z` tag. `release.yml` scans and publishes the images (amd64 and arm64) and creates the GitHub Release from that changelog section. An older tag can be published with a manual run of the workflow.
+
 ## Commits
 
 Small atomic commits in strict Conventional Commits format. Scopes are `core`, `ui` and `deploy`; docs and CI use the bare type (`docs: …`, `ci: …`). No `Co-Authored-By` or other AI attribution trailers. Commits are GPG signed.
