@@ -77,6 +77,16 @@ Full stack (run in `deploy/`): `./setup.sh` once to generate `.env`, then `docke
   - the auth site routes to `zitadel-login` and `zitadel-api` over h2c.
 - Postgres hosts separate databases and roles for RuaLens and Zitadel, created by `deploy/postgres/init.sh`.
 
+## Issues and branches
+
+Issues are grouped into milestones that match the `ROADMAP.md` sections (v0.2, v0.3, …). Each issue describes one change, and its title is the Conventional Commits title of that change. Issue bodies list dependencies ("Depends on #N").
+
+- One branch and one pull request per issue, named `<type>/<issue>-<slug>` (e.g. `feat/1-smtp-mailer`); changes without an issue use `<type>/<slug>`. Branch from an up-to-date `main`, and start an issue only after the issues it depends on are merged.
+- The pull request targets `main`, uses the issue title as its title, and has `Closes #N` in its body and in the main commit.
+- Merge only when CI and the CLA check pass. Merge locally with a fast-forward (`git rebase main`, then `git merge --ff-only` and push `main`) so the atomic commits and their GPG signatures are kept; GitHub marks the pull request as merged. Do not use GitHub's squash or rebase merge.
+- Before merging, tick the acceptance criteria in the issue body. Issues are closed by the merge, never by hand. Delete the branch locally and on GitHub afterwards.
+- When every issue behind a `ROADMAP.md` item is closed, tick the item. When a milestone has no open issues, close it and prepare the release.
+
 ## Commits
 
 Small atomic commits in strict Conventional Commits format. Scopes are `core`, `ui` and `deploy`; docs and CI use the bare type (`docs: …`, `ci: …`). No `Co-Authored-By` or other AI attribution trailers. Commits are GPG signed.
