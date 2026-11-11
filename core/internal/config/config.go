@@ -4,6 +4,7 @@ package config
 import (
 	"encoding/base64"
 	"fmt"
+	"net/mail"
 	"os"
 	"strconv"
 	"strings"
@@ -26,6 +27,7 @@ type Config struct {
 	AutoMigrate bool
 
 	OIDC OIDCConfig
+	SMTP SMTPConfig
 
 	// AllowOrgCreation lets any authenticated user create organizations.
 	AllowOrgCreation bool
@@ -56,6 +58,30 @@ type OIDCConfig struct {
 	// Scopes requested by the web UI.
 	Scopes string
 }
+
+// SMTP TLS modes.
+const (
+	SMTPStartTLS = "starttls"
+	SMTPTLS      = "tls"
+	SMTPNoTLS    = "none"
+)
+
+// SMTPConfig configures outgoing email. Email features are disabled when Host
+// is empty.
+type SMTPConfig struct {
+	Host     string
+	Port     int
+	Username string
+	Password string
+	// From is the sender address, optionally with a display name, e.g.
+	// "RuaLens <dmarc@example.com>".
+	From *mail.Address
+	// TLS is one of SMTPStartTLS, SMTPTLS or SMTPNoTLS.
+	TLS string
+}
+
+// Enabled reports whether outgoing email is configured.
+func (c SMTPConfig) Enabled() bool { return c.Host != "" }
 
 // Load reads the configuration from the environment.
 func Load() (*Config, error) {
@@ -89,6 +115,47 @@ func Load() (*Config, error) {
 		}
 		c.EncryptionKey = b
 	}
+	smtp, err := loadSMTP()
+	if err != nil {
+		return nil, err
+	}
+	c.SMTP = smtp
+	return c, nil
+}
+
+func loadSMTP() (SMTPConfig, error) {
+	c := SMTPConfig{
+		Host:     os.Getenv("RUALENS_SMTP_HOST"),
+		Username: os.Getenv("RUALENS_SMTP_USERNAME"),
+		Password: os.Getenv("RUALENS_SMTP_PASSWORD"),
+		TLS:      strings.ToLower(env("RUALENS_SMTP_TLS", SMTPStartTLS)),
+	}
+	if c.Host == "" {
+		return SMTPConfig{}, nil
+	}
+	defaultPort := 587
+	switch c.TLS {
+	case SMTPStartTLS:
+	case SMTPTLS:
+		defaultPort = 465
+	case SMTPNoTLS:
+		defaultPort = 25
+	default:
+		return SMTPConfig{}, fmt.Errorf("config: RUALENS_SMTP_TLS must be starttls, tls or none")
+	}
+	c.Port = defaultPort
+	if v := os.Getenv("RUALENS_SMTP_PORT"); v != "" {
+		port, err := strconv.Atoi(v)
+		if err != nil || port < 1 || port > 65535 {
+			return SMTPConfig{}, fmt.Errorf("config: RUALENS_SMTP_PORT must be a port number")
+		}
+		c.Port = port
+	}
+	from, err := mail.ParseAddress(os.Getenv("RUALENS_SMTP_FROM"))
+	if err != nil {
+		return SMTPConfig{}, fmt.Errorf("config: RUALENS_SMTP_FROM must be an email address when RUALENS_SMTP_HOST is set: %w", err)
+	}
+	c.From = from
 	return c, nil
 }
 

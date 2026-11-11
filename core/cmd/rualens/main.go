@@ -24,6 +24,7 @@ import (
 	"github.com/rualens/rualens/core/internal/enrich"
 	"github.com/rualens/rualens/core/internal/ingest"
 	"github.com/rualens/rualens/core/internal/jobs"
+	"github.com/rualens/rualens/core/internal/notify"
 	"github.com/rualens/rualens/core/internal/settings"
 	"github.com/rualens/rualens/core/internal/version"
 	"github.com/rualens/rualens/core/internal/zitadel"
@@ -38,6 +39,7 @@ Commands:
   all                 Run api, worker and scheduler in one process
   migrate             Apply database migrations and exit
   bootstrap-zitadel   Provision the OIDC application in Zitadel and exit
+  send-test-email     Send a test email to the given address and exit
   healthcheck         Probe the local API (for container health checks)
   version             Print the version
 
@@ -70,6 +72,14 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	if cmd == "send-test-email" {
+		if err := sendTestEmail(ctx, cfg, os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	if err := run(ctx, cmd, cfg); err != nil {
 		slog.Error("fatal", "command", cmd, "err", err)
@@ -138,7 +148,7 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
-	jobClient := jobs.NewClient(redisOpt)
+	jobClient := jobs.NewClient(redisOpt, cfg.SMTP.Enabled())
 	defer jobClient.Close()
 	ingestor := ingest.New(pool, jobClient)
 
@@ -161,7 +171,7 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 			return err
 		}
 		defer enricher.Close()
-		w := jobs.NewWorker(pool, box, ingestor, enricher)
+		w := jobs.NewWorker(pool, box, ingestor, enricher, notify.NewMailer(cfg.SMTP))
 		g.Go(func() error { return w.Run(ctx, redisOpt, cfg.WorkerConcurrency) })
 	}
 	if runScheduler {
@@ -170,6 +180,26 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 	}
 	slog.Info("rualens started", "command", cmd, "version", version.Version)
 	return g.Wait()
+}
+
+// sendTestEmail sends an email synchronously to check the SMTP settings.
+func sendTestEmail(ctx context.Context, cfg *config.Config, args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage: rualens send-test-email <address>")
+	}
+	mailer := notify.NewMailer(cfg.SMTP)
+	if mailer == nil {
+		return errors.New("email is not configured: set RUALENS_SMTP_HOST and RUALENS_SMTP_FROM")
+	}
+	msg, err := notify.NewRenderer(cfg.PublicURL).Render("test", args, nil)
+	if err != nil {
+		return err
+	}
+	if err := mailer.Send(ctx, msg); err != nil {
+		return err
+	}
+	fmt.Println("test email sent to", args[0])
+	return nil
 }
 
 // healthcheck probes the API on its configured port and returns an exit code.

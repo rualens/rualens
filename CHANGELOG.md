@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Outgoing email through SMTP (`RUALENS_SMTP_*`), delivered by the worker with retries, and a `send-test-email` command to check the settings.
+
 ## [0.1.0] - 2026-11-10
 
 ### Added

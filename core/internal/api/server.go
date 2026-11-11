@@ -142,6 +142,7 @@ func (s *Server) publicConfig(w http.ResponseWriter, r *http.Request) error {
 		},
 		"features": map[string]any{
 			"org_creation": s.cfg.AllowOrgCreation,
+			"email":        s.cfg.SMTP.Enabled(),
 			"source_kinds": []string{"imap"},
 		},
 	})

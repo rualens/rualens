@@ -12,11 +12,14 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
+
+	"github.com/rualens/rualens/core/internal/notify"
 )
 
 const (
 	TypeFetchSource = "source:fetch"
 	TypeEnrichIPs   = "ip:enrich"
+	TypeSendEmail   = "email:send"
 
 	queueDefault = "default"
 	queueLow     = "low"
@@ -34,7 +37,8 @@ type enrichPayload struct {
 
 // Client enqueues tasks.
 type Client struct {
-	c *asynq.Client
+	c     *asynq.Client
+	email bool
 }
 
 // RedisOpt parses a redis:// URL into asynq connection options.
@@ -46,8 +50,10 @@ func RedisOpt(url string) (asynq.RedisConnOpt, error) {
 	return opt, nil
 }
 
-func NewClient(opt asynq.RedisConnOpt) *Client {
-	return &Client{c: asynq.NewClient(opt)}
+// NewClient returns a client. When email is false, EnqueueEmail drops
+// messages, so callers need not check whether SMTP is configured.
+func NewClient(opt asynq.RedisConnOpt, email bool) *Client {
+	return &Client{c: asynq.NewClient(opt), email: email}
 }
 
 func (c *Client) Close() error { return c.c.Close() }
@@ -80,6 +86,26 @@ func (c *Client) EnqueueEnrich(ctx context.Context, ips []netip.Addr) error {
 		); err != nil {
 			return fmt.Errorf("jobs: enqueue enrich: %w", err)
 		}
+	}
+	return nil
+}
+
+// EnqueueEmail schedules delivery of msg. It is a no-op when email is not
+// configured.
+func (c *Client) EnqueueEmail(ctx context.Context, msg notify.Message) error {
+	if !c.email {
+		return nil
+	}
+	payload, err := json.Marshal(msg)
+	if err != nil {
+		return fmt.Errorf("jobs: encode email: %w", err)
+	}
+	if _, err := c.c.EnqueueContext(ctx, asynq.NewTask(TypeSendEmail, payload),
+		asynq.Queue(queueDefault),
+		asynq.MaxRetry(10),
+		asynq.Timeout(2*time.Minute),
+	); err != nil {
+		return fmt.Errorf("jobs: enqueue email: %w", err)
 	}
 	return nil
 }

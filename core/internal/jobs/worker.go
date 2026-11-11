@@ -16,6 +16,7 @@ import (
 	"github.com/rualens/rualens/core/internal/crypto"
 	"github.com/rualens/rualens/core/internal/enrich"
 	"github.com/rualens/rualens/core/internal/ingest"
+	"github.com/rualens/rualens/core/internal/notify"
 	"github.com/rualens/rualens/core/internal/sources"
 )
 
@@ -27,10 +28,12 @@ type Worker struct {
 	box      *crypto.Box
 	ingestor *ingest.Ingestor
 	enricher *enrich.Enricher
+	// mailer is nil when SMTP is not configured.
+	mailer *notify.Mailer
 }
 
-func NewWorker(db *pgxpool.Pool, box *crypto.Box, ingestor *ingest.Ingestor, enricher *enrich.Enricher) *Worker {
-	return &Worker{db: db, box: box, ingestor: ingestor, enricher: enricher}
+func NewWorker(db *pgxpool.Pool, box *crypto.Box, ingestor *ingest.Ingestor, enricher *enrich.Enricher, mailer *notify.Mailer) *Worker {
+	return &Worker{db: db, box: box, ingestor: ingestor, enricher: enricher, mailer: mailer}
 }
 
 // Run processes tasks until ctx is cancelled.
@@ -47,6 +50,7 @@ func (w *Worker) Run(ctx context.Context, opt asynq.RedisConnOpt, concurrency in
 	mux := asynq.NewServeMux()
 	mux.HandleFunc(TypeFetchSource, w.handleFetch)
 	mux.HandleFunc(TypeEnrichIPs, w.handleEnrich)
+	mux.HandleFunc(TypeSendEmail, w.handleSendEmail)
 
 	if err := srv.Start(mux); err != nil {
 		return fmt.Errorf("jobs: start worker: %w", err)
@@ -62,6 +66,25 @@ func (w *Worker) handleEnrich(ctx context.Context, t *asynq.Task) error {
 		return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
 	}
 	return w.enricher.Enrich(ctx, p.IPs)
+}
+
+func (w *Worker) handleSendEmail(ctx context.Context, t *asynq.Task) error {
+	var msg notify.Message
+	if err := json.Unmarshal(t.Payload(), &msg); err != nil {
+		return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
+	}
+	if w.mailer == nil {
+		slog.Warn("email not configured on this worker; dropping message", "subject", msg.Subject)
+		return nil
+	}
+	if err := w.mailer.Send(ctx, msg); err != nil {
+		if notify.IsPermanent(err) {
+			return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
+		}
+		return err
+	}
+	slog.Info("email sent", "subject", msg.Subject, "recipients", len(msg.To))
+	return nil
 }
 
 func (w *Worker) handleFetch(ctx context.Context, t *asynq.Task) error {
