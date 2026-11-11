@@ -1,0 +1,255 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/rualens/rualens/core/internal/auth"
+	"github.com/rualens/rualens/core/internal/config"
+	"github.com/rualens/rualens/core/internal/crypto"
+	"github.com/rualens/rualens/core/internal/db"
+)
+
+// testDB connects to RUALENS_TEST_DATABASE_URL and applies migrations. Tests
+// using it are skipped when the variable is not set.
+func testDB(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	url := os.Getenv("RUALENS_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("RUALENS_TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	pool, err := db.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	return pool
+}
+
+// testOrg creates an organization with one member per role and returns the
+// org id and the user ids by role name.
+func testOrg(t *testing.T, pool *pgxpool.Pool) (uuid.UUID, map[string]uuid.UUID) {
+	t.Helper()
+	ctx := context.Background()
+	var orgID uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO organizations (name) VALUES ('test') RETURNING id`).Scan(&orgID); err != nil {
+		t.Fatal(err)
+	}
+	users := map[string]uuid.UUID{}
+	for _, role := range []string{"viewer", "admin", "owner"} {
+		var id uuid.UUID
+		if err := pool.QueryRow(ctx, `INSERT INTO users (issuer, subject) VALUES ('test', $1) RETURNING id`,
+			uuid.NewString()).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, $3)`,
+			orgID, id, role); err != nil {
+			t.Fatal(err)
+		}
+		users[role] = id
+	}
+	t.Cleanup(func() {
+		ctx := context.Background()
+		pool.Exec(ctx, `DELETE FROM organizations WHERE id = $1`, orgID)
+		for _, id := range users {
+			pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, id)
+		}
+	})
+	return orgID, users
+}
+
+// testServer returns a handler that authenticates the user whose id is in
+// the X-Test-User header.
+func testServer(t *testing.T, pool *pgxpool.Pool, cfg *config.Config) http.Handler {
+	t.Helper()
+	box, err := crypto.NewBox(bytes.Repeat([]byte{1}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(cfg, pool, nil, box, nil, nil, nil)
+	return s.routes(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			id, err := uuid.Parse(r.Header.Get("X-Test-User"))
+			if err != nil {
+				writeError(w, r, errUnauthorized)
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(auth.WithUser(r.Context(), &auth.User{ID: id})))
+		})
+	})
+}
+
+func do(t *testing.T, h http.Handler, user uuid.UUID, method, path, body string) (int, map[string]any) {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("X-Test-User", user.String())
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var out map[string]any
+	if rec.Body.Len() > 0 && strings.HasPrefix(strings.TrimSpace(rec.Body.String()), "{") {
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("%s %s: decode %q: %v", method, path, rec.Body, err)
+		}
+	}
+	return rec.Code, out
+}
+
+func TestChannels(t *testing.T) {
+	pool := testDB(t)
+	orgID, users := testOrg(t, pool)
+	h := testServer(t, pool, &config.Config{SMTP: config.SMTPConfig{Host: "smtp.example.com"}})
+	base := "/api/v1/orgs/" + orgID.String() + "/notification-channels"
+	admin, viewer := users["admin"], users["viewer"]
+
+	webhook := `{"name":"Hooks","kind":"webhook","config":{"url":"https://hooks.example.com"},"secret":{"signing_secret":"0123456789abcdef"}}`
+	code, created := do(t, h, admin, http.MethodPost, base, webhook)
+	if code != http.StatusCreated {
+		t.Fatalf("create webhook = %d %v", code, created)
+	}
+	if created["has_secret"] != true || created["secret"] != nil {
+		t.Errorf("created = %v, want has_secret and no secret", created)
+	}
+	id := created["id"].(string)
+
+	var stored []byte
+	if err := pool.QueryRow(context.Background(), `SELECT secret FROM notification_channels WHERE id = $1`, id).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(stored, []byte("0123456789abcdef")) {
+		t.Error("secret is stored in plain text")
+	}
+
+	code, created = do(t, h, admin, http.MethodPost, base,
+		`{"name":"Ops","kind":"email","config":{"recipients":["Ops <ops@example.com>"]}}`)
+	if code != http.StatusCreated {
+		t.Fatalf("create email = %d %v", code, created)
+	}
+	if got := created["config"].(map[string]any)["recipients"].([]any); len(got) != 1 || got[0] != "ops@example.com" {
+		t.Errorf("recipients = %v", got)
+	}
+	if created["has_secret"] != false {
+		t.Errorf("email channel has_secret = %v", created["has_secret"])
+	}
+
+	code, updated := do(t, h, admin, http.MethodPatch, base+"/"+id, `{"name":"Renamed"}`)
+	if code != http.StatusOK || updated["name"] != "Renamed" || updated["has_secret"] != true {
+		t.Errorf("update = %d %v", code, updated)
+	}
+
+	if code, out := do(t, h, viewer, http.MethodGet, base, ""); code != http.StatusOK {
+		t.Errorf("viewer list = %d %v", code, out)
+	}
+
+	// The test endpoint reports delivery failures in the body.
+	code, out := do(t, h, admin, http.MethodPost, base+"/"+id+"/test", "")
+	if code != http.StatusOK || out["ok"] != false {
+		t.Errorf("test webhook = %d %v", code, out)
+	}
+
+	if code, out := do(t, h, admin, http.MethodDelete, base+"/"+id, ""); code != http.StatusNoContent {
+		t.Errorf("delete = %d %v", code, out)
+	}
+	if code, _ := do(t, h, admin, http.MethodDelete, base+"/"+id, ""); code != http.StatusNotFound {
+		t.Errorf("second delete = %d, want 404", code)
+	}
+}
+
+func TestChannelsValidation(t *testing.T) {
+	pool := testDB(t)
+	orgID, users := testOrg(t, pool)
+	h := testServer(t, pool, &config.Config{})
+	base := "/api/v1/orgs/" + orgID.String() + "/notification-channels"
+	admin := users["admin"]
+
+	tests := []struct {
+		name string
+		body string
+		want string
+	}{
+		{"missing name", `{"kind":"webhook","config":{"url":"https://example.com"},"secret":{"signing_secret":"0123456789abcdef"}}`, "name is required"},
+		{"blank name", `{"name":" ","kind":"webhook","config":{"url":"https://example.com"},"secret":{"signing_secret":"0123456789abcdef"}}`, "name must be"},
+		{"unknown kind", `{"name":"x","kind":"sms","config":{}}`, "unknown channel kind"},
+		{"bad url", `{"name":"x","kind":"webhook","config":{"url":"ftp://example.com"},"secret":{"signing_secret":"0123456789abcdef"}}`, "http or https"},
+		{"missing secret", `{"name":"x","kind":"webhook","config":{"url":"https://example.com"}}`, "signing_secret"},
+		{"email without smtp", `{"name":"x","kind":"email","config":{"recipients":["a@example.com"]}}`, "email is not configured"},
+		{"unknown field", `{"name":"x","kind":"webhook","url":"https://example.com"}`, "invalid JSON body"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			code, out := do(t, h, admin, http.MethodPost, base, tt.body)
+			if code != http.StatusBadRequest {
+				t.Fatalf("code = %d %v, want 400", code, out)
+			}
+			msg := out["error"].(map[string]any)["message"].(string)
+			if !strings.Contains(msg, tt.want) {
+				t.Errorf("message = %q, want %q", msg, tt.want)
+			}
+		})
+	}
+
+	code, created := do(t, h, admin, http.MethodPost, base,
+		`{"name":"Hooks","kind":"webhook","config":{"url":"https://hooks.example.com"},"secret":{"signing_secret":"0123456789abcdef"}}`)
+	if code != http.StatusCreated {
+		t.Fatalf("create = %d %v", code, created)
+	}
+	id := created["id"].(string)
+	for body, want := range map[string]string{
+		`{"kind":"email"}`:                          "cannot be changed",
+		`{"config":{"url":"mailto:a@example.com"}}`: "http or https",
+		`{"secret":{"signing_secret":"short"}}`:     "signing_secret",
+		`{"name":""}`:                               "name must be",
+	} {
+		code, out := do(t, h, admin, http.MethodPatch, base+"/"+id, body)
+		if code != http.StatusBadRequest || !strings.Contains(out["error"].(map[string]any)["message"].(string), want) {
+			t.Errorf("PATCH %s = %d %v, want 400 %q", body, code, out, want)
+		}
+	}
+}
+
+func TestChannelsRoleGating(t *testing.T) {
+	pool := testDB(t)
+	orgID, users := testOrg(t, pool)
+	h := testServer(t, pool, &config.Config{})
+	base := "/api/v1/orgs/" + orgID.String() + "/notification-channels"
+
+	code, created := do(t, h, users["owner"], http.MethodPost, base,
+		`{"name":"Hooks","kind":"webhook","config":{"url":"https://hooks.example.com"},"secret":{"signing_secret":"0123456789abcdef"}}`)
+	if code != http.StatusCreated {
+		t.Fatalf("owner create = %d %v", code, created)
+	}
+	item := base + "/" + created["id"].(string)
+
+	viewer := users["viewer"]
+	for _, req := range []struct{ method, path, body string }{
+		{http.MethodPost, base, `{"name":"x","kind":"webhook","config":{"url":"https://example.com"},"secret":{"signing_secret":"0123456789abcdef"}}`},
+		{http.MethodPatch, item, `{"name":"x"}`},
+		{http.MethodDelete, item, ""},
+		{http.MethodPost, item + "/test", ""},
+	} {
+		if code, out := do(t, h, viewer, req.method, req.path, req.body); code != http.StatusForbidden {
+			t.Errorf("viewer %s %s = %d %v, want 403", req.method, req.path, code, out)
+		}
+	}
+
+	// Non-members cannot tell whether the organization exists.
+	outsider := users["admin"]
+	if _, err := pool.Exec(context.Background(), `DELETE FROM memberships WHERE user_id = $1`, outsider); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := do(t, h, outsider, http.MethodGet, base, ""); code != http.StatusNotFound {
+		t.Errorf("non-member list = %d, want 404", code)
+	}
+}

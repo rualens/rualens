@@ -162,7 +162,7 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 			return fmt.Errorf("oidc internal url: %w", err)
 		}
 		authn := auth.New(cfg.OIDC.Issuer, cfg.OIDC.ClientID, cfg.OIDC.Audiences, httpClient, pool, settings.New(pool))
-		srv := api.New(cfg, pool, authn, box, jobClient, ingestor)
+		srv := api.New(cfg, pool, authn, box, jobClient, ingestor, notify.NewMailer(cfg.SMTP))
 		g.Go(func() error { return srv.ListenAndServe(ctx) })
 	}
 	if runWorker {

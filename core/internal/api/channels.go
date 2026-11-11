@@ -1,0 +1,229 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/rualens/rualens/core/internal/notify"
+)
+
+type channel struct {
+	ID        uuid.UUID       `json:"id"`
+	Name      string          `json:"name"`
+	Kind      string          `json:"kind"`
+	Config    json.RawMessage `json:"config"`
+	HasSecret bool            `json:"has_secret"`
+	CreatedAt time.Time       `json:"created_at"`
+	UpdatedAt time.Time       `json:"updated_at"`
+}
+
+const channelColumns = `id, name, kind, config, secret IS NOT NULL, created_at, updated_at`
+
+func scanChannel(row pgx.Row) (channel, error) {
+	var ch channel
+	err := row.Scan(&ch.ID, &ch.Name, &ch.Kind, &ch.Config, &ch.HasSecret, &ch.CreatedAt, &ch.UpdatedAt)
+	return ch, err
+}
+
+func (s *Server) listChannels(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	list, err := collect(ctx, s, func(row pgx.Rows) (channel, error) { return scanChannel(row) },
+		`SELECT `+channelColumns+` FROM notification_channels WHERE org_id = $1 ORDER BY name`, orgFrom(ctx).ID)
+	if err != nil {
+		return err
+	}
+	return writeJSON(w, http.StatusOK, list)
+}
+
+func (s *Server) getChannel(ctx context.Context, orgID, id uuid.UUID) (channel, error) {
+	ch, err := scanChannel(s.db.QueryRow(ctx,
+		`SELECT `+channelColumns+` FROM notification_channels WHERE id = $1 AND org_id = $2`, id, orgID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ch, errNotFound
+	}
+	return ch, err
+}
+
+type channelInput struct {
+	Name   *string         `json:"name"`
+	Kind   string          `json:"kind"`
+	Config json.RawMessage `json:"config"`
+	Secret json.RawMessage `json:"secret"`
+}
+
+func (in *channelInput) validateName() error {
+	if in.Name != nil {
+		*in.Name = strings.TrimSpace(*in.Name)
+		if *in.Name == "" || len(*in.Name) > 100 {
+			return badRequest("name must be between 1 and 100 characters")
+		}
+	}
+	return nil
+}
+
+var errEmailDisabled = badRequest("email is not configured on this instance")
+
+func (s *Server) createChannel(w http.ResponseWriter, r *http.Request) error {
+	var in channelInput
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	if in.Name == nil {
+		return badRequest("name is required")
+	}
+	if err := in.validateName(); err != nil {
+		return err
+	}
+	if in.Kind == notify.ChannelEmail && !s.cfg.SMTP.Enabled() {
+		return errEmailDisabled
+	}
+	if len(in.Secret) == 0 {
+		in.Secret = json.RawMessage("{}")
+	}
+	cfg, err := notify.ValidateChannel(in.Kind, in.Config, in.Secret)
+	if err != nil {
+		return badRequest("%v", err)
+	}
+
+	ctx := r.Context()
+	orgID := orgFrom(ctx).ID
+	id := uuid.New()
+	// Only webhooks have credentials; the ciphertext is bound to the channel id.
+	var secret []byte
+	if in.Kind == notify.ChannelWebhook {
+		if secret, err = s.box.Seal(in.Secret, id[:]); err != nil {
+			return err
+		}
+	}
+	if _, err := s.db.Exec(ctx, `
+		INSERT INTO notification_channels (id, org_id, name, kind, config, secret)
+		VALUES ($1, $2, $3, $4, $5, $6)`,
+		id, orgID, *in.Name, in.Kind, cfg, secret); err != nil {
+		return err
+	}
+	ch, err := s.getChannel(ctx, orgID, id)
+	if err != nil {
+		return err
+	}
+	return writeJSON(w, http.StatusCreated, ch)
+}
+
+func (s *Server) updateChannel(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathUUID(r, "channelID")
+	if err != nil {
+		return err
+	}
+	var in channelInput
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	if err := in.validateName(); err != nil {
+		return err
+	}
+	ctx := r.Context()
+	orgID := orgFrom(ctx).ID
+	cur, err := s.getChannel(ctx, orgID, id)
+	if err != nil {
+		return err
+	}
+	if in.Kind != "" && in.Kind != cur.Kind {
+		return badRequest("the kind of a channel cannot be changed")
+	}
+	cfg := cur.Config
+	if len(in.Config) > 0 {
+		cfg = in.Config
+	}
+	if cfg, err = notify.ValidateChannel(cur.Kind, cfg, in.Secret); err != nil {
+		return badRequest("%v", err)
+	}
+	var secret []byte
+	if len(in.Secret) > 0 && cur.Kind == notify.ChannelWebhook {
+		if secret, err = s.box.Seal(in.Secret, id[:]); err != nil {
+			return err
+		}
+	}
+	if _, err := s.db.Exec(ctx, `
+		UPDATE notification_channels SET
+			name = coalesce($3, name),
+			config = $4,
+			secret = coalesce($5, secret),
+			updated_at = now()
+		WHERE id = $1 AND org_id = $2`,
+		id, orgID, in.Name, cfg, secret); err != nil {
+		return err
+	}
+	ch, err := s.getChannel(ctx, orgID, id)
+	if err != nil {
+		return err
+	}
+	return writeJSON(w, http.StatusOK, ch)
+}
+
+func (s *Server) deleteChannel(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathUUID(r, "channelID")
+	if err != nil {
+		return err
+	}
+	tag, err := s.db.Exec(r.Context(), `DELETE FROM notification_channels WHERE id = $1 AND org_id = $2`,
+		id, orgFrom(r.Context()).ID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errNotFound
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// testChannel sends a test notification synchronously and reports the
+// outcome, like testSource.
+func (s *Server) testChannel(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathUUID(r, "channelID")
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	ch, err := s.getChannel(ctx, orgFrom(ctx).ID, id)
+	if err != nil {
+		return err
+	}
+
+	switch ch.Kind {
+	case notify.ChannelEmail:
+		err = s.sendTestEmail(ctx, ch)
+	default:
+		err = errors.New("webhook delivery is not available yet")
+	}
+	var ae *apiError
+	if errors.As(err, &ae) {
+		return err
+	}
+	result := map[string]any{"ok": true}
+	if err != nil {
+		result = map[string]any{"ok": false, "error": err.Error()}
+	}
+	return writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Server) sendTestEmail(ctx context.Context, ch channel) error {
+	if s.mailer == nil {
+		return errEmailDisabled
+	}
+	var cfg notify.EmailConfig
+	if err := json.Unmarshal(ch.Config, &cfg); err != nil {
+		return err
+	}
+	msg, err := s.renderer.Render("channel_test", cfg.Recipients, map[string]string{"Channel": ch.Name})
+	if err != nil {
+		return err
+	}
+	return s.mailer.Send(ctx, msg)
+}

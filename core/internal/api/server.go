@@ -22,6 +22,7 @@ import (
 	"github.com/rualens/rualens/core/internal/crypto"
 	"github.com/rualens/rualens/core/internal/ingest"
 	"github.com/rualens/rualens/core/internal/jobs"
+	"github.com/rualens/rualens/core/internal/notify"
 	"github.com/rualens/rualens/core/internal/version"
 )
 
@@ -32,14 +33,23 @@ type Server struct {
 	box      *crypto.Box
 	jobs     *jobs.Client
 	ingestor *ingest.Ingestor
+	// mailer is nil when SMTP is not configured.
+	mailer   *notify.Mailer
+	renderer *notify.Renderer
 }
 
-func New(cfg *config.Config, db *pgxpool.Pool, a *auth.Authenticator, box *crypto.Box, jc *jobs.Client, in *ingest.Ingestor) *Server {
-	return &Server{cfg: cfg, db: db, auth: a, box: box, jobs: jc, ingestor: in}
+func New(cfg *config.Config, db *pgxpool.Pool, a *auth.Authenticator, box *crypto.Box, jc *jobs.Client, in *ingest.Ingestor, m *notify.Mailer) *Server {
+	return &Server{cfg: cfg, db: db, auth: a, box: box, jobs: jc, ingestor: in, mailer: m, renderer: notify.NewRenderer(cfg.PublicURL)}
 }
 
 // Handler returns the HTTP handler serving the API.
 func (s *Server) Handler() http.Handler {
+	return s.routes(s.authenticate)
+}
+
+// routes builds the router; authn authenticates the caller of every route
+// that needs a user (tests replace it).
+func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.RealIP, requestLogger, middleware.Recoverer)
 
@@ -50,7 +60,7 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/config", s.handle(s.publicConfig))
 
 		r.Group(func(r chi.Router) {
-			r.Use(s.authenticate)
+			r.Use(authn)
 			r.Get("/me", s.handle(s.me))
 			r.Post("/orgs", s.handle(s.createOrg))
 			r.Post("/invitations/{invitationID}/accept", s.handle(s.acceptInvitation))
@@ -79,6 +89,12 @@ func (s *Server) Handler() http.Handler {
 				r.With(requireRole(roleAdmin)).Delete("/sources/{sourceID}", s.handle(s.deleteSource))
 				r.With(requireRole(roleAdmin)).Post("/sources/{sourceID}/test", s.handle(s.testSource))
 				r.With(requireRole(roleAdmin)).Post("/sources/{sourceID}/sync", s.handle(s.syncSource))
+
+				r.Get("/notification-channels", s.handle(s.listChannels))
+				r.With(requireRole(roleAdmin)).Post("/notification-channels", s.handle(s.createChannel))
+				r.With(requireRole(roleAdmin)).Patch("/notification-channels/{channelID}", s.handle(s.updateChannel))
+				r.With(requireRole(roleAdmin)).Delete("/notification-channels/{channelID}", s.handle(s.deleteChannel))
+				r.With(requireRole(roleAdmin)).Post("/notification-channels/{channelID}/test", s.handle(s.testChannel))
 
 				r.With(requireRole(roleAdmin)).Post("/uploads", s.handle(s.upload))
 
