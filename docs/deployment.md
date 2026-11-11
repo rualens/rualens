@@ -137,6 +137,7 @@ The core works with any OIDC provider that issues JWT access tokens: Keycloak, A
 | `RUALENS_SMTP_USERNAME` / `RUALENS_SMTP_PASSWORD` | – | SMTP credentials (PLAIN auth); no authentication when empty |
 | `RUALENS_SMTP_FROM` | – | Sender address, optionally with a name, e.g. `RuaLens <dmarc@example.com>`; required with `RUALENS_SMTP_HOST` |
 | `RUALENS_SMTP_TLS` | `starttls` | `starttls`, `tls` (implicit TLS) or `none` |
+| `RUALENS_WEBHOOK_ALLOW_PRIVATE` | `false` | Allow webhooks to private, loopback and link-local addresses; see [webhooks.md](webhooks.md) |
 | `RUALENS_GEOIP_COUNTRY_DB` / `RUALENS_GEOIP_ASN_DB` | – | Paths to MaxMind DB files |
 | `RUALENS_WORKER_CONCURRENCY` | `10` | Concurrent jobs per worker |
 | `RUALENS_SCHEDULER_INTERVAL` | `30s` | How often due sources are checked |

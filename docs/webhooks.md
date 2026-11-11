@@ -1,0 +1,92 @@
+# Webhooks
+
+A webhook channel delivers notifications as signed HTTP `POST` requests with a JSON body. Admins and owners create channels in the organization settings, or with `POST /api/v1/orgs/{orgID}/notification-channels`.
+
+## Payload
+
+```json
+{
+  "version": 1,
+  "id": "5c1d3f0e-8a9b-4f6e-9d2c-1b7a4e3f2c10",
+  "type": "test",
+  "created_at": "2026-11-12T09:30:00Z",
+  "org": { "id": "0b6f2c8e-3d4a-4c1b-9e5f-7a8d2c1b0e9f", "name": "Acme" },
+  "data": { "channel": "Ops webhook" }
+}
+```
+
+| Field | Description |
+|---|---|
+| `version` | Payload format version. It changes only when the format changes incompatibly; new fields and new event types can be added within a version. |
+| `id` | Event id. Retries of the same event carry the same id, so receivers can drop duplicates. |
+| `type` | Event type. `data` depends on it. |
+| `created_at` | When the event was created (UTC). |
+| `org` | Organization the event belongs to. |
+| `data` | Event-specific details. |
+
+Event types:
+
+| Type | Sent when | `data` |
+|---|---|---|
+| `test` | "Send test" is used on the channel | `channel`: channel name |
+
+Alert events are documented here as they are added.
+
+## Headers
+
+| Header | Value |
+|---|---|
+| `Content-Type` | `application/json` |
+| `User-Agent` | `RuaLens/<version>` |
+| `X-RuaLens-Event` | Event type, same as `type` in the body |
+| `X-RuaLens-Timestamp` | Unix time (seconds) when the request was signed |
+| `X-RuaLens-Signature` | `sha256=` followed by the hex HMAC-SHA256 of `<timestamp>.<body>`, keyed with the channel signing secret |
+
+## Verifying the signature
+
+1. Read the raw request body, before any JSON parsing.
+2. Compute HMAC-SHA256 over the timestamp header, a `.` and the body, using the signing secret as the key.
+3. Compare `sha256=<hex digest>` with `X-RuaLens-Signature` in constant time.
+4. Reject requests whose timestamp is more than a few minutes away from the current time, to prevent replays.
+
+Python:
+
+```python
+import hashlib, hmac, time
+
+def verify(secret: str, timestamp: str, body: bytes, signature: str, tolerance: int = 300) -> bool:
+    if abs(time.time() - int(timestamp)) > tolerance:
+        return False
+    mac = hmac.new(secret.encode(), timestamp.encode() + b"." + body, hashlib.sha256)
+    return hmac.compare_digest("sha256=" + mac.hexdigest(), signature)
+```
+
+Node.js:
+
+```js
+import { createHmac, timingSafeEqual } from 'node:crypto'
+
+function verify(secret, timestamp, body, signature, tolerance = 300) {
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > tolerance) return false
+  const expected = 'sha256=' + createHmac('sha256', secret).update(`${timestamp}.`).update(body).digest('hex')
+  return expected.length === signature.length && timingSafeEqual(Buffer.from(expected), Buffer.from(signature))
+}
+```
+
+## Signing secret
+
+When a webhook channel is created without a secret, RuaLens generates a random one and returns it once, in the `signing_secret` field of the response. It cannot be read again: to replace it, update the channel with `{"rotate_secret": true}`, which returns the new secret once, or with `{"secret": {"signing_secret": "..."}}` to set your own (16 to 256 characters).
+
+## Delivery and retries
+
+- A delivery succeeds when the receiver replies with a `2xx` status within 15 seconds. Respond quickly and process the event asynchronously if needed.
+- Redirects are not followed: a `3xx` reply counts as a failure.
+- Network errors, timeouts, `408`, `425`, `429` and `5xx` replies are retried up to 8 times, with exponential backoff starting at 30 seconds and capped at one hour (about 2 hours in total).
+- Other `4xx` replies are not retried, since they point to a configuration problem such as a wrong URL or secret.
+- The outcome of the last attempt is shown on the channel (`last_delivery_at`, `last_delivery_status`, `last_delivery_error`). Test notifications are sent immediately, are not retried and do not change it.
+
+## Private addresses
+
+By default RuaLens refuses to deliver to private, loopback, link-local and other non-public addresses, so that webhooks cannot be used to reach internal services. The check runs on the address the host name resolves to, when the connection is made, which also covers names that change resolution after the channel is saved. Proxy settings from the environment are ignored for the same reason.
+
+To deliver to a receiver on your own network, set `RUALENS_WEBHOOK_ALLOW_PRIVATE=true` (see [deployment.md](deployment.md)).
