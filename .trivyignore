@@ -1,0 +1,8 @@
+# Vulnerabilities accepted in the scans of release.yml and security.yml.
+# Each entry needs a reason and an expiry date (exp:), after which the scan
+# fails again and the entry must be re-checked.
+
+# golang.org/x/net/html DoS in the Caddy binary of the ui image. The fix
+# (x/net 0.62.0) is not in a Caddy release yet; the ui server only uses
+# file_server, which does not parse HTML.
+CVE-2026-78661 exp:2026-12-31
