@@ -118,6 +118,10 @@ export type NotificationChannel = {
   id: string
   name: string
   has_secret: boolean
+  // Last delivery attempt; test notifications do not count.
+  last_delivery_at: string | null
+  last_delivery_status: 'none' | 'ok' | 'error'
+  last_delivery_error: string
   created_at: string
   updated_at: string
 } & (
