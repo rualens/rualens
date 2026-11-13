@@ -3,6 +3,7 @@ import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 
+import { AlertRules, NotificationChannels } from '../components/NotificationSettings'
 import { Badge, Button, Card, CardHeader, ErrorBox, Field, Input, PageHeader, Select, Spinner, Table, Td, Th } from '../components/ui'
 import { api } from '../lib/api'
 import { fmtDate } from '../lib/format'
@@ -17,6 +18,8 @@ export default function SettingsPage() {
       <div className="space-y-5">
         {canAdmin && <OrgName />}
         <Members />
+        <NotificationChannels />
+        <AlertRules />
         {isOwner && <DangerZone />}
         {!isOwner && <LeaveOrg />}
       </div>

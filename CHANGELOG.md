@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Pass rate drop alert: a domain's DMARC pass rate falls at least 10 points below its average of the previous week.
 - Missing reports alert: a domain that received aggregate reports gets none for 3 days.
 - DNS record change alert: the DMARC or SPF record of a domain changes, appears or disappears. Records are checked every 6 hours (`RUALENS_DNS_CHECK_INTERVAL`) and each change is kept, as the base of a future change history.
+- Notification settings: email and webhook channels with a test button and delivery status, and alert rules with their thresholds and channels.
 - Alerts page listing open and resolved alerts, filtered by state and type, with the number of open alerts in the navigation and the top bar.
 - Weekly digest email on Mondays, sent to the email channels that opt in: volume, DMARC pass rate and trend, top failing sources and open alerts.
 - Source failure alert: a report source has been failing for 24 hours, e.g. an IMAP mailbox with expired credentials. Sources now report when they last fetched successfully.
