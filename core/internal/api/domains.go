@@ -105,15 +105,19 @@ func (s *Server) checkDomainDNS(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	res := dnscheck.Check(ctx, net.DefaultResolver, name)
-	res.DKIM = make([]dnscheck.DKIMKey, len(sels))
+	var res dnscheck.Result
+	var sts dnscheck.MTASTS
+	dkim := make([]dnscheck.DKIMKey, len(sels))
 	var wg sync.WaitGroup
+	wg.Go(func() { res = dnscheck.Check(ctx, net.DefaultResolver, name) })
+	wg.Go(func() { sts = dnscheck.CheckMTASTS(ctx, net.DefaultResolver, s.fetch, name) })
 	for i, sel := range sels {
-		wg.Go(func() { res.DKIM[i] = dnscheck.CheckDKIM(ctx, net.DefaultResolver, name, sel.Selector, sel.Source) })
+		wg.Go(func() { dkim[i] = dnscheck.CheckDKIM(ctx, net.DefaultResolver, name, sel.Selector, sel.Source) })
 	}
 	wg.Wait()
+	res.DKIM, res.MTASTS = dkim, &sts
 	return writeJSON(w, http.StatusOK, res)
 }
 

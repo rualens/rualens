@@ -39,6 +39,8 @@ type Result struct {
 	// DKIM lists the keys of the domain's known selectors; Check leaves it
 	// empty, as selectors come from the database.
 	DKIM []DKIMKey `json:"dkim"`
+	// MTASTS is set by CheckMTASTS, which needs an HTTP client.
+	MTASTS *MTASTS `json:"mta_sts"`
 }
 
 type Resolver interface {

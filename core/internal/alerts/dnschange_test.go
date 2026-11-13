@@ -51,6 +51,10 @@ func TestCheckDNS(t *testing.T) {
 	f := newStatsFixture(t)
 	ctx := context.Background()
 	id := f.domain("example.com")
+	// The other tracked records behave the same; DMARC and SPF keep this short.
+	saved := dnsRecords
+	t.Cleanup(func() { dnsRecords = saved })
+	dnsRecords = saved[:2]
 	r := fakeResolver{
 		"_dmarc.example.com": {"v=DMARC1; p=none; rua=mailto:d@example.com"},
 		"example.com":        {"v=spf1 include:b.example -all", "google-site-verification=x"},
@@ -234,7 +238,7 @@ func TestDKIMSelectors(t *testing.T) {
 	if err := CheckDNS(ctx, f.pool, r, id); err != nil {
 		t.Fatal(err)
 	}
-	if snaps := strings.Join(f.snapshots(id), " "); snaps != "dmarc= spf= dkim:manual1= dkim:s1=v=DKIM1; p=abc dkim:s2=" {
+	if snaps := strings.Join(f.snapshots(id), " "); snaps != "dmarc= spf= mta-sts= tls-rpt= dkim:manual1= dkim:s1=v=DKIM1; p=abc dkim:s2=" {
 		t.Errorf("snapshots = %s", snaps)
 	}
 }

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- MTA-STS and TLS-RPT checks: the DNS check looks up `_mta-sts` and `_smtp._tls`, fetches the policy over HTTPS (public addresses only, no redirects), and flags testing mode, short `max_age`, MX hosts the policy does not cover and invalid report destinations. Both records are part of the DNS change history and alert.
 - Domain page: SPF lookups against the limits of 10 DNS lookups and 2 void lookups, with the collapsible tree of includes, each record's lookups and findings, and an estimate of the includes receivers reach only after the limit.
 - Known sending providers: source IPs are matched to a catalog of services such as Google Workspace, Microsoft 365, Amazon SES, SendGrid or Mailchimp by reverse DNS and network, the dashboard's top sources show the provider, and `/stats/sources` returns it. The catalog (`core/internal/providers/catalog.json`) is open to contributions.
 - DKIM key checks: the DNS check covers the selectors seen in the domain's reports of the last 90 days and selectors added by hand (`/domains/{domainID}/dkim-selectors`), flagging missing or revoked keys, RSA keys under 1024 or 2048 bits, test mode and syntax errors. Keys are part of the DNS change history and alert.

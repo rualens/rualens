@@ -22,9 +22,11 @@ const TypeDNSChange = "dns_change"
 
 // DNS record types tracked in dns_snapshots.
 const (
-	RecordDMARC = "dmarc"
-	RecordSPF   = "spf"
-	RecordDKIM  = "dkim"
+	RecordDMARC  = "dmarc"
+	RecordSPF    = "spf"
+	RecordDKIM   = "dkim"
+	RecordMTASTS = "mta-sts"
+	RecordTLSRPT = "tls-rpt"
 )
 
 // DNSRecord is a DNS record whose changes CheckDNS tracks.
@@ -47,6 +49,12 @@ var dnsRecords = []DNSRecord{
 	}},
 	{Type: RecordSPF, Label: "SPF", Lookup: func(ctx context.Context, r dnscheck.Resolver, domain, _ string) ([]string, error) {
 		return dnscheck.SPFRecords(ctx, r, domain)
+	}},
+	{Type: RecordMTASTS, Label: "MTA-STS", Lookup: func(ctx context.Context, r dnscheck.Resolver, domain, _ string) ([]string, error) {
+		return dnscheck.MTASTSRecords(ctx, r, domain)
+	}},
+	{Type: RecordTLSRPT, Label: "TLS-RPT", Lookup: func(ctx context.Context, r dnscheck.Resolver, domain, _ string) ([]string, error) {
+		return dnscheck.TLSRPTRecords(ctx, r, domain)
 	}},
 	{Type: RecordDKIM, Label: "DKIM", Lookup: dnscheck.DKIMRecords,
 		Names: func(ctx context.Context, db *pgxpool.Pool, domainID uuid.UUID) ([]string, error) {

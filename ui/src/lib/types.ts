@@ -118,6 +118,7 @@ export interface DNSCheck {
   dmarc: DNSRecordCheck
   spf: DNSRecordCheck
   dkim: DKIMKey[]
+  mta_sts: MTASTSCheck | null
 }
 
 // The DKIM key of a selector: seen in aggregate reports or added by hand.
@@ -135,6 +136,17 @@ export interface DKIMKey {
 export interface DKIMSelector {
   selector: string
   source: 'reports' | 'manual'
+}
+
+// MTA-STS and TLS-RPT: protection of inbound mail against TLS downgrades.
+export interface MTASTSCheck {
+  records: string[]
+  id?: string
+  policy_url?: string
+  // Null when there is no record or the policy cannot be fetched.
+  policy: { mode: string; max_age: number; mx: string[]; raw: string } | null
+  tls_rpt: { records: string[]; rua: string[] }
+  findings: DNSFinding[]
 }
 
 export interface IMAPConfig {
