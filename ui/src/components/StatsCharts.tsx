@@ -55,7 +55,15 @@ export function VolumeChart({ data }: { data: TimeseriesPoint[] }) {
   return <Chart option={option} label="Stacked bar chart of daily messages passing and failing DMARC" />
 }
 
-export function RatesChart({ data }: { data: TimeseriesPoint[] }) {
+/** ChartMarker marks an event, such as a DNS change, on a day of a chart. */
+export interface ChartMarker {
+  day: string
+  label: string
+}
+
+const noMarkers: ChartMarker[] = []
+
+export function RatesChart({ data, markers = noMarkers }: { data: TimeseriesPoint[]; markers?: ChartMarker[] }) {
   const t = useChartTheme()
   const option = useMemo<EChartsCoreOption>(() => {
     const days = data.map((p) => p.day)
@@ -69,11 +77,28 @@ export function RatesChart({ data }: { data: TimeseriesPoint[] }) {
       color: t.series,
       tooltip: { ...(baseOption(t).tooltip as object), valueFormatter: (v: number | null) => (v == null ? '–' : `${v}%`) },
       series: [
-        { ...line, name: 'DMARC', data: rate((p) => p.compliant) },
+        { ...line, name: 'DMARC', data: rate((p) => p.compliant), markLine: markLine(t, days, markers) },
         { ...line, name: 'DKIM aligned', data: rate((p) => p.dkim_aligned) },
         { ...line, name: 'SPF aligned', data: rate((p) => p.spf_aligned) },
       ],
     }
-  }, [data, t])
+  }, [data, markers, t])
   return <Chart option={option} label="Line chart of daily DMARC, DKIM and SPF pass rates" />
+}
+
+// markLine draws a dashed vertical line on each marked day of the chart,
+// with the labels of the day's events.
+function markLine(t: ChartTheme, days: string[], markers: ChartMarker[]) {
+  const byDay = new Map<string, string[]>()
+  for (const m of markers) {
+    if (days.includes(m.day)) byDay.set(m.day, [...(byDay.get(m.day) ?? []), m.label])
+  }
+  if (byDay.size === 0) return undefined
+  return {
+    silent: true,
+    symbol: 'none',
+    lineStyle: { color: t.ink3, type: 'dashed', width: 1 },
+    label: { color: t.ink3, fontSize: 11, position: 'insideEndTop', formatter: (p: { name: string }) => p.name },
+    data: [...byDay].map(([day, labels]) => ({ xAxis: shortDay(day), name: [...new Set(labels)].join(', ') })),
+  }
 }
