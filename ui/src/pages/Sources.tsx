@@ -238,6 +238,7 @@ function SourceMailbox({ s }: { s: Source }) {
           {s.config.folder || 'INBOX'}
           {s.config.move_to && ` → ${s.config.move_to}`}
         </div>
+        <MessageOptionsSummary cfg={s.config} />
       </>
     )
   }
@@ -249,10 +250,58 @@ function SourceMailbox({ s }: { s: Source }) {
           {s.config.folder || 'Inbox'}
           {s.config.move_to && ` → ${s.config.move_to}`}
         </div>
+        <MessageOptionsSummary cfg={s.config} />
       </>
     )
   }
   return <div>{sourceKindLabels[s.kind]}</div>
+}
+
+type MessageHandling = Pick<IMAPConfig, 'mark_read' | 'delete_non_reports'>
+
+function MessageOptionsSummary({ cfg }: { cfg: MessageHandling }) {
+  const opts = [cfg.mark_read && 'reports marked as read', cfg.delete_non_reports && 'other messages deleted'].filter(Boolean)
+  if (opts.length === 0) return null
+  return <div className="text-ink-3">{opts.join(' · ')}</div>
+}
+
+/** MessageOptions edits what happens to messages after they are processed. */
+function MessageOptions({
+  cfg,
+  set,
+  deleteHint,
+}: {
+  cfg: MessageHandling
+  set: <K extends keyof MessageHandling>(k: K, v: MessageHandling[K]) => void
+  deleteHint: string
+}) {
+  return (
+    <fieldset className="space-y-2">
+      <legend className="mb-1 text-sm font-medium">After processing</legend>
+      <p className="text-xs text-ink-3">
+        Only messages containing a DMARC report are moved and marked as read. A report that cannot be read is always left
+        in place.
+      </p>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={!!cfg.mark_read} onChange={(e) => set('mark_read', e.target.checked)} />
+        Mark reports as read
+      </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-1"
+          checked={!!cfg.delete_non_reports}
+          onChange={(e) => set('delete_non_reports', e.target.checked)}
+        />
+        <span>
+          Delete messages without reports
+          <span className="block text-xs text-ink-3">
+            Bounces, replies and other mail sent to the report address. {deleteHint}
+          </span>
+        </span>
+      </label>
+    </fieldset>
+  )
 }
 
 const defaultConfig: IMAPConfig = { host: '', port: 993, security: 'tls', username: '', folder: 'INBOX', move_to: '' }
@@ -360,10 +409,11 @@ function IMAPSourceModal({ source, onClose }: { source: IMAPSource | null; onClo
           <Field label="Folder">
             <Input value={cfg.folder} onChange={(e) => set('folder', e.target.value)} placeholder="INBOX" />
           </Field>
-          <Field label="Move processed to" hint="Optional; created if missing.">
+          <Field label="Move reports to" hint="Optional; created if missing.">
             <Input value={cfg.move_to} onChange={(e) => set('move_to', e.target.value)} placeholder="DMARC/Processed" />
           </Field>
         </div>
+        <MessageOptions cfg={cfg} set={set} deleteHint="They are deleted permanently." />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Check every (minutes)">
             <Input
@@ -405,7 +455,12 @@ function GraphSourceModal({ source, onClose }: { source: GraphSource | null; onC
   const [testResult, setTestResult] = useState<{ ok: boolean; error?: string } | null>(null)
 
   const set = <K extends keyof GraphConfig>(k: K, v: GraphConfig[K]) => setCfg((c) => ({ ...c, [k]: v }))
-  const config = { mailbox: cfg.mailbox?.trim(), folder: cfg.folder?.trim(), move_to: cfg.move_to?.trim() }
+  const config = {
+    ...cfg,
+    mailbox: cfg.mailbox?.trim(),
+    folder: cfg.folder?.trim(),
+    move_to: cfg.move_to?.trim(),
+  }
   // Reading a shared mailbox needs an extra permission, granted by signing in again.
   const needsConsent = !!source && !source.config.mailbox && !!config.mailbox
 
@@ -486,10 +541,11 @@ function GraphSourceModal({ source, onClose }: { source: GraphSource | null; onC
           <Field label="Folder" hint="A path such as Inbox/DMARC.">
             <Input value={cfg.folder} onChange={(e) => set('folder', e.target.value)} placeholder="Inbox" />
           </Field>
-          <Field label="Move processed to" hint="Optional; created if missing.">
+          <Field label="Move reports to" hint="Optional; created if missing.">
             <Input value={cfg.move_to} onChange={(e) => set('move_to', e.target.value)} placeholder="DMARC/Processed" />
           </Field>
         </div>
+        <MessageOptions cfg={cfg} set={set} deleteHint="They go to Deleted Items." />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Check every (minutes)">
             <Input
