@@ -1,0 +1,8 @@
+{{define "subject"}}{{if eq .Data.State "open"}}Alert{{else}}Resolved{{end}}: {{.Data.Summary}}{{end}}
+{{define "content"}}{{if eq .Data.State "open"}}A new alert opened in {{.Data.Org}}:{{else}}An alert in {{.Data.Org}} was resolved:{{end}}
+
+  {{.Data.Summary}}
+
+{{if eq .Data.State "open"}}Opened at {{.Data.OpenedAt}}.{{else}}Open from {{.Data.OpenedAt}} to {{.Data.ResolvedAt}}.{{end}}
+
+View alerts: {{.Data.URL}}{{end}}

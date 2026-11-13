@@ -1,0 +1,4 @@
+{{define "content"}}<p style="margin:0 0 16px;">{{if eq .Data.State "open"}}A new alert opened in <strong>{{.Data.Org}}</strong>:{{else}}An alert in <strong>{{.Data.Org}}</strong> was resolved:{{end}}</p>
+<p style="margin:0 0 16px;padding:12px 16px;background:#f6f8fa;border-left:4px solid {{if eq .Data.State "open"}}#cf222e{{else}}#1a7f37{{end}};border-radius:4px;">{{.Data.Summary}}</p>
+<p style="margin:0 0 24px;font-size:13px;color:#6a737d;">{{if eq .Data.State "open"}}Opened at {{.Data.OpenedAt}}.{{else}}Open from {{.Data.OpenedAt}} to {{.Data.ResolvedAt}}.{{end}}</p>
+<p style="margin:0;"><a href="{{.Data.URL}}" style="display:inline-block;padding:10px 18px;background:#1f6feb;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;">View alerts</a></p>{{end}}

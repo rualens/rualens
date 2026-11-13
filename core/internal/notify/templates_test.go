@@ -120,3 +120,31 @@ func TestRenderInvitation(t *testing.T) {
 		t.Errorf("without inviter: Subject = %q, text:\n%s", msg.Subject, msg.Text)
 	}
 }
+
+func TestRenderAlert(t *testing.T) {
+	data := map[string]string{"Org": "Acme", "State": "open", "Summary": "Pass rate of <example.com> dropped",
+		"URL": "https://dmarc.example.com/o/1/alerts", "OpenedAt": "2026-11-12 09:00 UTC"}
+	msg, err := NewRenderer("https://dmarc.example.com").Render("alert", []string{"ops@example.com"}, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg.Subject != "Alert: Pass rate of <example.com> dropped" {
+		t.Errorf("Subject = %q", msg.Subject)
+	}
+	if !strings.Contains(msg.Text, "opened in Acme") || !strings.Contains(msg.Text, "Opened at 2026-11-12 09:00 UTC") {
+		t.Errorf("text:\n%s", msg.Text)
+	}
+	if !strings.Contains(msg.HTML, "&lt;example.com&gt;") || !strings.Contains(msg.HTML, `href="https://dmarc.example.com/o/1/alerts"`) {
+		t.Errorf("HTML:\n%s", msg.HTML)
+	}
+
+	data["State"], data["ResolvedAt"] = "resolved", "2026-11-13 10:00 UTC"
+	msg, err = NewRenderer("").Render("alert", nil, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg.Subject != "Resolved: Pass rate of <example.com> dropped" ||
+		!strings.Contains(msg.Text, "to 2026-11-13 10:00 UTC") {
+		t.Errorf("resolved: Subject = %q, text:\n%s", msg.Subject, msg.Text)
+	}
+}
