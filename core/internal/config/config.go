@@ -41,7 +41,9 @@ type Config struct {
 
 	WorkerConcurrency int
 	SchedulerInterval time.Duration
-	MaxUploadBytes    int64
+	// AlertInterval is how often each organization's alert rules run.
+	AlertInterval  time.Duration
+	MaxUploadBytes int64
 
 	LogLevel  string
 	LogFormat string
@@ -100,6 +102,7 @@ func Load() (*Config, error) {
 		GeoIPASNDB:          os.Getenv("RUALENS_GEOIP_ASN_DB"),
 		WorkerConcurrency:   envInt("RUALENS_WORKER_CONCURRENCY", 10),
 		SchedulerInterval:   envDuration("RUALENS_SCHEDULER_INTERVAL", 30*time.Second),
+		AlertInterval:       envDuration("RUALENS_ALERT_INTERVAL", time.Hour),
 		MaxUploadBytes:      int64(envInt("RUALENS_MAX_UPLOAD_MB", 25)) << 20,
 		LogLevel:            env("RUALENS_LOG_LEVEL", "info"),
 		LogFormat:           env("RUALENS_LOG_FORMAT", "json"),
@@ -118,6 +121,9 @@ func Load() (*Config, error) {
 			return nil, fmt.Errorf("config: RUALENS_ENCRYPTION_KEY must be 32 bytes, base64 encoded (generate with: openssl rand -base64 32)")
 		}
 		c.EncryptionKey = b
+	}
+	if c.AlertInterval < time.Minute {
+		return nil, fmt.Errorf("config: RUALENS_ALERT_INTERVAL must be at least 1m")
 	}
 	smtp, err := loadSMTP()
 	if err != nil {
