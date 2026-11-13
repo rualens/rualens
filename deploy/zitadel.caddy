@@ -1,0 +1,15 @@
+# Zitadel: login UI and OIDC/management APIs. Not mounted when an external
+# identity provider is used (compose.external-idp.yml).
+{$AUTH_PUBLIC_URL} {
+	@root path /
+	handle @root {
+		rewrite * /ui/v2/login/
+		reverse_proxy zitadel-login:3000
+	}
+	handle /ui/v2/login* {
+		reverse_proxy zitadel-login:3000
+	}
+	handle {
+		reverse_proxy h2c://zitadel-api:8080
+	}
+}

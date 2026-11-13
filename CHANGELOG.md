@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Direct sign-in with Entra ID: the profile is read from the access token when userinfo does not accept it, `preferred_username` or `upn` is used when there is no `email` claim, and `RUALENS_OIDC_TRUST_EMAIL` trusts emails from providers that do not send `email_verified`. Setup guides for Entra ID and Keycloak.
 
+- The Compose stack can run without Zitadel, signing in with an external OIDC provider: `setup.sh --external-idp` (or its new prompt) enables `compose.external-idp.yml` through `COMPOSE_FILE`. The Zitadel database is created only when a Zitadel password is set.
+
 ### Changed
 
 - Mailbox sources with a folder to move processed messages to now move only messages that contain a report; other messages stay in place.

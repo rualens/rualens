@@ -142,10 +142,27 @@ jobs:
           persist-credentials: false
       - name: Validate Compose file
         run: docker compose --env-file .env.example config --quiet
+      - name: Validate Compose file with an external identity provider
+        run: |
+          sed -e 's/^# COMPOSE_FILE=/COMPOSE_FILE=/' \
+            -e 's|^RUALENS_OIDC_ISSUER=$|RUALENS_OIDC_ISSUER=https://idp.example.com|' \
+            -e 's/^RUALENS_OIDC_CLIENT_ID=$/RUALENS_OIDC_CLIENT_ID=web/' .env.example > "$RUNNER_TEMP/external.env"
+          docker compose --env-file "$RUNNER_TEMP/external.env" -f compose.yml -f compose.external-idp.yml config --quiet
+          if docker compose --env-file "$RUNNER_TEMP/external.env" -f compose.yml -f compose.external-idp.yml \
+            config --services | grep -q zitadel; then
+            echo "Zitadel services must not run with an external identity provider" >&2
+            exit 1
+          fi
       - name: Validate Caddyfile
         run: >-
           docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro"
+          -v "$PWD/zitadel.caddy:/etc/caddy/sites/zitadel.caddy:ro"
           -e RUALENS_PUBLIC_URL=http://localhost:8080 -e AUTH_PUBLIC_URL=http://auth.localhost:8080
+          caddy:2.11-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Validate Caddyfile without Zitadel
+        run: >-
+          docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro"
+          -e RUALENS_PUBLIC_URL=http://localhost:8080
           caddy:2.11-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Check shell scripts
         run: shellcheck setup.sh postgres/init.sh

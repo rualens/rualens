@@ -13,17 +13,5 @@
 	}
 }
 
-# Zitadel: login UI and OIDC/management APIs.
-{$AUTH_PUBLIC_URL} {
-	@root path /
-	handle @root {
-		rewrite * /ui/v2/login/
-		reverse_proxy zitadel-login:3000
-	}
-	handle /ui/v2/login* {
-		reverse_proxy zitadel-login:3000
-	}
-	handle {
-		reverse_proxy h2c://zitadel-api:8080
-	}
-}
+# Further sites, e.g. the bundled Zitadel (zitadel.caddy).
+import /etc/caddy/sites/*.caddy

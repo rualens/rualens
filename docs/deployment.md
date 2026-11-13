@@ -153,7 +153,12 @@ docker compose exec postgres pg_dump -U postgres -Fc zitadel > zitadel.dump
 
 ## Using another OIDC provider
 
-The core works with any OIDC provider that issues JWT access tokens: Entra ID, Keycloak, Authentik, Okta and others. Run the core and ui images with your own proxy, skip the Zitadel services, and set:
+The core works with any OIDC provider that issues JWT access tokens: Entra ID, Keycloak, Authentik, Okta and others. The Compose stack then runs without Zitadel:
+
+- create `.env` with `./setup.sh --external-idp` (or answer `n` at its prompt), or uncomment `COMPOSE_FILE=compose.yml:compose.external-idp.yml` in an existing `.env`;
+- set the variables below and run `docker compose up -d`.
+
+The override disables the Zitadel services and the auth site of the proxy; `AUTH_PUBLIC_URL` and the `ZITADEL_*` settings are ignored. It needs Docker Compose 2.24.4 or later. With `COMPOSE_FILE` set, Compose no longer loads `compose.override.yml` by itself: append it to the list, e.g. `COMPOSE_FILE=compose.yml:compose.external-idp.yml:compose.override.yml`. Without Compose, run the core and ui images with your own proxy and pass the same variables to the api.
 
 | Variable | Value |
 |---|---|

@@ -1,0 +1,33 @@
+# Signs in with an external OIDC provider (Entra ID, Keycloak, ...) instead of
+# the bundled Zitadel. Enable it in .env:
+#
+#   COMPOSE_FILE=compose.yml:compose.external-idp.yml
+#
+# and set the RUALENS_OIDC_* variables; see docs/deployment.md.
+services:
+  proxy:
+    # Only the RuaLens site: no Zitadel site to serve.
+    volumes: !override
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: !override
+      - ui
+      - api
+
+  api:
+    environment:
+      RUALENS_OIDC_ISSUER: ${RUALENS_OIDC_ISSUER:?set RUALENS_OIDC_ISSUER to the issuer of your identity provider}
+      RUALENS_OIDC_INTERNAL_URL: ""
+      RUALENS_OIDC_CLIENT_ID: ${RUALENS_OIDC_CLIENT_ID:?set RUALENS_OIDC_CLIENT_ID to the client id of the web UI}
+      RUALENS_OIDC_AUDIENCES: ${RUALENS_OIDC_AUDIENCES:-}
+      RUALENS_OIDC_SCOPES: ${RUALENS_OIDC_SCOPES:-openid profile email offline_access}
+      RUALENS_OIDC_TRUST_EMAIL: ${RUALENS_OIDC_TRUST_EMAIL:-false}
+
+  # The Zitadel services only start with the zitadel profile, which this
+  # mode never enables.
+  bootstrap:
+    profiles: [zitadel]
+  zitadel-api:
+    profiles: [zitadel]
+  zitadel-login:
+    profiles: [zitadel]

@@ -4,6 +4,9 @@
 #   ./setup.sh            # creates .env with random secrets
 #   docker compose up -d
 #
+# To sign in with an external OIDC provider instead of Zitadel, add
+# compose.external-idp.yml through COMPOSE_FILE in .env.
+#
 # See docs/deployment.md for production settings.
 name: rualens
 
@@ -58,6 +61,7 @@ services:
       AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./zitadel.caddy:/etc/caddy/sites/zitadel.caddy:ro
       - caddy-data:/data
     depends_on:
       - ui
@@ -119,7 +123,7 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       RUALENS_DB_PASSWORD: ${RUALENS_DB_PASSWORD}
-      ZITADEL_DB_PASSWORD: ${ZITADEL_DB_PASSWORD}
+      ZITADEL_DB_PASSWORD: ${ZITADEL_DB_PASSWORD:-}
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
