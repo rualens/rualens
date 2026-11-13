@@ -4,9 +4,9 @@ import { ChevronDown, ChevronRight, Network, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 
 import { api } from '../lib/api'
-import { severityTone } from '../lib/format'
 import { useOrg } from '../lib/hooks'
-import type { DNSFinding, SPFAnalysis, SPFNode } from '../lib/types'
+import type { SPFAnalysis, SPFNode } from '../lib/types'
+import { Findings } from './Findings'
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, Spinner, type Tone } from './ui'
 
 /** SPFCard shows how many DNS lookups a domain's SPF record needs, with the tree of its includes. */
@@ -88,20 +88,6 @@ function Meter({ label, value, limit }: { label: string; value: number; limit: n
         />
       </div>
     </div>
-  )
-}
-
-function Findings({ findings, className }: { findings: DNSFinding[]; className?: string }) {
-  if (findings.length === 0) return null
-  return (
-    <ul className={clsx('space-y-1.5', className)}>
-      {findings.map((f) => (
-        <li key={f.message} className="flex items-start gap-2 text-sm">
-          <Badge tone={severityTone[f.severity]}>{f.severity}</Badge>
-          <span className="text-ink-2">{f.message}</span>
-        </li>
-      ))}
-    </ul>
   )
 }
 

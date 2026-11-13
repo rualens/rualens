@@ -3,6 +3,8 @@ import { ArrowLeft, BarChart3, Globe, History, Minus, Plus, RefreshCw } from 'lu
 import { useMemo } from 'react'
 import { Link, useParams } from 'react-router'
 
+import { BIMICard, DKIMCard, MTASTSCard } from '../components/DNSCards'
+import { Findings } from '../components/Findings'
 import { SPFCard } from '../components/SPFTree'
 import { RatesChart, type ChartMarker } from '../components/StatsCharts'
 import {
@@ -19,7 +21,7 @@ import {
   type Tone,
 } from '../components/ui'
 import { api, qs } from '../lib/api'
-import { daysAgo, fmtDate, fmtDateTime, fmtNumber, fmtPercent, fmtRelative, policyTone, ratio, severityTone } from '../lib/format'
+import { daysAgo, fmtDate, fmtDateTime, fmtNumber, fmtPercent, fmtRelative, policyTone, ratio } from '../lib/format'
 import { useDomains, useOrg } from '../lib/hooks'
 import type { DNSChange, DNSCheck, DNSRecordCheck, Domain, TimeseriesPoint } from '../lib/types'
 
@@ -158,6 +160,15 @@ function DomainView({ domain: d }: { domain: Domain }) {
           )}
         </Card>
         <SPFCard domainId={d.id} />
+        {dns.data && (
+          <>
+            <DKIMCard domainId={d.id} domain={dns.data.domain} keys={dns.data.dkim} />
+            <div className="grid gap-5 lg:grid-cols-2">
+              {dns.data.mta_sts && <MTASTSCard domain={dns.data.domain} check={dns.data.mta_sts} />}
+              {dns.data.bimi && <BIMICard domain={dns.data.domain} check={dns.data.bimi} />}
+            </div>
+          </>
+        )}
         <Card>
           <CardHeader title="Change history" description="DNS record changes found by the periodic checks" />
           {history.isPending ? (
@@ -270,14 +281,7 @@ function RecordSection({ title, name, rec }: { title: string; name: string; rec:
           {r}
         </pre>
       ))}
-      <ul className="space-y-1.5">
-        {rec.findings.map((f) => (
-          <li key={f.message} className="flex items-start gap-2 text-sm">
-            <Badge tone={severityTone[f.severity]}>{f.severity}</Badge>
-            <span className="text-ink-2">{f.message}</span>
-          </li>
-        ))}
-      </ul>
+      <Findings findings={rec.findings} />
     </section>
   )
 }

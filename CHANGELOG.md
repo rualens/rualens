@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Domain page: DKIM keys of each selector with key type, size and findings, where admins add and remove selectors; the MTA-STS policy and TLS-RPT record; and the BIMI record with a preview of the logo and the certificate expiry.
 - BIMI checks: the DNS check looks up `default._bimi`, fetches the logo and certificate (public addresses only), and flags a DMARC policy too weak for BIMI, logos that are not square SVG Tiny PS or exceed 32 KB, and missing, expired or soon expiring VMC/CMC certificates. The record is part of the DNS change history and alert.
 - Senders page: the services and servers sending as your domains, grouped by provider, reverse DNS domain or network, with volume, pass rate, alignment and approval state. Unapproved senders failing DMARC are highlighted, each sender expands to its IP addresses, and admins approve providers, IP addresses or ranges for all domains or one.
 - MTA-STS and TLS-RPT checks: the DNS check looks up `_mta-sts` and `_smtp._tls`, fetches the policy over HTTPS (public addresses only, no redirects), and flags testing mode, short `max_age`, MX hosts the policy does not cover and invalid report destinations. Both records are part of the DNS change history and alert.
