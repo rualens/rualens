@@ -10,15 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/netip"
 	"strconv"
-	"syscall"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/rualens/rualens/core/internal/safehttp"
 	"github.com/rualens/rualens/core/internal/version"
 )
 
@@ -100,7 +98,7 @@ func (e *WebhookError) Permanent() bool {
 
 // ErrBlockedAddress is returned when a webhook URL resolves to a private,
 // loopback or link-local address and those are not allowed.
-var ErrBlockedAddress = errors.New("webhook address is not public")
+var ErrBlockedAddress = safehttp.ErrBlockedAddress
 
 // IsPermanentWebhookError reports whether err is a delivery failure that
 // retrying cannot fix.
@@ -118,30 +116,9 @@ type WebhookSender struct {
 }
 
 // NewWebhookSender returns a sender. Unless allowPrivate is set, connections
-// to non-public addresses are refused; the check runs on the resolved IP at
-// connection time, so a DNS name cannot be rebound to an internal address
-// after validation.
+// to non-public addresses are refused (see safehttp.Transport).
 func NewWebhookSender(allowPrivate bool) *WebhookSender {
-	dialer := &net.Dialer{Timeout: 10 * time.Second}
-	if !allowPrivate {
-		dialer.Control = func(_, address string, _ syscall.RawConn) error {
-			ap, err := netip.ParseAddrPort(address)
-			if err != nil || !isPublic(ap.Addr()) {
-				return fmt.Errorf("%w: %s", ErrBlockedAddress, address)
-			}
-			return nil
-		}
-	}
-	transport := &http.Transport{
-		// A proxy would hide the destination from the address check.
-		Proxy:                 nil,
-		DialContext:           dialer.DialContext,
-		ForceAttemptHTTP2:     true,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ResponseHeaderTimeout: webhookTimeout,
-		MaxIdleConns:          20,
-		IdleConnTimeout:       90 * time.Second,
-	}
+	transport := safehttp.Transport(allowPrivate, webhookTimeout)
 	return &WebhookSender{client: &http.Client{
 		Transport: transport,
 		Timeout:   webhookTimeout,
@@ -177,12 +154,4 @@ func (s *WebhookSender) Send(ctx context.Context, url, secret, eventType string,
 		return &WebhookError{Status: resp.StatusCode}
 	}
 	return nil
-}
-
-var sharedAddressSpace = netip.MustParsePrefix("100.64.0.0/10")
-
-// isPublic reports whether addr is a globally routable unicast address.
-func isPublic(addr netip.Addr) bool {
-	addr = addr.Unmap()
-	return addr.IsGlobalUnicast() && !addr.IsPrivate() && !sharedAddressSpace.Contains(addr)
 }
