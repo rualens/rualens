@@ -10,7 +10,9 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -143,7 +145,11 @@ func (s *Server) storeIdPGroups(ctx context.Context, response json.RawMessage) e
 	// rawInformation holds the claims of the provider's ID token or
 	// userinfo; providers mapped from another API (such as Entra ID through
 	// Microsoft Graph) only have the groups in the ID token.
-	groups, ok := membership.Groups(s.cfg.IdPs.GroupsClaim, jwtClaims(info.OAuth.IDToken), info.RawInformation)
+	idClaims := jwtClaims(info.OAuth.IDToken)
+	groups, ok := membership.Groups(s.cfg.IdPs.GroupsClaim, idClaims, info.RawInformation)
+	// Claim names only, to see where the groups should come from.
+	slog.Debug("identity provider sign-in", "idp", info.IdPID, "id_token_claims", claimNames(idClaims),
+		"raw_claims", claimNames(info.RawInformation), "groups", len(groups))
 	if !ok {
 		slog.Warn("identity provider groups unavailable; keeping the previous ones", "idp", info.IdPID)
 		return nil
@@ -246,4 +252,13 @@ func jwtClaims(token string) json.RawMessage {
 		return nil
 	}
 	return b
+}
+
+// claimNames lists the top-level names of a JSON object, or nil.
+func claimNames(raw json.RawMessage) []string {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return nil
+	}
+	return slices.Sorted(maps.Keys(m))
 }
