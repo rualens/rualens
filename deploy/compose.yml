@@ -27,6 +27,7 @@ x-core: &core
     RUALENS_OIDC_INTERNAL_URL: http://zitadel-api:8080
     RUALENS_OIDC_SCOPES: openid profile email offline_access
     RUALENS_OIDC_GROUPS_CLAIM: ${RUALENS_OIDC_GROUPS_CLAIM:-groups}
+    RUALENS_IDP_GROUPS_CLAIM: ${RUALENS_IDP_GROUPS_CLAIM:-groups}
     RUALENS_ALLOW_ORG_CREATION: ${RUALENS_ALLOW_ORG_CREATION:-true}
     RUALENS_LOG_LEVEL: ${RUALENS_LOG_LEVEL:-info}
     RUALENS_GEOIP_COUNTRY_DB: ${RUALENS_GEOIP_COUNTRY_DB:-}
@@ -84,6 +85,10 @@ services:
   api:
     <<: *core
     command: api
+    networks:
+      default:
+      actions:
+        aliases: [rualens-api]
     healthcheck:
       test: [CMD, /usr/local/bin/rualens, healthcheck]
       interval: 10s
@@ -117,6 +122,8 @@ services:
     environment:
       <<: *core-env
       RUALENS_ZITADEL_PAT_FILE: /zitadel/bootstrap/admin.pat
+      # Where Zitadel calls the API to forward identity provider groups.
+      RUALENS_ZITADEL_ACTIONS_URL: http://rualens-api:8000
       RUALENS_IDP_GOOGLE_CLIENT_ID: ${RUALENS_IDP_GOOGLE_CLIENT_ID:-}
       RUALENS_IDP_GOOGLE_CLIENT_SECRET: ${RUALENS_IDP_GOOGLE_CLIENT_SECRET:-}
       RUALENS_IDP_ENTRA_TENANT_ID: ${RUALENS_IDP_ENTRA_TENANT_ID:-}
@@ -169,6 +176,7 @@ services:
     restart: unless-stopped
     user: "0"
     command: start-from-init --masterkey "${ZITADEL_MASTERKEY}"
+    networks: [default, actions]
     environment:
       ZITADEL_PORT: 8080
       # TLS is terminated by the proxy.
@@ -237,6 +245,16 @@ services:
     depends_on:
       zitadel-api:
         condition: service_healthy
+
+networks:
+  default:
+  # Zitadel refuses to call private addresses, so it reaches the API (as
+  # rualens-api) over a network in a range reserved for documentation
+  # (RFC 5737), which is never routed and not on its deny list.
+  actions:
+    ipam:
+      config:
+        - subnet: ${RUALENS_ACTIONS_SUBNET:-198.51.100.0/24}
 
 volumes:
   postgres-data:
