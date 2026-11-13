@@ -501,3 +501,52 @@ export interface IngestOutcome {
 export interface UploadResult {
   files: { file: string; outcomes: IngestOutcome[] }[]
 }
+
+export interface SenderCounts {
+  messages: number
+  compliant: number
+  dkim_aligned: number
+  spf_aligned: number
+  // Messages from approved servers.
+  approved: number
+}
+
+export interface SenderIP extends SenderCounts {
+  ip: string
+  ptr: string
+  asn: number | null
+  as_org: string
+  country: string
+}
+
+// A group of servers sending as the organization's domains, from /senders.
+export interface Sender extends SenderCounts {
+  key: string
+  kind: 'provider' | 'domain' | 'network' | 'ip'
+  name: string
+  provider?: string
+  forwards: boolean
+  is_approved: boolean
+  first_seen: string
+  last_seen: string
+  ip_count: number
+  // The busiest IPs, at most 50.
+  ips: SenderIP[]
+}
+
+// A provider or IP range the organization approved, for one domain or all (domain_id null).
+export interface ApprovedSender {
+  id: string
+  domain_id: string | null
+  provider?: string
+  ip_range?: string
+  note: string
+  created_at: string
+}
+
+export interface ApprovedSenderInput {
+  domain_id?: string | null
+  provider?: string
+  ip_range?: string
+  note?: string
+}

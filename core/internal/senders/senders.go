@@ -1,0 +1,248 @@
+// Package senders builds the inventory of who sends mail as an
+// organization's domains, from the daily_stats rollup, and applies the
+// organization's approved senders.
+package senders
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"net/netip"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/net/publicsuffix"
+
+	"github.com/rualens/rualens/core/internal/providers"
+)
+
+// Kinds of sender groups, from the most to the least specific knowledge.
+const (
+	KindProvider = "provider" // a known provider from the catalog
+	KindDomain   = "domain"   // servers sharing a reverse DNS domain
+	KindNetwork  = "network"  // servers in one autonomous system
+	KindIP       = "ip"       // a server with nothing else known
+)
+
+// maxIPs bounds the IPs listed per sender; IPCount has the full number.
+const maxIPs = 50
+
+// Approval is an approved sender: a provider or an IP range, for one domain
+// or all domains (DomainID nil).
+type Approval struct {
+	ID        uuid.UUID     `json:"id"`
+	DomainID  *uuid.UUID    `json:"domain_id"`
+	Provider  string        `json:"provider,omitempty"`
+	IPRange   *netip.Prefix `json:"ip_range,omitempty"`
+	Note      string        `json:"note"`
+	CreatedAt time.Time     `json:"created_at"`
+}
+
+func (a Approval) covers(domainID uuid.UUID, provider string, ip netip.Addr) bool {
+	if a.DomainID != nil && *a.DomainID != domainID {
+		return false
+	}
+	if a.Provider != "" {
+		return a.Provider == provider
+	}
+	return a.IPRange != nil && a.IPRange.Contains(ip.Unmap())
+}
+
+// Counts are message counts by DMARC outcome.
+type Counts struct {
+	Messages    int64 `json:"messages"`
+	Compliant   int64 `json:"compliant"`
+	DKIMAligned int64 `json:"dkim_aligned"`
+	SPFAligned  int64 `json:"spf_aligned"`
+	// Approved counts the messages from approved senders.
+	Approved int64 `json:"approved"`
+}
+
+func (c *Counts) add(o Counts) {
+	c.Messages += o.Messages
+	c.Compliant += o.Compliant
+	c.DKIMAligned += o.DKIMAligned
+	c.SPFAligned += o.SPFAligned
+	c.Approved += o.Approved
+}
+
+// IP is one sending server of a sender.
+type IP struct {
+	IP      netip.Addr `json:"ip"`
+	PTR     string     `json:"ptr"`
+	ASN     *int64     `json:"asn"`
+	ASOrg   string     `json:"as_org"`
+	Country string     `json:"country"`
+	Counts
+}
+
+// Sender groups the servers that send as the organization's domains.
+type Sender struct {
+	// Key identifies the group: a provider key, a domain, "AS<n>" or an IP.
+	Key      string `json:"key"`
+	Kind     string `json:"kind"`
+	Name     string `json:"name"`
+	Provider string `json:"provider,omitempty"`
+	// Forwards is set for providers that also relay mail they received.
+	Forwards bool `json:"forwards"`
+	Counts
+	// Approved is true when all of the sender's mail comes from approved
+	// servers.
+	IsApproved bool      `json:"is_approved"`
+	FirstSeen  time.Time `json:"first_seen"`
+	LastSeen   time.Time `json:"last_seen"`
+	IPCount    int       `json:"ip_count"`
+	IPs        []IP      `json:"ips"`
+}
+
+// Filter selects the days and domain of the inventory.
+type Filter struct {
+	From, To time.Time
+	DomainID *uuid.UUID
+}
+
+// Approvals returns the organization's approved senders.
+func Approvals(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID) ([]Approval, error) {
+	rows, err := db.Query(ctx, `
+		SELECT id, domain_id, coalesce(provider, ''), ip_range, note, created_at
+		FROM approved_senders WHERE org_id = $1 ORDER BY created_at, id`, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("senders: approvals: %w", err)
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Approval, error) {
+		var a Approval
+		return a, row.Scan(&a.ID, &a.DomainID, &a.Provider, &a.IPRange, &a.Note, &a.CreatedAt)
+	})
+}
+
+// Inventory returns the senders of the organization's domains, by volume.
+func Inventory(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter) ([]Sender, error) {
+	approvals, err := Approvals(ctx, db, orgID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Query(ctx, `
+		SELECT st.domain_id, st.source_ip, coalesce(i.ptr, ''), i.asn, coalesce(i.as_org, ''), coalesce(i.country, ''),
+			coalesce(i.provider, ''), st.messages, st.compliant, st.dkim, st.spf, st.first_day, st.last_day
+		FROM (
+			SELECT domain_id, source_ip, sum(messages) AS messages,
+				coalesce(sum(messages) FILTER (WHERE dkim_aligned OR spf_aligned), 0) AS compliant,
+				coalesce(sum(messages) FILTER (WHERE dkim_aligned), 0) AS dkim,
+				coalesce(sum(messages) FILTER (WHERE spf_aligned), 0) AS spf,
+				min(day) AS first_day, max(day) AS last_day
+			FROM daily_stats
+			WHERE org_id = $1 AND day BETWEEN $2 AND $3 AND ($4::uuid IS NULL OR domain_id = $4)
+			GROUP BY domain_id, source_ip) st
+		LEFT JOIN ip_info i ON i.ip = st.source_ip`, orgID, f.From, f.To, f.DomainID)
+	if err != nil {
+		return nil, fmt.Errorf("senders: inventory: %w", err)
+	}
+	type row struct {
+		domainID    uuid.UUID
+		ip          IP
+		provider    string
+		first, last time.Time
+	}
+	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
+		var x row
+		return x, r.Scan(&x.domainID, &x.ip.IP, &x.ip.PTR, &x.ip.ASN, &x.ip.ASOrg, &x.ip.Country, &x.provider,
+			&x.ip.Messages, &x.ip.Compliant, &x.ip.DKIMAligned, &x.ip.SPFAligned, &x.first, &x.last)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("senders: inventory: %w", err)
+	}
+
+	byKey := map[string]*Sender{}
+	ips := map[string]map[netip.Addr]*IP{}
+	for _, x := range all {
+		if slices.ContainsFunc(approvals, func(a Approval) bool { return a.covers(x.domainID, x.provider, x.ip.IP) }) {
+			x.ip.Approved = x.ip.Messages
+		}
+		s := byKey[groupKey(x.provider, x.ip)]
+		if s == nil {
+			s = newSender(x.provider, x.ip)
+			s.FirstSeen, s.LastSeen = x.first, x.last
+			byKey[s.Key] = s
+			ips[s.Key] = map[netip.Addr]*IP{}
+		}
+		s.add(x.ip.Counts)
+		if x.first.Before(s.FirstSeen) {
+			s.FirstSeen = x.first
+		}
+		if x.last.After(s.LastSeen) {
+			s.LastSeen = x.last
+		}
+		// An IP sending for several domains is listed once.
+		if ip := ips[s.Key][x.ip.IP]; ip != nil {
+			ip.add(x.ip.Counts)
+		} else {
+			ip := x.ip
+			ips[s.Key][x.ip.IP] = &ip
+		}
+	}
+
+	out := make([]Sender, 0, len(byKey))
+	for key, s := range byKey {
+		for _, ip := range ips[key] {
+			s.IPs = append(s.IPs, *ip)
+		}
+		slices.SortFunc(s.IPs, func(a, b IP) int {
+			return cmp.Or(cmp.Compare(b.Messages, a.Messages), a.IP.Compare(b.IP))
+		})
+		s.IPCount = len(s.IPs)
+		s.IPs = s.IPs[:min(len(s.IPs), maxIPs)]
+		s.IsApproved = s.Messages > 0 && s.Approved == s.Messages
+		out = append(out, *s)
+	}
+	slices.SortFunc(out, func(a, b Sender) int {
+		return cmp.Or(cmp.Compare(b.Messages, a.Messages), strings.Compare(a.Key, b.Key))
+	})
+	return out, nil
+}
+
+// groupKey returns the key of the sender an IP belongs to.
+func groupKey(provider string, ip IP) string {
+	switch {
+	case provider != "":
+		return provider
+	case ip.PTR != "":
+		return organizationalDomain(ip.PTR)
+	case ip.ASN != nil:
+		return "AS" + strconv.FormatInt(*ip.ASN, 10)
+	}
+	return ip.IP.String()
+}
+
+func newSender(provider string, ip IP) *Sender {
+	s := &Sender{Key: groupKey(provider, ip)}
+	switch {
+	case provider != "":
+		s.Kind, s.Provider, s.Name = KindProvider, provider, provider
+		if p := providers.Get(provider); p != nil {
+			s.Name, s.Forwards = p.Name, p.Forwards
+		}
+	case ip.PTR != "":
+		s.Kind, s.Name = KindDomain, s.Key
+	case ip.ASN != nil:
+		s.Kind, s.Name = KindNetwork, s.Key
+		if ip.ASOrg != "" {
+			s.Name = ip.ASOrg + " (" + s.Key + ")"
+		}
+	default:
+		s.Kind, s.Name = KindIP, s.Key
+	}
+	return s
+}
+
+func organizationalDomain(host string) string {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if org, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
+		return org
+	}
+	return host
+}
