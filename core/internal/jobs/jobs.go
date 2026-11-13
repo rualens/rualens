@@ -24,6 +24,7 @@ const (
 	TypeDeliverWebhook = "webhook:deliver"
 	TypeEvaluateAlerts = "alerts:evaluate"
 	TypeCheckDNS       = "dns:check"
+	TypeSendDigest     = "digest:send"
 
 	queueDefault = "default"
 	queueLow     = "low"
@@ -50,6 +51,12 @@ type orgPayload struct {
 
 type domainPayload struct {
 	DomainID uuid.UUID `json:"domain_id"`
+}
+
+type digestPayload struct {
+	OrgID uuid.UUID `json:"org_id"`
+	// Week is the Monday the digest starts on, as YYYY-MM-DD.
+	Week string `json:"week"`
 }
 
 type enrichPayload struct {
@@ -176,6 +183,20 @@ func (c *Client) EnqueueCheckDNS(ctx context.Context, domainID uuid.UUID) error 
 	)
 	if err != nil && !errors.Is(err, asynq.ErrDuplicateTask) {
 		return fmt.Errorf("jobs: enqueue dns check: %w", err)
+	}
+	return nil
+}
+
+// EnqueueDigest schedules the weekly digest of an organization for the week
+// starting on the Monday week.
+func (c *Client) EnqueueDigest(ctx context.Context, orgID uuid.UUID, week time.Time) error {
+	payload, _ := json.Marshal(digestPayload{OrgID: orgID, Week: week.Format(time.DateOnly)})
+	if _, err := c.c.EnqueueContext(ctx, asynq.NewTask(TypeSendDigest, payload),
+		asynq.Queue(queueLow),
+		asynq.MaxRetry(5),
+		asynq.Timeout(5*time.Minute),
+	); err != nil {
+		return fmt.Errorf("jobs: enqueue digest: %w", err)
 	}
 	return nil
 }

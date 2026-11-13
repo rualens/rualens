@@ -17,6 +17,7 @@ import (
 
 	"github.com/rualens/rualens/core/internal/alerts"
 	"github.com/rualens/rualens/core/internal/crypto"
+	"github.com/rualens/rualens/core/internal/digest"
 	"github.com/rualens/rualens/core/internal/dnscheck"
 	"github.com/rualens/rualens/core/internal/enrich"
 	"github.com/rualens/rualens/core/internal/ingest"
@@ -36,13 +37,14 @@ type Worker struct {
 	mailer   *notify.Mailer
 	webhooks *notify.WebhookSender
 	alerts   *alerts.Engine
+	digests  *digest.Mailer
 	resolver dnscheck.Resolver
 }
 
 func NewWorker(db *pgxpool.Pool, box *crypto.Box, ingestor *ingest.Ingestor, enricher *enrich.Enricher,
-	mailer *notify.Mailer, webhooks *notify.WebhookSender, alerts *alerts.Engine) *Worker {
+	mailer *notify.Mailer, webhooks *notify.WebhookSender, alerts *alerts.Engine, digests *digest.Mailer) *Worker {
 	return &Worker{db: db, box: box, ingestor: ingestor, enricher: enricher, mailer: mailer, webhooks: webhooks,
-		alerts: alerts, resolver: net.DefaultResolver}
+		alerts: alerts, digests: digests, resolver: net.DefaultResolver}
 }
 
 // Run processes tasks until ctx is cancelled.
@@ -64,6 +66,7 @@ func (w *Worker) Run(ctx context.Context, opt asynq.RedisConnOpt, concurrency in
 	mux.HandleFunc(TypeDeliverWebhook, w.handleDeliverWebhook)
 	mux.HandleFunc(TypeEvaluateAlerts, w.handleEvaluateAlerts)
 	mux.HandleFunc(TypeCheckDNS, w.handleCheckDNS)
+	mux.HandleFunc(TypeSendDigest, w.handleSendDigest)
 
 	if err := srv.Start(mux); err != nil {
 		return fmt.Errorf("jobs: start worker: %w", err)
@@ -188,6 +191,18 @@ func (w *Worker) handleCheckDNS(ctx context.Context, t *asynq.Task) error {
 		return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
 	}
 	return alerts.CheckDNS(ctx, w.db, w.resolver, p.DomainID)
+}
+
+func (w *Worker) handleSendDigest(ctx context.Context, t *asynq.Task) error {
+	var p digestPayload
+	if err := json.Unmarshal(t.Payload(), &p); err != nil {
+		return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
+	}
+	week, err := time.Parse(time.DateOnly, p.Week)
+	if err != nil {
+		return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
+	}
+	return w.digests.Send(ctx, p.OrgID, week)
 }
 
 func (w *Worker) handleFetch(ctx context.Context, t *asynq.Task) error {

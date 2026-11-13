@@ -22,6 +22,7 @@ import (
 	"github.com/rualens/rualens/core/internal/config"
 	"github.com/rualens/rualens/core/internal/crypto"
 	"github.com/rualens/rualens/core/internal/db"
+	"github.com/rualens/rualens/core/internal/digest"
 	"github.com/rualens/rualens/core/internal/enrich"
 	"github.com/rualens/rualens/core/internal/ingest"
 	"github.com/rualens/rualens/core/internal/jobs"
@@ -175,7 +176,7 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 		defer enricher.Close()
 		engine := alerts.NewEngine(pool, alertTypes, jobClient, cfg.PublicURL)
 		w := jobs.NewWorker(pool, box, ingestor, enricher, notify.NewMailer(cfg.SMTP),
-			notify.NewWebhookSender(cfg.WebhookAllowPrivate), engine)
+			notify.NewWebhookSender(cfg.WebhookAllowPrivate), engine, digest.NewMailer(pool, jobClient, cfg.PublicURL))
 		g.Go(func() error { return w.Run(ctx, redisOpt, cfg.WorkerConcurrency) })
 	}
 	if runScheduler {

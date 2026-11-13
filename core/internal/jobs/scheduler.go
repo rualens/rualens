@@ -8,6 +8,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/rualens/rualens/core/internal/digest"
 )
 
 // Scheduler enqueues fetches for sources whose poll interval has elapsed,
@@ -102,6 +104,32 @@ func (s *Scheduler) tick(ctx context.Context) error {
 	}
 	if len(domains) > 0 {
 		slog.Debug("scheduled dns checks", "count", len(domains))
+	}
+	return s.scheduleDigests(ctx)
+}
+
+// scheduleDigests queues the weekly digests when they are due. Each
+// organization's digest is claimed once per week, so concurrent schedulers
+// do not send it twice.
+func (s *Scheduler) scheduleDigests(ctx context.Context) error {
+	week, ok := digest.DueWeek(time.Now())
+	if !ok {
+		return nil
+	}
+	orgs, err := digest.ClaimDue(ctx, s.db, week)
+	if err != nil {
+		return err
+	}
+	for _, id := range orgs {
+		if err := s.client.EnqueueDigest(ctx, id, week); err != nil {
+			if rerr := digest.Release(context.WithoutCancel(ctx), s.db, id, week); rerr != nil {
+				slog.Warn("release digest claim", "org", id, "err", rerr)
+			}
+			return err
+		}
+	}
+	if len(orgs) > 0 {
+		slog.Info("scheduled weekly digests", "count", len(orgs), "week", week.Format(time.DateOnly))
 	}
 	return nil
 }

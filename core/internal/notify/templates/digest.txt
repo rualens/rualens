@@ -1,0 +1,17 @@
+{{define "subject"}}RuaLens weekly digest for {{.Data.Org}}: {{.Data.WeekStart}} to {{.Data.WeekEnd}}{{end}}
+{{define "content"}}Weekly DMARC digest for {{.Data.Org}}, {{.Data.WeekStart}} to {{.Data.WeekEnd}} (UTC).
+
+{{if .Data.Messages}}Messages: {{.Data.Messages}}
+DMARC pass rate: {{printf "%.1f" .Data.PassRate}}%{{with .Data.Trend}}, {{.}}{{end}}
+{{else}}No aggregate reports covered this week.
+{{end}}
+{{- with .Data.TopFailing}}
+Top sources failing DMARC:
+{{range .}}  {{.IP}}{{with .PTR}} ({{.}}){{end}}{{with .ASOrg}}, {{.}}{{end}}: {{.Messages}} messages
+{{end}}{{end}}
+{{if .Data.OpenAlerts}}Open alerts: {{.Data.OpenAlerts}}
+{{range .Data.Alerts}}  - {{.}}
+{{end}}{{with .Data.MoreAlerts}}  and {{.}} more
+{{end}}{{else}}No open alerts.
+{{end}}
+Dashboard: {{.Data.URL}}{{end}}
