@@ -104,7 +104,24 @@ Besides IMAP, sources can read Gmail and Microsoft 365 mailboxes through their A
 - set the client id and secret variables listed in the [configuration reference](#configuration-reference);
 - register `<RUALENS_PUBLIC_URL>/api/v1/oauth/callback` as the redirect URI of the app.
 
-A provider appears in the "Add source" options only when its app is configured. When a provider revokes the authorization (password change, consent withdrawn, token expired), the source shows an error and must be reconnected from the Sources page.
+A provider appears in the "Add source" options only when its app is configured.
+
+### Microsoft 365
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), open **App registrations → New registration**:
+   - choose who can sign in: your organization only (single tenant) or any organization (multitenant);
+   - add a **Web** redirect URI `<RUALENS_PUBLIC_URL>/api/v1/oauth/callback`.
+2. Under **Certificates & secrets**, create a client secret. Note its value and expiry date: sources stop syncing when it expires, until you set a new one.
+3. Under **API permissions**, add the delegated Microsoft Graph permissions `offline_access`, `Mail.ReadWrite` and, to read shared mailboxes, `Mail.ReadWrite.Shared`. Grant admin consent if your tenant requires it.
+4. Set the variables and restart the api and worker:
+
+   ```sh
+   RUALENS_MICROSOFT_CLIENT_ID=<Application (client) ID>
+   RUALENS_MICROSOFT_CLIENT_SECRET=<secret value>
+   RUALENS_MICROSOFT_TENANT=<Directory (tenant) ID>   # or "organizations" for a multitenant app
+   ```
+
+When adding the source, leave the mailbox empty to read the mailbox of the account you sign in with, or enter a shared mailbox that account has full access to. The folder is a path such as `Inbox/DMARC`; `Inbox` and the other standard folders work whatever the mailbox language. A folder to move processed messages to is created if missing. When a provider revokes the authorization (password change, consent withdrawn, token expired), the source shows an error and must be reconnected from the Sources page.
 
 ## Backups
 

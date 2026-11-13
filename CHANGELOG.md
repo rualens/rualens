@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Microsoft 365 connector: sources read a user or shared mailbox through Microsoft Graph, authorized with OAuth (`RUALENS_MICROSOFT_*`), with incremental sync and an optional folder to move processed messages to.
+
 ## [0.2.0] - 2026-11-13
 
 ### Added

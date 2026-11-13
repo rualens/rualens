@@ -90,6 +90,14 @@ export interface IMAPConfig {
   skip_tls_verify?: boolean
 }
 
+export interface GraphConfig {
+  // Shared mailbox address; empty reads the authorizing account's mailbox.
+  mailbox?: string
+  // Folder path such as "Inbox/DMARC"; defaults to Inbox.
+  folder?: string
+  move_to?: string
+}
+
 export interface Source {
   id: string
   name: string
