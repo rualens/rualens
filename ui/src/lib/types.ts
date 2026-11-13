@@ -86,7 +86,8 @@ export interface IMAPConfig {
   security: 'tls' | 'starttls' | 'none'
   username: string
   folder?: string
-  // Messages with reports are moved, marked as read; others can be deleted.
+  // Only messages with reports are moved; mark_read marks every processed
+  // message; messages without reports can be deleted.
   move_to?: string
   mark_read?: boolean
   delete_non_reports?: boolean

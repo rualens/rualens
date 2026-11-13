@@ -260,7 +260,7 @@ function SourceMailbox({ s }: { s: Source }) {
 type MessageHandling = Pick<IMAPConfig, 'mark_read' | 'delete_non_reports'>
 
 function MessageOptionsSummary({ cfg }: { cfg: MessageHandling }) {
-  const opts = [cfg.mark_read && 'reports marked as read', cfg.delete_non_reports && 'other messages deleted'].filter(Boolean)
+  const opts = [cfg.mark_read && 'marked as read', cfg.delete_non_reports && 'other messages deleted'].filter(Boolean)
   if (opts.length === 0) return null
   return <div className="text-ink-3">{opts.join(' · ')}</div>
 }
@@ -279,12 +279,11 @@ function MessageOptions({
     <fieldset className="space-y-2">
       <legend className="mb-1 text-sm font-medium">After processing</legend>
       <p className="text-xs text-ink-3">
-        Only messages containing a DMARC report are moved and marked as read. A report that cannot be read is always left
-        in place.
+        Only messages containing a DMARC report are moved. A report that cannot be read is always left in place.
       </p>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={!!cfg.mark_read} onChange={(e) => set('mark_read', e.target.checked)} />
-        Mark reports as read
+        Mark processed messages as read
       </label>
       <label className="flex items-start gap-2 text-sm">
         <input
