@@ -25,18 +25,19 @@ type source struct {
 	NextPollAt          time.Time       `json:"next_poll_at"`
 	Running             bool            `json:"running"`
 	LastRunAt           *time.Time      `json:"last_run_at"`
+	LastSuccessAt       *time.Time      `json:"last_success_at"`
 	LastStatus          string          `json:"last_status"`
 	LastError           string          `json:"last_error"`
 	CreatedAt           time.Time       `json:"created_at"`
 }
 
 const sourceColumns = `id, name, kind, config, secret IS NOT NULL, enabled, poll_interval_seconds,
-	next_poll_at, running_since IS NOT NULL, last_run_at, last_status, last_error, created_at`
+	next_poll_at, running_since IS NOT NULL, last_run_at, last_success_at, last_status, last_error, created_at`
 
 func scanSource(row pgx.Row) (source, error) {
 	var src source
 	err := row.Scan(&src.ID, &src.Name, &src.Kind, &src.Config, &src.HasSecret, &src.Enabled,
-		&src.PollIntervalSeconds, &src.NextPollAt, &src.Running, &src.LastRunAt, &src.LastStatus,
+		&src.PollIntervalSeconds, &src.NextPollAt, &src.Running, &src.LastRunAt, &src.LastSuccessAt, &src.LastStatus,
 		&src.LastError, &src.CreatedAt)
 	return src, err
 }

@@ -101,6 +101,7 @@ export interface Source {
   next_poll_at: string
   running: boolean
   last_run_at: string | null
+  last_success_at: string | null
   last_status: 'pending' | 'ok' | 'error'
   last_error: string
   created_at: string
@@ -193,6 +194,15 @@ export interface MissingReportsDetails {
   domain: string
   // End of the period covered by the latest report.
   last_report_end: string
+}
+
+export interface SourceFailureDetails {
+  source_id: string
+  name: string
+  kind: Source['kind']
+  last_error: string
+  last_run_at: string
+  last_success_at: string | null
 }
 
 export interface Page<T> {

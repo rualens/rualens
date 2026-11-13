@@ -238,6 +238,7 @@ func (w *Worker) FetchSource(ctx context.Context, sourceID uuid.UUID) error {
 	defer cancel()
 	if _, err := w.db.Exec(saveCtx, `
 		UPDATE sources SET running_since = NULL, last_run_at = now(), last_status = $2, last_error = $3,
+			last_success_at = CASE WHEN $2 = 'ok' THEN now() ELSE last_success_at END,
 			state = COALESCE($4, state)
 		WHERE id = $1`, sourceID, status, lastErr, newState); err != nil {
 		return fmt.Errorf("jobs: save source state: %w", err)
