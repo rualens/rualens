@@ -6,19 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-13
+
 ### Added
 
 - Outgoing email through SMTP (`RUALENS_SMTP_*`), delivered by the worker with retries, and a `send-test-email` command to check the settings.
 - Invitation emails, sent when someone is invited to an organization, and a button to resend them from the settings (at most once every 10 minutes per invitation).
+- Notification settings: email and webhook channels with a test button and delivery status, and alert rules with their thresholds and channels.
 - Alerts, evaluated every hour (`RUALENS_ALERT_INTERVAL`), with per-organization rules and thresholds. Channels are notified when an alert opens and when it resolves.
 - New failing sender alert: an IP not seen in the previous 30 days sends mail failing DMARC.
 - Pass rate drop alert: a domain's DMARC pass rate falls at least 10 points below its average of the previous week.
 - Missing reports alert: a domain that received aggregate reports gets none for 3 days.
+- Source failure alert: a report source has been failing for 24 hours, e.g. an IMAP mailbox with expired credentials. Sources now report when they last fetched successfully.
 - DNS record change alert: the DMARC or SPF record of a domain changes, appears or disappears. Records are checked every 6 hours (`RUALENS_DNS_CHECK_INTERVAL`) and each change is kept, as the base of a future change history.
-- Notification settings: email and webhook channels with a test button and delivery status, and alert rules with their thresholds and channels.
 - Alerts page listing open and resolved alerts, filtered by state and type, with the number of open alerts in the navigation and the top bar.
 - Weekly digest email on Mondays, sent to the email channels that opt in: volume, DMARC pass rate and trend, top failing sources and open alerts.
-- Source failure alert: a report source has been failing for 24 hours, e.g. an IMAP mailbox with expired credentials. Sources now report when they last fetched successfully.
 - Container images for amd64 and arm64 published to `ghcr.io/rualens/rualens-core` and `ghcr.io/rualens/rualens-ui` on each release, tagged with the version (`0.2.0`), the minor series (`0.2`) and `latest`.
 
 ### Security
@@ -42,5 +44,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Docker Compose stack with Caddy, PostgreSQL, Valkey and Zitadel.
 - Fixed top bar with organization breadcrumb switcher, search (Cmd/Ctrl+K) over pages, domains and reporters, and a user menu with theme (system, light, dark), language and sign out.
 
-[Unreleased]: https://github.com/rualens/rualens/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/rualens/rualens/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/rualens/rualens/releases/tag/v0.2.0
 [0.1.0]: https://github.com/rualens/rualens/releases/tag/v0.1.0
