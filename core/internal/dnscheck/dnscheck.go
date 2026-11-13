@@ -8,6 +8,8 @@ import (
 	"net"
 	"strconv"
 	"strings"
+
+	"golang.org/x/net/publicsuffix"
 )
 
 type Severity string
@@ -113,6 +115,9 @@ func checkDMARC(ctx context.Context, r Resolver, domain string) Record {
 	if rec.Tags["rua"] == "" {
 		add(SeverityWarning, "No rua= tag: you will not receive aggregate reports.")
 	}
+	for _, f := range checkReportDestinations(ctx, r, domain, rec.Tags) {
+		add(f.Severity, f.Message)
+	}
 	if pct, ok := rec.Tags["pct"]; ok {
 		if n, err := strconv.Atoi(pct); err != nil || n < 0 || n > 100 {
 			add(SeverityError, "Invalid pct="+pct+".")
@@ -126,6 +131,62 @@ func checkDMARC(ctx context.Context, r Resolver, domain string) Record {
 		}
 	}
 	return rec
+}
+
+// checkReportDestinations checks that the hosts of rua and ruf addresses
+// outside the domain's organizational domain agree to receive its reports,
+// by publishing <domain>._report._dmarc.<host> (RFC 7489 §7.1). Receivers
+// do not send reports to destinations that have not agreed.
+func checkReportDestinations(ctx context.Context, r Resolver, domain string, tags map[string]string) []Finding {
+	var findings []Finding
+	seen := map[string]bool{}
+	for _, tag := range []string{"rua", "ruf"} {
+		for _, host := range mailtoHosts(tags[tag]) {
+			if seen[host] || organizationalDomain(host) == organizationalDomain(domain) {
+				continue
+			}
+			seen[host] = true
+			name := domain + "._report._dmarc." + host
+			txts, err := lookup(ctx, r, name, "v=dmarc1")
+			switch {
+			case err != nil:
+				findings = append(findings, Finding{SeverityWarning,
+					"Could not check whether " + host + " accepts reports for this domain: " + err.Error()})
+			case len(txts) == 0:
+				findings = append(findings, Finding{SeverityError,
+					"Reports sent to " + host + " are not delivered: it does not accept reports for this domain. " +
+						host + " must publish a TXT record at " + name + " with the value \"v=DMARC1\"."})
+			}
+		}
+	}
+	return findings
+}
+
+// mailtoHosts returns the hosts of the mailto: URIs in a rua or ruf value,
+// lowercased.
+func mailtoHosts(uris string) []string {
+	var hosts []string
+	for _, u := range strings.Split(uris, ",") {
+		u = strings.TrimSpace(u)
+		if len(u) < len("mailto:") || !strings.EqualFold(u[:len("mailto:")], "mailto:") {
+			continue
+		}
+		addr, _, _ := strings.Cut(u[len("mailto:"):], "!") // drop the size limit
+		if at := strings.LastIndex(addr, "@"); at >= 0 && at < len(addr)-1 {
+			hosts = append(hosts, strings.TrimSuffix(strings.ToLower(addr[at+1:]), "."))
+		}
+	}
+	return hosts
+}
+
+// organizationalDomain returns the registrable part of a domain, e.g.
+// example.co.uk for mail.example.co.uk, or the domain itself when there is
+// none.
+func organizationalDomain(domain string) string {
+	if org, err := publicsuffix.EffectiveTLDPlusOne(domain); err == nil {
+		return org
+	}
+	return domain
 }
 
 func checkSPF(ctx context.Context, r Resolver, domain string) Record {

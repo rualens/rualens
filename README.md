@@ -32,7 +32,9 @@ Open <http://localhost:8080> and sign in with the admin email and password print
 1. Create an organization.
 2. Add the mailbox that receives your reports under **Sources**, or upload report files under **Upload**.
 3. Make sure your DMARC record sends reports to that mailbox, for example
-   `v=DMARC1; p=none; rua=mailto:dmarc@example.com`.
+   `v=DMARC1; p=none; rua=mailto:dmarc@example.com`. A mailbox in another domain only receives the reports once that
+   domain authorizes it with a TXT record `example.com._report._dmarc.<mailbox domain>` set to `v=DMARC1`; the DNS check
+   of each domain flags a missing one.
 
 To explore the UI without real reports, generate synthetic data with `scripts/generate-sample-reports.py` and upload the resulting zip file.
 
