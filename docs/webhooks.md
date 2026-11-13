@@ -44,7 +44,17 @@ For alert events, `url` links to the alerts page of the organization and `alert`
 | `state` | `open` or `resolved`. |
 | `opened_at`, `resolved_at` | When the alert opened and resolved (`null` while open). |
 
-Alert types are documented here as they are added.
+### Alert types
+
+Thresholds are set on the organization's rule for each type (`PATCH /api/v1/orgs/{orgID}/alert-rules/{type}` with `params`).
+
+| Type | Fires when | Subject | Thresholds (default) |
+|---|---|---|---|
+| `new_failing_sender` | An IP sent mail failing both DKIM and SPF alignment on the last complete UTC day, and sent nothing for the organization in the lookback period before. Resolves once that day leaves the window. | IP | `min_messages` (10), `lookback_days` (30) |
+
+`details` by type:
+
+- `new_failing_sender`: `ip`, `day`, `messages` (failing messages that day), `domains`, and `ptr`, `asn`, `as_org`, `country` when known.
 
 ## Headers
 
