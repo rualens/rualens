@@ -39,12 +39,28 @@ export interface Org extends OrgSummary {
   created_at: string
 }
 
+export type MembershipSource = 'manual' | 'idp'
+
 export interface Member {
   user_id: string
   email: string
   name: string
   role: Role
+  // idp: granted by a group mapping, follows the user's groups.
+  source: MembershipSource
   created_at: string
+}
+
+export interface GroupMapping {
+  id: string
+  group: string
+  role: Role
+  created_at: string
+}
+
+export interface GroupMappingInput {
+  group: string
+  role: Role
 }
 
 export interface Invitation {
