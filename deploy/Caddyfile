@@ -4,6 +4,15 @@
 	# http:// URLs, and with https:// URLs redirects to HTTPS and answers ACME
 	# challenges.
 	http_port 8080
+	# Plain HTTP sent to the HTTPS port is redirected to HTTPS. Zitadel's
+	# login builds http:// URLs for *.localhost hosts even over HTTPS, e.g.
+	# when returning from an identity provider.
+	servers :{$PROXY_HTTPS_PORT:443} {
+		listener_wrappers {
+			http_redirect
+			tls
+		}
+	}
 }
 
 # RuaLens web UI and API.

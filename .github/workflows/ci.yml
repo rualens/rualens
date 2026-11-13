@@ -167,7 +167,7 @@ jobs:
           validate "${zitadel[@]}" -e RUALENS_PUBLIC_URL=http://localhost:8080 -e AUTH_PUBLIC_URL=http://auth.localhost:8080
           for mode in auto internal custom; do
             echo "PROXY_TLS=$mode"
-            validate "${zitadel[@]}" -e PROXY_TLS=$mode \
+            validate "${zitadel[@]}" -e PROXY_TLS=$mode -e PROXY_HTTPS_PORT=8443 \
               -e RUALENS_PUBLIC_URL=https://localhost:8443 -e AUTH_PUBLIC_URL=https://auth.localhost:8443
           done
           # Without Zitadel (external identity provider).

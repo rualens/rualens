@@ -64,6 +64,7 @@ services:
       RUALENS_PUBLIC_URL: ${RUALENS_PUBLIC_URL}
       AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL}
       PROXY_TLS: ${PROXY_TLS:-auto}
+      PROXY_HTTPS_PORT: ${PROXY_HTTPS_PORT:-8443}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./tls:/etc/caddy/tls:ro
