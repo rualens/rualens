@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -194,6 +195,25 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 	return g.Wait()
 }
 
+// zitadelIdPs lists the identity providers configured for the bundled
+// Zitadel.
+func zitadelIdPs(c config.IdPConfig) []zitadel.IdP {
+	var idps []zitadel.IdP
+	if c.GoogleClientID != "" {
+		idps = append(idps, zitadel.IdP{Kind: zitadel.IdPGoogle, Name: "Google",
+			ClientID: c.GoogleClientID, ClientSecret: c.GoogleClientSecret})
+	}
+	if c.EntraClientID != "" {
+		idps = append(idps, zitadel.IdP{Kind: zitadel.IdPEntra, Name: "Microsoft",
+			ClientID: c.EntraClientID, ClientSecret: c.EntraClientSecret, TenantID: c.EntraTenantID})
+	}
+	if c.OIDCClientID != "" {
+		idps = append(idps, zitadel.IdP{Kind: zitadel.IdPOIDC, Name: c.OIDCName, Issuer: c.OIDCIssuer,
+			ClientID: c.OIDCClientID, ClientSecret: c.OIDCClientSecret, Scopes: c.OIDCScopes})
+	}
+	return idps
+}
+
 // sendTestEmail sends an email synchronously to check the SMTP settings.
 func sendTestEmail(ctx context.Context, cfg *config.Config, args []string) error {
 	if len(args) != 1 {
@@ -265,21 +285,45 @@ func bootstrapZitadel(ctx context.Context, cfg *config.Config, pool *pgxpool.Poo
 	if err := db.Migrate(ctx, pool); err != nil {
 		return err
 	}
+	if err := cfg.IdPs.Validate(); err != nil {
+		return err
+	}
 	httpClient, err := auth.HTTPClient(cfg.OIDC.Issuer, cfg.OIDC.InternalURL)
 	if err != nil {
 		return err
 	}
+	st := settings.New(pool)
+	managed := map[string]string{}
+	if v, err := st.Get(ctx, settings.KeyZitadelIdPs); err != nil {
+		return err
+	} else if v != "" {
+		if err := json.Unmarshal([]byte(v), &managed); err != nil {
+			return fmt.Errorf("settings %s: %w", settings.KeyZitadelIdPs, err)
+		}
+	}
 	res, err := zitadel.Bootstrap(ctx, zitadel.Options{
-		Issuer:    cfg.OIDC.Issuer,
-		Client:    httpClient,
-		PATFile:   patFile,
-		PublicURL: cfg.PublicURL,
-		Wait:      5 * time.Minute,
+		Issuer:      cfg.OIDC.Issuer,
+		Client:      httpClient,
+		PATFile:     patFile,
+		PublicURL:   cfg.PublicURL,
+		Wait:        5 * time.Minute,
+		IdPs:        zitadelIdPs(cfg.IdPs),
+		ManagedIdPs: managed,
+		IdPOnly:     cfg.IdPs.Only,
 	})
+	// Providers no longer configured stay managed, so a later run can offer
+	// them again without creating duplicates. They are recorded even on
+	// failure, since some may have been created already.
+	for kind, id := range res.IdPs {
+		managed[kind] = id
+	}
+	ids, _ := json.Marshal(managed)
+	if serr := st.Set(ctx, settings.KeyZitadelIdPs, string(ids)); serr != nil {
+		return errors.Join(err, serr)
+	}
 	if err != nil {
 		return err
 	}
-	st := settings.New(pool)
 	if err := st.Set(ctx, settings.KeyOIDCClientID, res.ClientID); err != nil {
 		return err
 	}

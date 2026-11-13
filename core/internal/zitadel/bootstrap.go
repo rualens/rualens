@@ -1,12 +1,11 @@
 // Package zitadel provisions the OIDC application RuaLens needs in a fresh
-// Zitadel instance.
+// Zitadel instance, and the external identity providers users sign in with.
 package zitadel
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -33,12 +32,22 @@ type Options struct {
 	PublicURL string
 	// Wait is how long to wait for Zitadel and the PAT file to appear.
 	Wait time.Duration
+	// IdPs are the external identity providers to offer on the login page.
+	IdPs []IdP
+	// ManagedIdPs are the provider ids by kind returned by an earlier run.
+	ManagedIdPs map[string]string
+	// IdPOnly disables username and password login when IdPs are set.
+	IdPOnly bool
 }
 
-// Result identifies the provisioned application.
+// Result identifies the provisioned application and identity providers. When
+// Bootstrap fails while provisioning identity providers, IdPs still holds
+// those created so far.
 type Result struct {
 	ProjectID string
 	ClientID  string
+	// IdPs are the ids of the configured identity providers by kind.
+	IdPs map[string]string
 }
 
 // Bootstrap idempotently creates (or updates) the RuaLens project and its
@@ -64,7 +73,8 @@ func Bootstrap(ctx context.Context, o Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{ProjectID: projectID, ClientID: clientID}, nil
+	idps, err := c.ensureIdPs(ctx, o.IdPs, o.ManagedIdPs, o.IdPOnly)
+	return Result{ProjectID: projectID, ClientID: clientID, IdPs: idps}, err
 }
 
 func waitForPAT(ctx context.Context, path string) (string, error) {
@@ -210,9 +220,7 @@ func (c *client) ensureApp(ctx context.Context, projectID, publicURL string) (st
 			continue
 		}
 		err := c.do(ctx, http.MethodPut, path+"/"+app.ID+"/oidc_config", cfg, nil)
-		// Zitadel rejects updates that change nothing.
-		var ae *apiError
-		if err != nil && !(errors.As(err, &ae) && ae.Status == http.StatusBadRequest && strings.Contains(ae.Body, "No changes")) {
+		if err != nil && !isNoChanges(err) {
 			return "", err
 		}
 		return app.OIDCConfig.ClientID, nil

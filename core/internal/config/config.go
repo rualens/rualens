@@ -29,6 +29,9 @@ type Config struct {
 	OIDC  OIDCConfig
 	SMTP  SMTPConfig
 	OAuth OAuthConfig
+	// IdPs are offered on the login page of the bundled Zitadel; only
+	// bootstrap-zitadel reads them.
+	IdPs IdPConfig
 
 	// AllowOrgCreation lets any authenticated user create organizations.
 	AllowOrgCreation bool
@@ -82,6 +85,26 @@ type OAuthConfig struct {
 	MicrosoftTenant string
 }
 
+// IdPConfig holds the external identity providers of the bundled Zitadel. A
+// provider is configured when its client id is set.
+type IdPConfig struct {
+	GoogleClientID     string
+	GoogleClientSecret string
+
+	EntraTenantID     string
+	EntraClientID     string
+	EntraClientSecret string
+
+	OIDCName         string
+	OIDCIssuer       string
+	OIDCClientID     string
+	OIDCClientSecret string
+	OIDCScopes       []string
+
+	// Only disables username and password login when a provider is set.
+	Only bool
+}
+
 // SMTP TLS modes.
 const (
 	SMTPStartTLS = "starttls"
@@ -132,6 +155,19 @@ func Load() (*Config, error) {
 			Audiences:   splitList(os.Getenv("RUALENS_OIDC_AUDIENCES")),
 			Scopes:      env("RUALENS_OIDC_SCOPES", "openid profile email"),
 			TrustEmail:  envBool("RUALENS_OIDC_TRUST_EMAIL", false),
+		},
+		IdPs: IdPConfig{
+			GoogleClientID:     os.Getenv("RUALENS_IDP_GOOGLE_CLIENT_ID"),
+			GoogleClientSecret: os.Getenv("RUALENS_IDP_GOOGLE_CLIENT_SECRET"),
+			EntraTenantID:      os.Getenv("RUALENS_IDP_ENTRA_TENANT_ID"),
+			EntraClientID:      os.Getenv("RUALENS_IDP_ENTRA_CLIENT_ID"),
+			EntraClientSecret:  os.Getenv("RUALENS_IDP_ENTRA_CLIENT_SECRET"),
+			OIDCName:           env("RUALENS_IDP_OIDC_NAME", "Single sign-on"),
+			OIDCIssuer:         strings.TrimRight(os.Getenv("RUALENS_IDP_OIDC_ISSUER"), "/"),
+			OIDCClientID:       os.Getenv("RUALENS_IDP_OIDC_CLIENT_ID"),
+			OIDCClientSecret:   os.Getenv("RUALENS_IDP_OIDC_CLIENT_SECRET"),
+			OIDCScopes:         strings.Fields(env("RUALENS_IDP_OIDC_SCOPES", "openid profile email")),
+			Only:               envBool("RUALENS_IDP_ONLY", false),
 		},
 		OAuth: OAuthConfig{
 			GoogleClientID:        os.Getenv("RUALENS_GOOGLE_CLIENT_ID"),
@@ -197,6 +233,19 @@ func loadSMTP() (SMTPConfig, error) {
 	}
 	c.From = from
 	return c, nil
+}
+
+// Validate checks that every configured provider is complete.
+func (c IdPConfig) Validate() error {
+	switch {
+	case c.GoogleClientID != "" && c.GoogleClientSecret == "":
+		return fmt.Errorf("config: RUALENS_IDP_GOOGLE_CLIENT_SECRET is required with RUALENS_IDP_GOOGLE_CLIENT_ID")
+	case c.EntraClientID != "" && c.EntraClientSecret == "":
+		return fmt.Errorf("config: RUALENS_IDP_ENTRA_CLIENT_SECRET is required with RUALENS_IDP_ENTRA_CLIENT_ID")
+	case c.OIDCClientID != "" && (c.OIDCClientSecret == "" || c.OIDCIssuer == ""):
+		return fmt.Errorf("config: RUALENS_IDP_OIDC_ISSUER and RUALENS_IDP_OIDC_CLIENT_SECRET are required with RUALENS_IDP_OIDC_CLIENT_ID")
+	}
+	return nil
 }
 
 // RequireEncryptionKey returns an error when no encryption key is configured.

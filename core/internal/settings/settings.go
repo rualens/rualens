@@ -14,6 +14,9 @@ import (
 const (
 	KeyOIDCClientID  = "oidc.client_id"
 	KeyOIDCProjectID = "oidc.project_id"
+	// KeyZitadelIdPs holds the ids of the identity providers bootstrap-zitadel
+	// manages, as a JSON object keyed by kind.
+	KeyZitadelIdPs = "zitadel.idps"
 )
 
 const cacheTTL = 30 * time.Second
