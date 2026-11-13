@@ -9,6 +9,8 @@ services:
     # Only the RuaLens site: no Zitadel site to serve.
     volumes: !override
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./tls:/etc/caddy/tls:ro
+      - ./certs:/etc/caddy/certs:ro
       - caddy-data:/data
     depends_on: !override
       - ui

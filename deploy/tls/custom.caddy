@@ -1,0 +1,3 @@
+# PROXY_TLS=custom: your certificate (full chain) and key in deploy/certs. It
+# must cover the host names of RUALENS_PUBLIC_URL and AUTH_PUBLIC_URL.
+tls /etc/caddy/certs/cert.pem /etc/caddy/certs/key.pem

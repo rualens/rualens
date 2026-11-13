@@ -1,0 +1,3 @@
+# PROXY_TLS=internal: certificates signed by Caddy's local CA. Trust its root
+# certificate (see docs/deployment.md) to avoid browser warnings.
+tls internal

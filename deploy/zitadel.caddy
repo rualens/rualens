@@ -1,6 +1,7 @@
 # Zitadel: login UI and OIDC/management APIs. Not mounted when an external
 # identity provider is used (compose.external-idp.yml).
 {$AUTH_PUBLIC_URL} {
+	import /etc/caddy/tls/{$PROXY_TLS:auto}.caddy
 	@root path /
 	handle @root {
 		rewrite * /ui/v2/login/

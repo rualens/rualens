@@ -1,9 +1,15 @@
 {
 	admin off
+	# Plain HTTP inside the container, published on PROXY_HTTP_PORT: serves
+	# http:// URLs, and with https:// URLs redirects to HTTPS and answers ACME
+	# challenges.
+	http_port 8080
 }
 
 # RuaLens web UI and API.
 {$RUALENS_PUBLIC_URL} {
+	# Certificates for https:// URLs: auto, internal or custom (PROXY_TLS).
+	import /etc/caddy/tls/{$PROXY_TLS:auto}.caddy
 	encode zstd gzip
 	handle /api/* {
 		reverse_proxy api:8000

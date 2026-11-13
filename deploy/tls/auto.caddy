@@ -1,0 +1,2 @@
+# PROXY_TLS=auto: Caddy's automatic HTTPS. Public names get certificates from
+# Let's Encrypt; http:// URLs are served without TLS.

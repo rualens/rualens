@@ -1,0 +1,3 @@
+# Certificates for PROXY_TLS=custom (cert.pem and key.pem); never committed.
+*
+!.gitignore
