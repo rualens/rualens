@@ -25,7 +25,7 @@ import { api } from '../lib/api'
 import { fmtRelative } from '../lib/format'
 import { useConfig, useOrg } from '../lib/hooks'
 import { sourceKindLabels, startOAuth } from '../lib/sources'
-import type { GraphConfig, GraphSource, IMAPConfig, IMAPSource, Source } from '../lib/types'
+import type { GmailConfig, GmailSource, GraphConfig, GraphSource, IMAPConfig, IMAPSource, Source } from '../lib/types'
 
 type Editing = Source | { new: Source['kind'] }
 
@@ -116,9 +116,8 @@ export default function SourcesPage() {
 function SourceModal({ editing, onClose }: { editing: Editing; onClose: () => void }) {
   const kind = 'new' in editing ? editing.new : editing.kind
   const source = 'new' in editing ? null : editing
-  if (kind === 'msgraph') return <GraphSourceModal source={source as GraphSource | null} onClose={onClose} />
   if (kind === 'imap') return <IMAPSourceModal source={source as IMAPSource | null} onClose={onClose} />
-  return null
+  return <OAuthSourceModal kind={kind} source={source as GraphSource | GmailSource | null} onClose={onClose} />
 }
 
 /** OAuthResult reports the outcome of a provider authorization, then clears it from the URL. */
@@ -254,7 +253,16 @@ function SourceMailbox({ s }: { s: Source }) {
       </>
     )
   }
-  return <div>{sourceKindLabels[s.kind]}</div>
+  return (
+    <>
+      <div>Gmail</div>
+      <div className="text-ink-3">
+        {s.config.label || 'INBOX'}
+        {s.config.move_to && ` → ${s.config.move_to}`}
+      </div>
+      <MessageOptionsSummary cfg={s.config} />
+    </>
+  )
 }
 
 type MessageHandling = Pick<IMAPConfig, 'mark_read' | 'delete_non_reports'>
@@ -442,36 +450,77 @@ function IMAPSourceModal({ source, onClose }: { source: IMAPSource | null; onClo
   )
 }
 
-const graphDefaults: GraphConfig = { mailbox: '', folder: 'Inbox', move_to: '' }
+type OAuthKind = 'msgraph' | 'gmail'
+type OAuthConfig = GraphConfig & GmailConfig
 
-function GraphSourceModal({ source, onClose }: { source: GraphSource | null; onClose: () => void }) {
+const oauthDefaults: Record<OAuthKind, OAuthConfig> = {
+  msgraph: { mailbox: '', folder: 'Inbox', move_to: '' },
+  gmail: { label: 'INBOX', move_to: '' },
+}
+
+const oauthProviders: Record<OAuthKind, { name: string; title: string; deleteHint: string; access: string }> = {
+  msgraph: {
+    name: 'Microsoft',
+    title: 'Add Microsoft 365 mailbox',
+    deleteHint: 'They go to Deleted Items.',
+    access: 'read and move messages in the mailbox',
+  },
+  gmail: {
+    name: 'Google',
+    title: 'Add Gmail mailbox',
+    deleteHint: 'They go to the Trash.',
+    access: 'read, label and trash messages in the mailbox',
+  },
+}
+
+/** OAuthSourceModal creates a mailbox source through the provider's sign-in, or edits one. */
+function OAuthSourceModal({
+  kind,
+  source,
+  onClose,
+}: {
+  kind: OAuthKind
+  source: GraphSource | GmailSource | null
+  onClose: () => void
+}) {
   const { orgId, base } = useOrg()
   const qc = useQueryClient()
+  const provider = oauthProviders[kind]
   const [name, setName] = useState(source?.name ?? '')
-  const [cfg, setCfg] = useState<GraphConfig>({ ...graphDefaults, ...source?.config })
+  const [cfg, setCfg] = useState<OAuthConfig>({ ...oauthDefaults[kind], ...source?.config })
   const [enabled, setEnabled] = useState(source?.enabled ?? true)
   const [intervalMin, setIntervalMin] = useState(Math.round((source?.poll_interval_seconds ?? 900) / 60))
   const [testResult, setTestResult] = useState<{ ok: boolean; error?: string } | null>(null)
 
-  const set = <K extends keyof GraphConfig>(k: K, v: GraphConfig[K]) => setCfg((c) => ({ ...c, [k]: v }))
-  const config = {
-    ...cfg,
-    mailbox: cfg.mailbox?.trim(),
-    folder: cfg.folder?.trim(),
-    move_to: cfg.move_to?.trim(),
-  }
-  // Reading a shared mailbox needs an extra permission, granted by signing in again.
-  const needsConsent = !!source && !source.config.mailbox && !!config.mailbox
+  const set = <K extends keyof OAuthConfig>(k: K, v: OAuthConfig[K]) => setCfg((c) => ({ ...c, [k]: v }))
+  const trimmed = (v?: string) => v?.trim()
+  const config: OAuthConfig =
+    kind === 'msgraph'
+      ? {
+          mailbox: trimmed(cfg.mailbox),
+          folder: trimmed(cfg.folder),
+          move_to: trimmed(cfg.move_to),
+          mark_read: cfg.mark_read,
+          delete_non_reports: cfg.delete_non_reports,
+        }
+      : {
+          label: trimmed(cfg.label),
+          move_to: trimmed(cfg.move_to),
+          mark_read: cfg.mark_read,
+          delete_non_reports: cfg.delete_non_reports,
+        }
+  // Reading a Microsoft 365 shared mailbox needs an extra permission, granted by signing in again.
+  const needsConsent = kind === 'msgraph' && !!source && !(source as GraphSource).config.mailbox && !!config.mailbox
 
   const save = useMutation({
     mutationFn: async () => {
       if (!source) {
-        await startOAuth(base, 'msgraph', { name, config, poll_interval_seconds: intervalMin * 60 })
+        await startOAuth(base, kind, { name, config: { ...config }, poll_interval_seconds: intervalMin * 60 })
         return null
       }
       await api.patch(`${base}/sources/${source.id}`, { name, config, enabled, poll_interval_seconds: intervalMin * 60 })
       if (needsConsent) {
-        await startOAuth(base, 'msgraph', { source_id: source.id })
+        await startOAuth(base, kind, { source_id: source.id })
         return null
       }
       return api.post<{ ok: boolean; error?: string }>(`${base}/sources/${source.id}/test`)
@@ -482,13 +531,13 @@ function GraphSourceModal({ source, onClose }: { source: GraphSource | null; onC
       else if (result) setTestResult(result)
     },
   })
-  const reconnect = useMutation({ mutationFn: () => startOAuth(base, 'msgraph', { source_id: source!.id }) })
+  const reconnect = useMutation({ mutationFn: () => startOAuth(base, kind, { source_id: source!.id }) })
 
   return (
     <Modal
       open
       onClose={onClose}
-      title={source ? `Edit ${source.name}` : 'Add Microsoft 365 mailbox'}
+      title={source ? `Edit ${source.name}` : provider.title}
       footer={
         <>
           {source && (
@@ -497,14 +546,14 @@ function GraphSourceModal({ source, onClose }: { source: GraphSource | null; onC
             </Button>
           )}
           <Button onClick={onClose}>{testResult ? 'Close' : 'Cancel'}</Button>
-          <Button variant="primary" form="graph-source-form" type="submit" loading={save.isPending}>
-            {source && !needsConsent ? 'Save and test' : 'Continue with Microsoft'}
+          <Button variant="primary" form="oauth-source-form" type="submit" loading={save.isPending}>
+            {source && !needsConsent ? 'Save and test' : `Continue with ${provider.name}`}
           </Button>
         </>
       }
     >
       <form
-        id="graph-source-form"
+        id="oauth-source-form"
         className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault()
@@ -514,37 +563,54 @@ function GraphSourceModal({ source, onClose }: { source: GraphSource | null; onC
       >
         {!source && (
           <p className="text-sm text-ink-2">
-            You will sign in with Microsoft and allow RuaLens to read and move messages in the mailbox.
+            You will sign in with {provider.name} and allow RuaLens to {provider.access}.
           </p>
         )}
         <Field label="Name">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="DMARC reports mailbox" required />
         </Field>
-        <Field
-          label="Shared mailbox"
-          hint={
-            needsConsent
-              ? 'Reading a shared mailbox needs your consent again: you will be sent to Microsoft.'
-              : 'Optional. Leave empty to read the mailbox of the account you sign in with.'
-          }
-        >
-          <Input
-            type="email"
-            value={cfg.mailbox}
-            onChange={(e) => set('mailbox', e.target.value)}
-            placeholder="dmarc@example.com"
-            autoComplete="off"
-          />
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Folder" hint="A path such as Inbox/DMARC.">
-            <Input value={cfg.folder} onChange={(e) => set('folder', e.target.value)} placeholder="Inbox" />
-          </Field>
-          <Field label="Move reports to" hint="Optional; created if missing.">
-            <Input value={cfg.move_to} onChange={(e) => set('move_to', e.target.value)} placeholder="DMARC/Processed" />
-          </Field>
-        </div>
-        <MessageOptions cfg={cfg} set={set} deleteHint="They go to Deleted Items." />
+        {kind === 'msgraph' ? (
+          <>
+            <Field
+              label="Shared mailbox"
+              hint={
+                needsConsent
+                  ? 'Reading a shared mailbox needs your consent again: you will be sent to Microsoft.'
+                  : 'Optional. Leave empty to read the mailbox of the account you sign in with.'
+              }
+            >
+              <Input
+                type="email"
+                value={cfg.mailbox}
+                onChange={(e) => set('mailbox', e.target.value)}
+                placeholder="dmarc@example.com"
+                autoComplete="off"
+              />
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Folder" hint="A path such as Inbox/DMARC.">
+                <Input value={cfg.folder} onChange={(e) => set('folder', e.target.value)} placeholder="Inbox" />
+              </Field>
+              <Field label="Move reports to" hint="Optional; created if missing.">
+                <Input
+                  value={cfg.move_to}
+                  onChange={(e) => set('move_to', e.target.value)}
+                  placeholder="DMARC/Processed"
+                />
+              </Field>
+            </div>
+          </>
+        ) : (
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Label" hint="Tip: a Gmail filter can label incoming reports.">
+              <Input value={cfg.label} onChange={(e) => set('label', e.target.value)} placeholder="INBOX" />
+            </Field>
+            <Field label="Move reports to label" hint="Optional; replaces the label, created if missing.">
+              <Input value={cfg.move_to} onChange={(e) => set('move_to', e.target.value)} placeholder="DMARC/Processed" />
+            </Field>
+          </div>
+        )}
+        <MessageOptions cfg={cfg} set={set} deleteHint={provider.deleteHint} />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Check every (minutes)">
             <Input
