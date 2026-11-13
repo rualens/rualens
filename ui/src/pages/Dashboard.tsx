@@ -140,7 +140,8 @@ function TopSources() {
                     </div>
                   </Td>
                   <Td className="text-xs text-ink-2">
-                    {s.as_org ? `${s.as_org} (AS${s.asn})` : '–'}
+                    {s.provider_name && <div className="font-medium text-ink">{s.provider_name}</div>}
+                    {s.as_org ? `${s.as_org} (AS${s.asn})` : !s.provider_name && '–'}
                     {s.country && <span className="ml-1 text-ink-3">· {s.country}</span>}
                   </Td>
                   <Td className="tabular text-right">{fmtNumber(s.messages)}</Td>
