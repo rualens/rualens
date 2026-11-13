@@ -106,6 +106,23 @@ Besides IMAP, sources can read Gmail and Microsoft 365 mailboxes through their A
 
 A provider appears in the "Add source" options only when its app is configured.
 
+### Gmail
+
+1. In the [Google Cloud console](https://console.cloud.google.com), create or pick a project and enable the **Gmail API**.
+2. Under **Google Auth Platform → Branding/Audience**, configure the consent screen:
+   - **Internal** if the mailboxes belong to your Google Workspace organization: no review and no token expiry;
+   - **External** otherwise. While the app is in **Testing**, only the listed test users can connect and Google revokes the authorization after 7 days, so sources must be reconnected weekly. Publishing an app that uses the restricted `gmail.modify` scope requires Google's verification.
+3. Under **Data access**, add the scope `https://www.googleapis.com/auth/gmail.modify`.
+4. Under **Clients**, create an OAuth client of type **Web application** with the redirect URI `<RUALENS_PUBLIC_URL>/api/v1/oauth/callback`.
+5. Set the variables and restart the api and worker:
+
+   ```sh
+   RUALENS_GOOGLE_CLIENT_ID=<client id>
+   RUALENS_GOOGLE_CLIENT_SECRET=<client secret>
+   ```
+
+A Gmail source reads one label (`INBOX` by default). To pick reports out of a busy mailbox, create a Gmail filter that applies a label, e.g. `DMARC`, to messages sent to your `rua=` address, and read that label. The label to move reports to is created if missing: reports get it and lose the label they were read from.
+
 ### Microsoft 365
 
 1. In the [Microsoft Entra admin center](https://entra.microsoft.com), open **App registrations → New registration**:

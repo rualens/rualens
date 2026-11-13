@@ -105,6 +105,16 @@ export interface GraphConfig {
   delete_non_reports?: boolean
 }
 
+export interface GmailConfig {
+  // Label to read, by name or id; defaults to INBOX.
+  label?: string
+  // Label reports get instead of the one they were read from.
+  move_to?: string
+  mark_read?: boolean
+  // Moves messages without reports to the Trash.
+  delete_non_reports?: boolean
+}
+
 interface SourceBase {
   id: string
   name: string
@@ -124,7 +134,7 @@ interface SourceBase {
 
 export type IMAPSource = SourceBase & { kind: 'imap'; config: IMAPConfig }
 export type GraphSource = SourceBase & { kind: 'msgraph'; config: GraphConfig }
-export type GmailSource = SourceBase & { kind: 'gmail'; config: Record<string, unknown> }
+export type GmailSource = SourceBase & { kind: 'gmail'; config: GmailConfig }
 export type Source = IMAPSource | GraphSource | GmailSource
 
 // Starts the OAuth authorization of a new source, or of an existing one when
