@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The Compose stack can run without Zitadel, signing in with an external OIDC provider: `setup.sh --external-idp` (or its new prompt) enables `compose.external-idp.yml` through `COMPOSE_FILE`. The Zitadel database is created only when a Zitadel password is set.
 - Sign-in with Google, Microsoft or any OIDC provider on the bundled Zitadel login page: `bootstrap` provisions the providers from `RUALENS_IDP_*`, creates users on their first sign-in and links existing ones by email; `RUALENS_IDP_ONLY` hides the password form.
+- Role mapping from identity provider groups: owners map groups to organization roles (`/group-mappings` API), and memberships follow the groups read from `RUALENS_OIDC_GROUPS_CLAIM` at sign-in. Manual memberships and the last owner are never changed.
 
 ### Changed
 

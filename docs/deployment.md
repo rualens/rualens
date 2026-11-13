@@ -210,6 +210,18 @@ Entra ID does not send `email_verified`. With `RUALENS_OIDC_TRUST_EMAIL=true` th
    RUALENS_OIDC_CLIENT_ID=<client id>
    ```
 
+## Role mapping from groups
+
+Organization owners can grant roles to the groups of the identity provider under **Settings → Group mappings**: every member of a mapped group becomes a member of the organization with the mapped role, and the highest role wins when several groups are mapped. The groups are read from the `RUALENS_OIDC_GROUPS_CLAIM` claim (default `groups`) of the access token and userinfo at sign-in, and again every hour while the user is active; a change to the mappings applies at once to everyone whose groups are known.
+
+- The claim may be a list, a single string or an object whose keys are the groups (such as Zitadel's `urn:zitadel:iam:org:project:roles`). A dotted path reads nested claims, e.g. `realm_access.roles` for Keycloak realm roles.
+- Memberships from mappings follow the groups: they are updated or removed when the groups change, and cannot be edited by hand. Manual memberships (the creator of an organization, accepted invitations) are never changed.
+- The last owner of an organization is never removed or demoted by a mapping.
+
+**Entra ID**: under **Token configuration**, add a groups claim for the access token. Entra ID puts at most 200 groups in a token; beyond that it sends a reference instead and RuaLens keeps the user's memberships unchanged. Choose **Groups assigned to the application** and assign the relevant groups to the enterprise application to stay below the limit. The claim holds group object ids, so map the ids, not the names.
+
+**Keycloak**: add a **Group Membership** mapper to the client's dedicated scope with token claim name `groups`, **Full group path** off, and **Add to access token** and **Add to userinfo** on. To map realm roles instead, set `RUALENS_OIDC_GROUPS_CLAIM=realm_access.roles`.
+
 ## Configuration reference
 
 | Variable | Default | Description |
@@ -226,6 +238,7 @@ Entra ID does not send `email_verified`. With `RUALENS_OIDC_TRUST_EMAIL=true` th
 | `RUALENS_OIDC_AUDIENCES` | – | Comma-separated extra accepted audiences |
 | `RUALENS_OIDC_SCOPES` | `openid profile email` | Scopes requested by the web UI |
 | `RUALENS_OIDC_TRUST_EMAIL` | `false` | Treat emails as verified when the provider does not send `email_verified` (Entra ID) |
+| `RUALENS_OIDC_GROUPS_CLAIM` | `groups` | Claim, or dotted path, with the user's groups for group role mappings |
 | `RUALENS_IDP_GOOGLE_CLIENT_ID` / `RUALENS_IDP_GOOGLE_CLIENT_SECRET` | – | Google sign-in on the bundled Zitadel login page (read by `bootstrap-zitadel`) |
 | `RUALENS_IDP_ENTRA_CLIENT_ID` / `RUALENS_IDP_ENTRA_CLIENT_SECRET` | – | Microsoft sign-in on the bundled Zitadel login page |
 | `RUALENS_IDP_ENTRA_TENANT_ID` | – | Tenant admitted by Microsoft sign-in; any organization when empty |
