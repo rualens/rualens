@@ -84,6 +84,29 @@ export interface DNSFinding {
   message: string
 }
 
+// An SPF record and the records it includes, from /spf.
+export interface SPFNode {
+  domain: string
+  // The include or redirect term that led here; absent for the domain's own record.
+  term?: string
+  record: string
+  lookups: number
+  total: number
+  findings: DNSFinding[]
+  children: SPFNode[]
+}
+
+export interface SPFAnalysis {
+  domain: string
+  lookups: number
+  lookup_limit: number
+  void_lookups: number
+  void_lookup_limit: number
+  findings: DNSFinding[]
+  // Null when the domain has no single SPF record.
+  root: SPFNode | null
+}
+
 export interface DNSRecordCheck {
   records: string[]
   tags?: Record<string, string>

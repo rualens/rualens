@@ -112,6 +112,7 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.With(requireRole(roleAdmin)).Delete("/domains/{domainID}", s.handle(s.deleteDomain))
 				r.Get("/domains/{domainID}/dns", s.handle(s.checkDomainDNS))
 				r.Get("/domains/{domainID}/dns/history", s.handle(s.dnsHistory))
+				r.Get("/domains/{domainID}/spf", s.handle(s.analyzeDomainSPF))
 
 				r.Get("/sources", s.handle(s.listSources))
 				r.With(requireRole(roleAdmin)).Post("/sources", s.handle(s.createSource))

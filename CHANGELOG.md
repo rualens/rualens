@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - The DNS check flags `rua` and `ruf` addresses in another domain that has not authorized the reports with a `_report._dmarc` record (RFC 7489 §7.1), naming the record to publish.
+- SPF analysis: `GET /orgs/{orgID}/domains/{domainID}/spf` resolves includes, redirects and the `a`, `mx` and `exists` terms, and returns the include tree with the DNS lookups against the limit of 10, void lookups against the limit of 2, loops and duplicate includes. The DNS check now counts lookups across nested includes and shows the findings of included records.
 - DNS record change history: `GET /orgs/{orgID}/domains/{domainID}/dns/history` lists each change of a domain's tracked records with the previous and new values, filtered by `type` and paged with `before`. Snapshots and the DNS change alert now support any record type, and records with a name such as DKIM selectors.
 - Domain page, opened from the Domains list or the search: current DMARC policy, volume and pass rate of the last 30 days, the daily pass rates, and the DNS check that used to open in a dialog.
 

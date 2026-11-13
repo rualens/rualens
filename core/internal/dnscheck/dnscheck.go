@@ -43,7 +43,7 @@ type Resolver interface {
 }
 
 // Check looks up and evaluates the records of domain.
-func Check(ctx context.Context, r Resolver, domain string) Result {
+func Check(ctx context.Context, r SPFResolver, domain string) Result {
 	res := Result{Domain: domain}
 	res.DMARC = checkDMARC(ctx, r, domain)
 	res.SPF = checkSPF(ctx, r, domain)
@@ -189,7 +189,7 @@ func organizationalDomain(domain string) string {
 	return domain
 }
 
-func checkSPF(ctx context.Context, r Resolver, domain string) Record {
+func checkSPF(ctx context.Context, r SPFResolver, domain string) Record {
 	rec := Record{Records: []string{}, Findings: []Finding{}}
 	add := func(s Severity, msg string) { rec.Findings = append(rec.Findings, Finding{s, msg}) }
 
@@ -208,27 +208,30 @@ func checkSPF(ctx context.Context, r Resolver, domain string) Record {
 		return rec
 	}
 
-	terms := strings.Fields(strings.ToLower(txts[0]))
-	lookups := 0
 	var all string
-	for _, t := range terms[1:] {
-		mech := strings.TrimLeft(t, "+-~?")
-		switch {
-		case strings.HasPrefix(mech, "include:"), mech == "a", strings.HasPrefix(mech, "a:"), strings.HasPrefix(mech, "a/"),
-			mech == "mx", strings.HasPrefix(mech, "mx:"), strings.HasPrefix(mech, "mx/"),
-			strings.HasPrefix(mech, "exists:"), strings.HasPrefix(mech, "redirect="):
-			lookups++
-		case mech == "ptr" || strings.HasPrefix(mech, "ptr:"):
-			lookups++
-			add(SeverityWarning, "The ptr mechanism is deprecated and should not be used.")
-		case mech == "all":
+	for _, t := range strings.Fields(strings.ToLower(txts[0]))[1:] {
+		if strings.TrimLeft(t, "+-~?") == "all" {
 			all = t
 		}
 	}
-	if lookups > 10 {
-		add(SeverityError, "More than 10 DNS-querying terms at the top level (permerror); nested includes count too.")
-	} else if lookups > 7 {
-		add(SeverityInfo, "Close to the limit of 10 DNS lookups; nested includes are not counted here.")
+	// Lookups are counted across includes; findings of included records
+	// name the record they come from.
+	a := AnalyzeSPF(ctx, r, domain)
+	rec.Findings = append(rec.Findings, a.Findings...)
+	var nested func(n SPFNode, root bool)
+	nested = func(n SPFNode, root bool) {
+		for _, f := range n.Findings {
+			if !root {
+				f.Message = n.Term + ": " + f.Message
+			}
+			rec.Findings = append(rec.Findings, f)
+		}
+		for _, c := range n.Children {
+			nested(c, false)
+		}
+	}
+	if a.Root != nil {
+		nested(*a.Root, true)
 	}
 	switch all {
 	case "+all", "all":

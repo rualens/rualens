@@ -158,6 +158,16 @@ func (s *Server) dnsHistory(w http.ResponseWriter, r *http.Request) error {
 	return writeJSON(w, http.StatusOK, changes)
 }
 
+func (s *Server) analyzeDomainSPF(w http.ResponseWriter, r *http.Request) error {
+	name, err := s.domainName(r)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	return writeJSON(w, http.StatusOK, dnscheck.AnalyzeSPF(ctx, net.DefaultResolver, name))
+}
+
 func (s *Server) domainName(r *http.Request) (string, error) {
 	id, err := pathUUID(r, "domainID")
 	if err != nil {

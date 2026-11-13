@@ -29,6 +29,7 @@ func TestCheck(t *testing.T) {
 	r := fakeResolver{
 		"_dmarc.good.example": {"v=DMARC1; p=reject; rua=mailto:rua@good.example"},
 		"good.example":        {"google-site-verification=x", "v=spf1 include:_spf.google.com -all"},
+		"_spf.google.com":     {"v=spf1 ip4:192.0.2.0/24 ~all"},
 		"_dmarc.weak.example": {"v=DMARC1; p=none"},
 		"weak.example":        {"v=spf1 +all"},
 	}
@@ -67,6 +68,14 @@ func (f wildcardResolver) LookupTXT(_ context.Context, name string) ([]string, e
 		}
 	}
 	return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
+}
+
+func (f wildcardResolver) LookupMX(ctx context.Context, name string) ([]*net.MX, error) {
+	return fakeResolver(f).LookupMX(ctx, name)
+}
+
+func (f wildcardResolver) LookupHost(ctx context.Context, host string) ([]string, error) {
+	return fakeResolver(f).LookupHost(ctx, host)
 }
 
 func TestReportDestinations(t *testing.T) {
