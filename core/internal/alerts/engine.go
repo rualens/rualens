@@ -1,0 +1,266 @@
+package alerts
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/rualens/rualens/core/internal/notify"
+)
+
+// Webhook event types.
+const (
+	EventOpened   = "alert.opened"
+	EventResolved = "alert.resolved"
+)
+
+// Alert is one alert occurrence, as returned by the API and sent in webhook
+// events.
+type Alert struct {
+	ID         uuid.UUID       `json:"id"`
+	Type       string          `json:"type"`
+	Subject    string          `json:"subject"`
+	Summary    string          `json:"summary"`
+	Details    json.RawMessage `json:"details"`
+	State      string          `json:"state"`
+	OpenedAt   time.Time       `json:"opened_at"`
+	ResolvedAt *time.Time      `json:"resolved_at"`
+}
+
+// AlertColumns are the columns of Alert, in field order.
+const AlertColumns = `id, type, subject, summary, details, state, opened_at, resolved_at`
+
+// Notifier queues notifications; jobs.Client implements it.
+type Notifier interface {
+	EnqueueEmail(ctx context.Context, msg notify.Message) error
+	EnqueueWebhook(ctx context.Context, channelID uuid.UUID, eventType string, body []byte) error
+}
+
+// Engine evaluates the rules of an organization and notifies channels.
+type Engine struct {
+	db        *pgxpool.Pool
+	registry  *Registry
+	notifier  Notifier
+	renderer  *notify.Renderer
+	publicURL string
+}
+
+func NewEngine(db *pgxpool.Pool, registry *Registry, notifier Notifier, publicURL string) *Engine {
+	return &Engine{db: db, registry: registry, notifier: notifier,
+		renderer: notify.NewRenderer(publicURL), publicURL: publicURL}
+}
+
+// Evaluate runs every enabled rule of an organization: alerts open for new
+// firing subjects and resolve for subjects no longer firing. Alerts of
+// disabled rules resolve without notification. Channels are then notified of
+// every change not notified yet, including changes whose notification failed
+// in an earlier run.
+//
+// A failing evaluator leaves its alerts untouched; the other rules still run
+// and the errors are returned together.
+func (e *Engine) Evaluate(ctx context.Context, orgID uuid.UUID) error {
+	if err := e.registry.EnsureRules(ctx, e.db, orgID); err != nil {
+		return err
+	}
+	rows, err := e.db.Query(ctx, `SELECT type, enabled, params FROM alert_rules WHERE org_id = $1 ORDER BY type`, orgID)
+	if err != nil {
+		return err
+	}
+	type rule struct {
+		typ     string
+		enabled bool
+		params  json.RawMessage
+	}
+	rules, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (rule, error) {
+		var r rule
+		return r, row.Scan(&r.typ, &r.enabled, &r.params)
+	})
+	if err != nil {
+		return err
+	}
+
+	var errs []error
+	for _, r := range rules {
+		ev, ok := e.registry.Get(r.typ)
+		if !ok {
+			continue
+		}
+		if !r.enabled {
+			if _, err := e.db.Exec(ctx, `
+				UPDATE alerts SET state = 'resolved', resolved_at = now(), notified_state = 'resolved'
+				WHERE org_id = $1 AND type = $2 AND state = 'open'`, orgID, r.typ); err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", r.typ, err))
+			}
+			continue
+		}
+		firing, err := ev.Evaluate(ctx, e.db, orgID, r.params)
+		if err == nil {
+			err = e.apply(ctx, orgID, r.typ, firing)
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", r.typ, err))
+		}
+	}
+	if err := e.notifyPending(ctx, orgID); err != nil {
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
+// apply opens alerts for new subjects, refreshes the summary and details of
+// open ones and resolves the others. The partial unique index on open alerts
+// keeps concurrent evaluations from opening the same alert twice.
+func (e *Engine) apply(ctx context.Context, orgID uuid.UUID, typ string, firing []Firing) error {
+	return pgx.BeginFunc(ctx, e.db, func(tx pgx.Tx) error {
+		subjects := make([]string, 0, len(firing))
+		seen := map[string]bool{}
+		for _, f := range firing {
+			if seen[f.Subject] {
+				continue
+			}
+			seen[f.Subject] = true
+			subjects = append(subjects, f.Subject)
+			details, err := json.Marshal(f.Details)
+			if err != nil {
+				return fmt.Errorf("encode details: %w", err)
+			}
+			if f.Details == nil {
+				details = []byte("{}")
+			}
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO alerts (org_id, type, subject, summary, details) VALUES ($1, $2, $3, $4, $5)
+				ON CONFLICT (org_id, type, subject) WHERE state = 'open'
+				DO UPDATE SET summary = EXCLUDED.summary, details = EXCLUDED.details`,
+				orgID, typ, f.Subject, f.Summary, details); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `
+			UPDATE alerts SET state = 'resolved', resolved_at = now()
+			WHERE org_id = $1 AND type = $2 AND state = 'open' AND NOT (subject = ANY ($3))`,
+			orgID, typ, subjects)
+		return err
+	})
+}
+
+type pendingAlert struct {
+	Alert
+	notifiedState string
+}
+
+// notifyPending notifies channels of alerts whose state changed since the
+// last notification. Each change is claimed before queuing, so concurrent
+// runs never notify it twice; a failed claim is released for the next run.
+func (e *Engine) notifyPending(ctx context.Context, orgID uuid.UUID) error {
+	rows, err := e.db.Query(ctx, `SELECT `+AlertColumns+`, notified_state FROM alerts
+		WHERE org_id = $1 AND notified_state <> state ORDER BY opened_at, id`, orgID)
+	if err != nil {
+		return err
+	}
+	pending, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (pendingAlert, error) {
+		var p pendingAlert
+		return p, row.Scan(&p.ID, &p.Type, &p.Subject, &p.Summary, &p.Details, &p.State, &p.OpenedAt,
+			&p.ResolvedAt, &p.notifiedState)
+	})
+	if err != nil || len(pending) == 0 {
+		return err
+	}
+
+	var orgName string
+	if err := e.db.QueryRow(ctx, `SELECT name FROM organizations WHERE id = $1`, orgID).Scan(&orgName); err != nil {
+		return err
+	}
+	org := notify.EventOrg{ID: orgID, Name: orgName}
+	for _, p := range pending {
+		tag, err := e.db.Exec(ctx, `UPDATE alerts SET notified_state = $3 WHERE id = $1 AND notified_state = $2`,
+			p.ID, p.notifiedState, p.State)
+		if err != nil {
+			return err
+		}
+		// Claimed by a concurrent run, or resolved before its opening was
+		// notified: nothing to send.
+		if tag.RowsAffected() == 0 || (p.notifiedState == "none" && p.State == StateResolved) {
+			continue
+		}
+		if err := e.send(ctx, org, p.Alert); err != nil {
+			if _, rerr := e.db.Exec(context.WithoutCancel(ctx), `UPDATE alerts SET notified_state = $2 WHERE id = $1`,
+				p.ID, p.notifiedState); rerr != nil {
+				slog.Warn("release alert notification", "alert", p.ID, "error", rerr)
+			}
+			return fmt.Errorf("notify alert %s: %w", p.ID, err)
+		}
+	}
+	return nil
+}
+
+const timeLayout = "2006-01-02 15:04 UTC"
+
+// send queues the notification of an alert's current state to the channels
+// of its rule.
+func (e *Engine) send(ctx context.Context, org notify.EventOrg, a Alert) error {
+	rows, err := e.db.Query(ctx, `
+		SELECT c.id, c.kind, c.config FROM alert_rule_channels rc
+		JOIN notification_channels c ON c.id = rc.channel_id
+		WHERE rc.org_id = $1 AND rc.type = $2 ORDER BY c.id`, org.ID, a.Type)
+	if err != nil {
+		return err
+	}
+	type target struct {
+		id     uuid.UUID
+		kind   string
+		config json.RawMessage
+	}
+	targets, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (target, error) {
+		var t target
+		return t, row.Scan(&t.id, &t.kind, &t.config)
+	})
+	if err != nil || len(targets) == 0 {
+		return err
+	}
+
+	url := fmt.Sprintf("%s/o/%s/alerts", e.publicURL, org.ID)
+	eventType := EventOpened
+	if a.State == StateResolved {
+		eventType = EventResolved
+	}
+	body, err := notify.NewEvent(eventType, org, map[string]any{"alert": a, "url": url})
+	if err != nil {
+		return err
+	}
+	data := map[string]string{
+		"Org": org.Name, "State": a.State, "Summary": a.Summary, "URL": url,
+		"OpenedAt": a.OpenedAt.UTC().Format(timeLayout),
+	}
+	if a.ResolvedAt != nil {
+		data["ResolvedAt"] = a.ResolvedAt.UTC().Format(timeLayout)
+	}
+
+	for _, t := range targets {
+		switch t.kind {
+		case notify.ChannelEmail:
+			var cfg notify.EmailConfig
+			if err := json.Unmarshal(t.config, &cfg); err != nil {
+				return fmt.Errorf("channel %s: %w", t.id, err)
+			}
+			msg, err := e.renderer.Render("alert", cfg.Recipients, data)
+			if err != nil {
+				return err
+			}
+			if err := e.notifier.EnqueueEmail(ctx, msg); err != nil {
+				return err
+			}
+		case notify.ChannelWebhook:
+			if err := e.notifier.EnqueueWebhook(ctx, t.id, eventType, body); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
