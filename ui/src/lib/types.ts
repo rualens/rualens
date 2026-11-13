@@ -177,6 +177,17 @@ export interface NewFailingSenderDetails {
   country: string
 }
 
+export interface PassRateDropDetails {
+  domain_id: string
+  domain: string
+  day: string
+  messages: number
+  // Percentages; the baseline covers the 7 days before and is weighted by volume.
+  pass_rate: number
+  baseline_messages: number
+  baseline_rate: number
+}
+
 export interface Page<T> {
   items: T[]
   total: number
