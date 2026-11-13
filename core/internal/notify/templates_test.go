@@ -92,3 +92,31 @@ func TestRenderChannelTest(t *testing.T) {
 		t.Errorf("HTML misses escaped channel name:\n%s", msg.HTML)
 	}
 }
+
+func TestRenderInvitation(t *testing.T) {
+	data := map[string]string{"Org": "Acme <ops>", "Inviter": "Alice", "Role": "admin", "Email": "bob@example.com"}
+	msg, err := NewRenderer("https://dmarc.example.com").Render("invitation", []string{"bob@example.com"}, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg.Subject != "Alice invited you to Acme <ops> on RuaLens" {
+		t.Errorf("Subject = %q", msg.Subject)
+	}
+	for _, want := range []string{"Alice invited you", "Acme <ops> organization", "admin role", "bob@example.com", "https://dmarc.example.com"} {
+		if !strings.Contains(msg.Text, want) {
+			t.Errorf("text misses %q:\n%s", want, msg.Text)
+		}
+	}
+	if !strings.Contains(msg.HTML, "Acme &lt;ops&gt;") || !strings.Contains(msg.HTML, `href="https://dmarc.example.com"`) {
+		t.Errorf("HTML misses escaped org or link:\n%s", msg.HTML)
+	}
+
+	data["Inviter"] = ""
+	msg, err = NewRenderer("").Render("invitation", nil, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg.Subject != "You are invited to Acme <ops> on RuaLens" || !strings.Contains(msg.Text, "You have been invited") {
+		t.Errorf("without inviter: Subject = %q, text:\n%s", msg.Subject, msg.Text)
+	}
+}
