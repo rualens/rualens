@@ -29,6 +29,8 @@ const (
 // EmailConfig holds the settings of an email channel.
 type EmailConfig struct {
 	Recipients []string `json:"recipients"`
+	// Digest opts the channel in to the weekly digest.
+	Digest bool `json:"digest,omitempty"`
 }
 
 // WebhookConfig holds the non-secret settings of a webhook channel.
@@ -85,7 +87,7 @@ func validateEmail(config, secret json.RawMessage) (json.RawMessage, error) {
 			recipients = append(recipients, a.Address)
 		}
 	}
-	return json.Marshal(EmailConfig{Recipients: recipients})
+	return json.Marshal(EmailConfig{Recipients: recipients, Digest: cfg.Digest})
 }
 
 func validateWebhook(config, secret json.RawMessage) (json.RawMessage, error) {

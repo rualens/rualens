@@ -18,6 +18,8 @@ func TestValidateChannel(t *testing.T) {
 	}{
 		{name: "email", kind: ChannelEmail, config: `{"recipients":[" Ops <OPS@example.com> ","ops@example.com","b@example.com"]}`,
 			want: `{"recipients":["OPS@example.com","b@example.com"]}`},
+		{name: "email digest", kind: ChannelEmail, config: `{"recipients":["a@example.com"],"digest":true}`,
+			want: `{"recipients":["a@example.com"],"digest":true}`},
 		{name: "email empty secret", kind: ChannelEmail, config: `{"recipients":["a@example.com"]}`, secret: `{}`,
 			want: `{"recipients":["a@example.com"]}`},
 		{name: "email no recipients", kind: ChannelEmail, config: `{"recipients":[]}`, wantErr: "at least one recipient"},

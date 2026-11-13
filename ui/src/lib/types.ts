@@ -109,6 +109,8 @@ export interface Source {
 
 export interface EmailChannelConfig {
   recipients: string[]
+  // Opts the channel in to the weekly digest.
+  digest?: boolean
 }
 
 export interface WebhookChannelConfig {
