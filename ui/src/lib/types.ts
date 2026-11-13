@@ -166,6 +166,17 @@ export interface Alert {
   resolved_at: string | null
 }
 
+export interface NewFailingSenderDetails {
+  ip: string
+  day: string
+  messages: number
+  domains: string[]
+  ptr: string
+  asn: number | null
+  as_org: string
+  country: string
+}
+
 export interface Page<T> {
   items: T[]
   total: number
