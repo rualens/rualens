@@ -17,7 +17,7 @@ import (
 	"github.com/rualens/rualens/core/internal/dnscheck"
 )
 
-// TypeDNSChange alerts when the DMARC or SPF record of a domain changes.
+// TypeDNSChange alerts when a DNS record of a domain changes.
 const TypeDNSChange = "dns_change"
 
 // DNS record types tracked in dns_snapshots.
@@ -26,14 +26,47 @@ const (
 	RecordSPF   = "spf"
 )
 
-// CheckDNS looks up the DMARC and SPF records of a domain and stores a
-// snapshot of each record type whose value differs from the previous one.
-// The first check of a domain stores its initial values. Lookup errors other
-// than a missing record, such as timeouts or SERVFAIL, store nothing: they
-// are not changes. A deleted domain is ignored.
+// DNSRecord is a DNS record whose changes CheckDNS tracks.
+type DNSRecord struct {
+	Type string
+	// Label names the record in alerts, e.g. "DMARC".
+	Label string
+	// Names returns the names the record is checked under for a domain,
+	// such as DKIM selectors. Nil checks one record without a name.
+	Names func(ctx context.Context, db *pgxpool.Pool, domainID uuid.UUID) ([]string, error)
+	// Lookup returns the published values, none when there is no record.
+	// Lookup failures are errors, not missing records.
+	Lookup func(ctx context.Context, r dnscheck.Resolver, domain, name string) ([]string, error)
+}
+
+// dnsRecords lists the records CheckDNS tracks.
+var dnsRecords = []DNSRecord{
+	{Type: RecordDMARC, Label: "DMARC", Lookup: func(ctx context.Context, r dnscheck.Resolver, domain, _ string) ([]string, error) {
+		return dnscheck.DMARCRecords(ctx, r, domain)
+	}},
+	{Type: RecordSPF, Label: "SPF", Lookup: func(ctx context.Context, r dnscheck.Resolver, domain, _ string) ([]string, error) {
+		return dnscheck.SPFRecords(ctx, r, domain)
+	}},
+}
+
+// DNSRecordLabel returns the label of a record type.
+func DNSRecordLabel(typ string) string {
+	for _, rec := range dnsRecords {
+		if rec.Type == typ {
+			return rec.Label
+		}
+	}
+	return strings.ToUpper(typ)
+}
+
+// CheckDNS looks up the tracked records of a domain and stores a snapshot of
+// each record whose value differs from the previous one. The first check of
+// a record stores its initial value. Lookup errors other than a missing
+// record, such as timeouts or SERVFAIL, store nothing: they are not changes.
+// A deleted domain is ignored.
 func CheckDNS(ctx context.Context, db *pgxpool.Pool, r dnscheck.Resolver, domainID uuid.UUID) error {
-	var name string
-	err := db.QueryRow(ctx, `SELECT name FROM domains WHERE id = $1`, domainID).Scan(&name)
+	var domain string
+	err := db.QueryRow(ctx, `SELECT name FROM domains WHERE id = $1`, domainID).Scan(&domain)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -41,31 +74,34 @@ func CheckDNS(ctx context.Context, db *pgxpool.Pool, r dnscheck.Resolver, domain
 		return err
 	}
 	var errs []error
-	for _, rt := range []struct {
-		typ    string
-		lookup func(context.Context, dnscheck.Resolver, string) ([]string, error)
-	}{
-		{RecordDMARC, dnscheck.DMARCRecords},
-		{RecordSPF, dnscheck.SPFRecords},
-	} {
-		records, err := rt.lookup(ctx, r, name)
-		if err != nil {
-			slog.Warn("dns lookup failed; keeping the previous snapshot", "domain", name, "record", rt.typ, "err", err)
-			errs = append(errs, fmt.Errorf("%s %s: %w", name, rt.typ, err))
-			continue
+	for _, rec := range dnsRecords {
+		names := []string{""}
+		if rec.Names != nil {
+			if names, err = rec.Names(ctx, db, domainID); err != nil {
+				return err
+			}
 		}
-		if records == nil {
-			records = []string{}
-		}
-		slices.Sort(records)
-		// Insert only when the value differs from the latest snapshot.
-		if _, err := db.Exec(ctx, `
-			INSERT INTO dns_snapshots (domain_id, record_type, records)
-			SELECT $1, $2, $3
-			WHERE (SELECT records FROM dns_snapshots WHERE domain_id = $1 AND record_type = $2
-				ORDER BY id DESC LIMIT 1) IS DISTINCT FROM $3`,
-			domainID, rt.typ, records); err != nil {
-			return err
+		for _, name := range names {
+			records, err := rec.Lookup(ctx, r, domain, name)
+			if err != nil {
+				slog.Warn("dns lookup failed; keeping the previous snapshot", "domain", domain, "record", rec.Type,
+					"name", name, "err", err)
+				errs = append(errs, fmt.Errorf("%s %s %s: %w", domain, rec.Type, name, err))
+				continue
+			}
+			if records == nil {
+				records = []string{}
+			}
+			slices.Sort(records)
+			// Insert only when the value differs from the latest snapshot.
+			if _, err := db.Exec(ctx, `
+				INSERT INTO dns_snapshots (domain_id, record_type, name, records)
+				SELECT $1, $2, $3, $4
+				WHERE (SELECT records FROM dns_snapshots WHERE domain_id = $1 AND record_type = $2 AND name = $3
+					ORDER BY id DESC LIMIT 1) IS DISTINCT FROM $4`,
+				domainID, rec.Type, name, records); err != nil {
+				return err
+			}
 		}
 	}
 	return errors.Join(errs...)
@@ -95,6 +131,8 @@ type DNSChangeDetails struct {
 	DomainID   uuid.UUID `json:"domain_id"`
 	Domain     string    `json:"domain"`
 	RecordType string    `json:"record_type"`
+	// Name tells apart records of one type, e.g. DKIM selectors.
+	Name string `json:"name,omitempty"`
 	// Previous and Current are empty when no record was or is published.
 	Previous  []string  `json:"previous"`
 	Current   []string  `json:"current"`
@@ -110,18 +148,18 @@ func (dnsChange) Evaluate(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID
 		return nil, err
 	}
 	rows, err := db.Query(ctx, `
-		SELECT s.id, d.id, d.name::text, s.record_type, prev.records, s.records, s.checked_at
+		SELECT s.id, d.id, d.name::text, s.record_type, s.name, prev.records, s.records, s.checked_at
 		FROM domains d
 		JOIN dns_snapshots s ON s.domain_id = d.id
 		JOIN LATERAL (
 			SELECT records FROM dns_snapshots p
-			WHERE p.domain_id = s.domain_id AND p.record_type = s.record_type AND p.id < s.id
+			WHERE p.domain_id = s.domain_id AND p.record_type = s.record_type AND p.name = s.name AND p.id < s.id
 			ORDER BY p.id DESC LIMIT 1) prev ON true
 		WHERE d.org_id = $1 AND s.checked_at > now() - make_interval(hours => $2)
 			AND NOT EXISTS (
 				SELECT 1 FROM dns_snapshots n
-				WHERE n.domain_id = s.domain_id AND n.record_type = s.record_type AND n.id > s.id)
-		ORDER BY d.name, s.record_type`, orgID, p.Hours)
+				WHERE n.domain_id = s.domain_id AND n.record_type = s.record_type AND n.name = s.name AND n.id > s.id)
+		ORDER BY d.name, s.record_type, s.name`, orgID, p.Hours)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +169,7 @@ func (dnsChange) Evaluate(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID
 	}
 	changes, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (change, error) {
 		var c change
-		return c, row.Scan(&c.id, &c.DomainID, &c.Domain, &c.RecordType, &c.Previous, &c.Current, &c.ChangedAt)
+		return c, row.Scan(&c.id, &c.DomainID, &c.Domain, &c.RecordType, &c.Name, &c.Previous, &c.Current, &c.ChangedAt)
 	})
 	if err != nil {
 		return nil, err
@@ -146,9 +184,13 @@ func (dnsChange) Evaluate(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID
 		case len(c.Current) == 0:
 			what = "was removed"
 		}
+		label := DNSRecordLabel(c.RecordType)
+		if c.Name != "" {
+			label += " " + c.Name
+		}
 		firing[i] = Firing{
 			Subject: fmt.Sprintf("%s:%s:%d", c.DomainID, c.RecordType, c.id),
-			Summary: fmt.Sprintf("%s record of %s %s", strings.ToUpper(c.RecordType), c.Domain, what),
+			Summary: fmt.Sprintf("%s record of %s %s", label, c.Domain, what),
 			Details: c.DNSChangeDetails,
 		}
 	}

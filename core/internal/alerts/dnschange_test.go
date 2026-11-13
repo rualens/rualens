@@ -7,6 +7,9 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/rualens/rualens/core/internal/dnscheck"
 )
 
 // fakeResolver answers TXT lookups from a map; names mapped to nil fail
@@ -27,7 +30,8 @@ func (f fakeResolver) LookupTXT(_ context.Context, name string) ([]string, error
 func (f *statsFixture) snapshots(domainID uuid.UUID) []string {
 	f.t.Helper()
 	rows, err := f.pool.Query(context.Background(),
-		`SELECT record_type || '=' || array_to_string(records, '|') FROM dns_snapshots WHERE domain_id = $1 ORDER BY id`, domainID)
+		`SELECT record_type || concat_ws('', nullif(':' || name, ':')) || '=' || array_to_string(records, '|')
+			FROM dns_snapshots WHERE domain_id = $1 ORDER BY id`, domainID)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -87,6 +91,40 @@ func TestCheckDNS(t *testing.T) {
 	}
 }
 
+func TestCheckDNSNamedRecords(t *testing.T) {
+	f := newStatsFixture(t)
+	ctx := context.Background()
+	id := f.domain("named.example")
+	selectors := []string{"s1", "s2"}
+	saved := dnsRecords
+	t.Cleanup(func() { dnsRecords = saved })
+	dnsRecords = []DNSRecord{{
+		Type:  "dkim",
+		Label: "DKIM",
+		Names: func(context.Context, *pgxpool.Pool, uuid.UUID) ([]string, error) { return selectors, nil },
+		Lookup: func(ctx context.Context, r dnscheck.Resolver, domain, name string) ([]string, error) {
+			return r.LookupTXT(ctx, name+"._domainkey."+domain)
+		},
+	}}
+	r := fakeResolver{"s1._domainkey.named.example": {"k1"}, "s2._domainkey.named.example": {"k2"}}
+	check := func(want ...string) {
+		t.Helper()
+		if err := CheckDNS(ctx, f.pool, r, id); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.snapshots(id); strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Fatalf("snapshots:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	}
+	// Each name has its own history.
+	check("dkim:s1=k1", "dkim:s2=k2")
+	r["s2._domainkey.named.example"] = []string{"k3"}
+	check("dkim:s1=k1", "dkim:s2=k2", "dkim:s2=k3")
+	if DNSRecordLabel("dkim") != "DKIM" || DNSRecordLabel("other") != "OTHER" {
+		t.Error("DNSRecordLabel")
+	}
+}
+
 func TestDNSChange(t *testing.T) {
 	f := newStatsFixture(t)
 	snapshot := func(domainID uuid.UUID, typ string, hoursAgo int, records ...string) {
@@ -107,17 +145,22 @@ func TestDNSChange(t *testing.T) {
 	old := f.domain("old.example")
 	snapshot(old, RecordDMARC, 100, "v=DMARC1; p=none")
 	snapshot(old, RecordDMARC, 30, "v=DMARC1; p=reject")
+	f.exec(`INSERT INTO dns_snapshots (domain_id, record_type, name, records, checked_at)
+		VALUES ($1, 'dkim', 's1', '{k1}', now() - interval '100 hours'), ($1, 'dkim', 's1', '{k2}', now() - interval '1 hour'),
+			($1, 'dkim', 's2', '{k3}', now() - interval '1 hour')`, removed)
 	fresh := f.domain("fresh.example")
 	snapshot(fresh, RecordDMARC, 1, "v=DMARC1; p=none") // first check
 
 	ev := dnsChange{}
 	got := f.evaluate(ev, `{}`)
-	if len(got) != 2 {
-		t.Fatalf("firing = %v, want changed and removed", got)
+	if len(got) != 3 {
+		t.Fatalf("firing = %v, want changed, removed and the s1 key", got)
 	}
-	var dmarcChange, spfRemoval Firing
+	var dmarcChange, spfRemoval, dkimChange Firing
 	for _, x := range got {
 		switch {
+		case strings.HasPrefix(x.Subject, removed.String()+":dkim:"):
+			dkimChange = x
 		case strings.HasPrefix(x.Subject, changed.String()+":dmarc:"):
 			dmarcChange = x
 		case strings.HasPrefix(x.Subject, removed.String()+":spf:"):
@@ -134,15 +177,19 @@ func TestDNSChange(t *testing.T) {
 		t.Errorf("spf removal = %+v", spfRemoval)
 	}
 
+	if d := dkimChange.Details.(DNSChangeDetails); dkimChange.Summary != "DKIM s1 record of removed.example changed" || d.Name != "s1" {
+		t.Errorf("dkim change = %+v", dkimChange)
+	}
+
 	// A longer window includes the older change.
-	if got := f.evaluate(ev, `{"hours":48}`); len(got) != 3 {
+	if got := f.evaluate(ev, `{"hours":48}`); len(got) != 4 {
 		t.Errorf("hours 48: firing = %v", got)
 	}
 
 	// A further change replaces the alert.
 	snapshot(changed, RecordDMARC, 0, "v=DMARC1; p=quarantine")
 	got = f.evaluate(ev, `{}`)
-	if len(got) != 2 || got[dmarcChange.Subject].Subject != "" {
+	if len(got) != 3 || got[dmarcChange.Subject].Subject != "" {
 		t.Errorf("after a further change: firing = %v", got)
 	}
 }

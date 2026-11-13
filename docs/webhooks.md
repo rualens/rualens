@@ -54,12 +54,12 @@ Thresholds are set on the organization's rule for each type (`PATCH /api/v1/orgs
 | `pass_rate_drop` | A domain's DMARC pass rate on the last complete UTC day is lower than its rate over the 7 days before by at least `drop_points`, and both periods have at least `min_messages`. With less volume, as while the day's reports are still arriving, an open alert stays open unchanged. | Domain id | `drop_points` (10), `min_messages` (100) |
 | `missing_reports` | The latest aggregate report of a domain covers a period that ended more than `days` ago. Domains that never received a report are ignored. Resolves when a newer report arrives. | Domain id | `days` (3) |
 | `source_failure` | An enabled report source's last fetch failed and it has not fetched successfully for `hours` (counted from its creation if it never did). Resolves after the next successful fetch. | Source id | `hours` (24) |
-| `dns_change` | A periodic check (every `RUALENS_DNS_CHECK_INTERVAL`, 6 hours by default) finds that the DMARC or SPF record of a domain changed, was published or was removed. Lookup errors such as timeouts are not changes. The alert resolves `hours` after the change, or when the record changes again, which opens a new alert. | `<domain id>:<dmarc or spf>:<change id>` | `hours` (24) |
+| `dns_change` | A periodic check (every `RUALENS_DNS_CHECK_INTERVAL`, 6 hours by default) finds that a tracked DNS record of a domain (DMARC, SPF and the records of later checks) changed, was published or was removed. Lookup errors such as timeouts are not changes. The alert resolves `hours` after the change, or when the record changes again, which opens a new alert. | `<domain id>:<record type>:<change id>` | `hours` (24) |
 
 `details` by type:
 
 - `new_failing_sender`: `ip`, `day`, `messages` (failing messages that day), `domains`, and `ptr`, `asn`, `as_org`, `country` when known.
-- `dns_change`: `domain_id`, `domain`, `record_type` (`dmarc` or `spf`), `previous` and `current` (lists of records, empty when none is published), `changed_at`.
+- `dns_change`: `domain_id`, `domain`, `record_type` (e.g. `dmarc` or `spf`), `name` (only for records with several names per domain, such as DKIM selectors), `previous` and `current` (lists of records, empty when none is published), `changed_at`.
 - `missing_reports`: `domain_id`, `domain`, `last_report_end` (end of the period covered by the latest report).
 - `source_failure`: `source_id`, `name`, `kind`, `last_error`, `last_run_at`, `last_success_at` (`null` if it never succeeded).
 - `pass_rate_drop`: `domain_id`, `domain`, `day`, `messages`, `pass_rate`, `baseline_messages`, `baseline_rate` (rates in percent, the baseline weighted by volume).

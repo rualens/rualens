@@ -172,7 +172,7 @@ func (c *Client) EnqueueEvaluateAlerts(ctx context.Context, orgID uuid.UUID) err
 	return nil
 }
 
-// EnqueueCheckDNS schedules a check of a domain's DMARC and SPF records.
+// EnqueueCheckDNS schedules a check of a domain's tracked DNS records.
 func (c *Client) EnqueueCheckDNS(ctx context.Context, domainID uuid.UUID) error {
 	payload, _ := json.Marshal(domainPayload{DomainID: domainID})
 	_, err := c.c.EnqueueContext(ctx, asynq.NewTask(TypeCheckDNS, payload),
