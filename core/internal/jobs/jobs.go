@@ -22,6 +22,7 @@ const (
 	TypeSendEmail   = "email:send"
 	// TypeDeliverWebhook retries with exponential backoff (see retryDelay).
 	TypeDeliverWebhook = "webhook:deliver"
+	TypeEvaluateAlerts = "alerts:evaluate"
 
 	queueDefault = "default"
 	queueLow     = "low"
@@ -40,6 +41,10 @@ type webhookPayload struct {
 	EventType string    `json:"event_type"`
 	// Body is the encoded event, delivered unchanged on every attempt.
 	Body json.RawMessage `json:"body"`
+}
+
+type orgPayload struct {
+	OrgID uuid.UUID `json:"org_id"`
 }
 
 type enrichPayload struct {
@@ -134,6 +139,23 @@ func (c *Client) EnqueueWebhook(ctx context.Context, channelID uuid.UUID, eventT
 		asynq.Timeout(time.Minute),
 	); err != nil {
 		return fmt.Errorf("jobs: enqueue webhook: %w", err)
+	}
+	return nil
+}
+
+// EnqueueEvaluateAlerts schedules an evaluation of an organization's alert
+// rules. Requests for the same organization are collapsed while one is
+// pending or running.
+func (c *Client) EnqueueEvaluateAlerts(ctx context.Context, orgID uuid.UUID) error {
+	payload, _ := json.Marshal(orgPayload{OrgID: orgID})
+	_, err := c.c.EnqueueContext(ctx, asynq.NewTask(TypeEvaluateAlerts, payload),
+		asynq.Queue(queueDefault),
+		asynq.Unique(time.Hour),
+		asynq.MaxRetry(3),
+		asynq.Timeout(10*time.Minute),
+	)
+	if err != nil && !errors.Is(err, asynq.ErrDuplicateTask) {
+		return fmt.Errorf("jobs: enqueue alert evaluation: %w", err)
 	}
 	return nil
 }

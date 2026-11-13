@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/rualens/rualens/core/internal/alerts"
 	"github.com/rualens/rualens/core/internal/auth"
 	"github.com/rualens/rualens/core/internal/config"
 	"github.com/rualens/rualens/core/internal/crypto"
@@ -39,6 +40,7 @@ type Server struct {
 	webhooks *notify.WebhookSender
 	// emails queues outgoing email; tests replace it.
 	emails emailQueue
+	alerts *alerts.Registry
 }
 
 type emailQueue interface {
@@ -46,9 +48,9 @@ type emailQueue interface {
 }
 
 func New(cfg *config.Config, db *pgxpool.Pool, a *auth.Authenticator, box *crypto.Box, jc *jobs.Client, in *ingest.Ingestor,
-	m *notify.Mailer, wh *notify.WebhookSender) *Server {
+	m *notify.Mailer, wh *notify.WebhookSender, ar *alerts.Registry) *Server {
 	s := &Server{cfg: cfg, db: db, auth: a, box: box, jobs: jc, ingestor: in, mailer: m,
-		renderer: notify.NewRenderer(cfg.PublicURL), webhooks: wh}
+		renderer: notify.NewRenderer(cfg.PublicURL), webhooks: wh, alerts: ar}
 	if jc != nil {
 		s.emails = jc
 	}
@@ -109,6 +111,10 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.With(requireRole(roleAdmin)).Patch("/notification-channels/{channelID}", s.handle(s.updateChannel))
 				r.With(requireRole(roleAdmin)).Delete("/notification-channels/{channelID}", s.handle(s.deleteChannel))
 				r.With(requireRole(roleAdmin)).Post("/notification-channels/{channelID}/test", s.handle(s.testChannel))
+
+				r.Get("/alert-rules", s.handle(s.listAlertRules))
+				r.With(requireRole(roleAdmin)).Patch("/alert-rules/{type}", s.handle(s.updateAlertRule))
+				r.Get("/alerts", s.handle(s.listAlerts))
 
 				r.With(requireRole(roleAdmin)).Post("/uploads", s.handle(s.upload))
 

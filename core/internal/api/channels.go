@@ -141,10 +141,28 @@ func (s *Server) createChannel(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	if _, err := s.db.Exec(ctx, `
-		INSERT INTO notification_channels (id, org_id, name, kind, config, secret)
-		VALUES ($1, $2, $3, $4, $5, $6)`,
-		id, orgID, *in.Name, in.Kind, cfg, secret); err != nil {
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		// Lock the organization so concurrent creations agree on which
+		// channel is the first.
+		var first bool
+		if err := tx.QueryRow(ctx, `
+			SELECT NOT EXISTS (SELECT 1 FROM notification_channels WHERE org_id = o.id)
+			FROM organizations o WHERE o.id = $1 FOR UPDATE`, orgID).Scan(&first); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO notification_channels (id, org_id, name, kind, config, secret)
+			VALUES ($1, $2, $3, $4, $5, $6)`,
+			id, orgID, *in.Name, in.Kind, cfg, secret); err != nil {
+			return err
+		}
+		// Default alert rules stay disabled until there is a channel to notify.
+		if first {
+			return s.alerts.EnableDefaults(ctx, tx, orgID, id)
+		}
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 	ch, err := s.getChannel(ctx, orgID, id)

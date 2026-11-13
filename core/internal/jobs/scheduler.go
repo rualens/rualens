@@ -6,20 +6,22 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Scheduler enqueues fetches for sources whose poll interval has elapsed.
-// Several schedulers may run concurrently: due sources are claimed with
-// SKIP LOCKED.
+// Scheduler enqueues fetches for sources whose poll interval has elapsed and
+// alert evaluations for organizations. Several schedulers may run
+// concurrently: due rows are claimed with SKIP LOCKED.
 type Scheduler struct {
-	db       *pgxpool.Pool
-	client   *Client
-	interval time.Duration
+	db            *pgxpool.Pool
+	client        *Client
+	interval      time.Duration
+	alertInterval time.Duration
 }
 
-func NewScheduler(db *pgxpool.Pool, client *Client, interval time.Duration) *Scheduler {
-	return &Scheduler{db: db, client: client, interval: interval}
+func NewScheduler(db *pgxpool.Pool, client *Client, interval, alertInterval time.Duration) *Scheduler {
+	return &Scheduler{db: db, client: client, interval: interval, alertInterval: alertInterval}
 }
 
 func (s *Scheduler) Run(ctx context.Context) error {
@@ -38,7 +40,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 }
 
 func (s *Scheduler) tick(ctx context.Context) error {
-	rows, err := s.db.Query(ctx, `
+	ids, err := s.claim(ctx, `
 		UPDATE sources SET next_poll_at = now() + make_interval(secs => poll_interval_seconds)
 		WHERE id IN (
 			SELECT id FROM sources
@@ -50,19 +52,6 @@ func (s *Scheduler) tick(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var ids []uuid.UUID
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
-		}
-		ids = append(ids, id)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
 	for _, id := range ids {
 		if err := s.client.EnqueueFetch(ctx, id); err != nil {
 			return err
@@ -71,5 +60,35 @@ func (s *Scheduler) tick(ctx context.Context) error {
 	if len(ids) > 0 {
 		slog.Debug("scheduled source fetches", "count", len(ids))
 	}
+
+	orgs, err := s.claim(ctx, `
+		UPDATE organizations SET alerts_next_at = now() + make_interval(secs => $1)
+		WHERE id IN (
+			SELECT id FROM organizations
+			WHERE alerts_next_at <= now()
+			ORDER BY alerts_next_at
+			LIMIT 200
+			FOR UPDATE SKIP LOCKED)
+		RETURNING id`, s.alertInterval.Seconds())
+	if err != nil {
+		return err
+	}
+	for _, id := range orgs {
+		if err := s.client.EnqueueEvaluateAlerts(ctx, id); err != nil {
+			return err
+		}
+	}
+	if len(orgs) > 0 {
+		slog.Debug("scheduled alert evaluations", "count", len(orgs))
+	}
 	return nil
+}
+
+// claim runs an UPDATE … RETURNING id that claims due rows.
+func (s *Scheduler) claim(ctx context.Context, sql string, args ...any) ([]uuid.UUID, error) {
+	rows, err := s.db.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 }

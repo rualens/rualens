@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/rualens/rualens/core/internal/alerts"
 	"github.com/rualens/rualens/core/internal/crypto"
 	"github.com/rualens/rualens/core/internal/enrich"
 	"github.com/rualens/rualens/core/internal/ingest"
@@ -32,11 +33,13 @@ type Worker struct {
 	// mailer is nil when SMTP is not configured.
 	mailer   *notify.Mailer
 	webhooks *notify.WebhookSender
+	alerts   *alerts.Engine
 }
 
 func NewWorker(db *pgxpool.Pool, box *crypto.Box, ingestor *ingest.Ingestor, enricher *enrich.Enricher,
-	mailer *notify.Mailer, webhooks *notify.WebhookSender) *Worker {
-	return &Worker{db: db, box: box, ingestor: ingestor, enricher: enricher, mailer: mailer, webhooks: webhooks}
+	mailer *notify.Mailer, webhooks *notify.WebhookSender, alerts *alerts.Engine) *Worker {
+	return &Worker{db: db, box: box, ingestor: ingestor, enricher: enricher, mailer: mailer, webhooks: webhooks,
+		alerts: alerts}
 }
 
 // Run processes tasks until ctx is cancelled.
@@ -56,6 +59,7 @@ func (w *Worker) Run(ctx context.Context, opt asynq.RedisConnOpt, concurrency in
 	mux.HandleFunc(TypeEnrichIPs, w.handleEnrich)
 	mux.HandleFunc(TypeSendEmail, w.handleSendEmail)
 	mux.HandleFunc(TypeDeliverWebhook, w.handleDeliverWebhook)
+	mux.HandleFunc(TypeEvaluateAlerts, w.handleEvaluateAlerts)
 
 	if err := srv.Start(mux); err != nil {
 		return fmt.Errorf("jobs: start worker: %w", err)
@@ -164,6 +168,14 @@ func (w *Worker) DeliverWebhook(ctx context.Context, channelID uuid.UUID, eventT
 	}
 	slog.Info("webhook delivered", "channel", channelID, "event", eventType)
 	return nil
+}
+
+func (w *Worker) handleEvaluateAlerts(ctx context.Context, t *asynq.Task) error {
+	var p orgPayload
+	if err := json.Unmarshal(t.Payload(), &p); err != nil {
+		return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
+	}
+	return w.alerts.Evaluate(ctx, p.OrgID)
 }
 
 func (w *Worker) handleFetch(ctx context.Context, t *asynq.Task) error {

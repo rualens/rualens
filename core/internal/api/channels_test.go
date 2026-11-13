@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/rualens/rualens/core/internal/alerts"
 	"github.com/rualens/rualens/core/internal/auth"
 	"github.com/rualens/rualens/core/internal/config"
 	"github.com/rualens/rualens/core/internal/crypto"
@@ -82,7 +83,7 @@ func testServer(t *testing.T, pool *pgxpool.Pool, cfg *config.Config, opts ...fu
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(cfg, pool, nil, box, nil, nil, nil, notify.NewWebhookSender(true))
+	s := New(cfg, pool, nil, box, nil, nil, nil, notify.NewWebhookSender(true), alerts.NewRegistry())
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -111,6 +112,21 @@ func do(t *testing.T, h http.Handler, user uuid.UUID, method, path, body string)
 		}
 	}
 	return rec.Code, out
+}
+
+// doJSON is like do but decodes the response into out.
+func doJSON(t *testing.T, h http.Handler, user uuid.UUID, method, path, body string, out any) (int, string) {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("X-Test-User", user.String())
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code < 300 {
+		if err := json.Unmarshal(rec.Body.Bytes(), out); err != nil {
+			t.Fatalf("%s %s: decode %q: %v", method, path, rec.Body, err)
+		}
+	}
+	return rec.Code, rec.Body.String()
 }
 
 func TestChannels(t *testing.T) {

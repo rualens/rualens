@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/rualens/rualens/core/internal/alerts"
 	"github.com/rualens/rualens/core/internal/api"
 	"github.com/rualens/rualens/core/internal/auth"
 	"github.com/rualens/rualens/core/internal/config"
@@ -151,6 +152,7 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 	jobClient := jobs.NewClient(redisOpt, cfg.SMTP.Enabled())
 	defer jobClient.Close()
 	ingestor := ingest.New(pool, jobClient)
+	alertTypes := alerts.Builtin()
 
 	g, ctx := errgroup.WithContext(ctx)
 	if runAPI {
@@ -162,7 +164,7 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 			return fmt.Errorf("oidc internal url: %w", err)
 		}
 		authn := auth.New(cfg.OIDC.Issuer, cfg.OIDC.ClientID, cfg.OIDC.Audiences, httpClient, pool, settings.New(pool))
-		srv := api.New(cfg, pool, authn, box, jobClient, ingestor, notify.NewMailer(cfg.SMTP), notify.NewWebhookSender(cfg.WebhookAllowPrivate))
+		srv := api.New(cfg, pool, authn, box, jobClient, ingestor, notify.NewMailer(cfg.SMTP), notify.NewWebhookSender(cfg.WebhookAllowPrivate), alertTypes)
 		g.Go(func() error { return srv.ListenAndServe(ctx) })
 	}
 	if runWorker {
@@ -171,11 +173,13 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 			return err
 		}
 		defer enricher.Close()
-		w := jobs.NewWorker(pool, box, ingestor, enricher, notify.NewMailer(cfg.SMTP), notify.NewWebhookSender(cfg.WebhookAllowPrivate))
+		engine := alerts.NewEngine(pool, alertTypes, jobClient, cfg.PublicURL)
+		w := jobs.NewWorker(pool, box, ingestor, enricher, notify.NewMailer(cfg.SMTP),
+			notify.NewWebhookSender(cfg.WebhookAllowPrivate), engine)
 		g.Go(func() error { return w.Run(ctx, redisOpt, cfg.WorkerConcurrency) })
 	}
 	if runScheduler {
-		s := jobs.NewScheduler(pool, jobClient, cfg.SchedulerInterval)
+		s := jobs.NewScheduler(pool, jobClient, cfg.SchedulerInterval, cfg.AlertInterval)
 		g.Go(func() error { return s.Run(ctx) })
 	}
 	slog.Info("rualens started", "command", cmd, "version", version.Version)

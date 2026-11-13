@@ -94,9 +94,11 @@ func (s *Server) createOrg(w http.ResponseWriter, r *http.Request) error {
 			Scan(&org.ID, &org.Name); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'owner')`,
-			org.ID, auth.UserFrom(ctx).ID)
-		return err
+		if _, err := tx.Exec(ctx, `INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'owner')`,
+			org.ID, auth.UserFrom(ctx).ID); err != nil {
+			return err
+		}
+		return s.alerts.EnsureRules(ctx, tx, org.ID)
 	})
 	if err != nil {
 		return err
