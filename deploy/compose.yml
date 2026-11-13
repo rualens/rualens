@@ -26,6 +26,7 @@ x-core: &core
     # Reach Zitadel over the internal network; tokens still carry the public issuer.
     RUALENS_OIDC_INTERNAL_URL: http://zitadel-api:8080
     RUALENS_OIDC_SCOPES: openid profile email offline_access
+    RUALENS_OIDC_GROUPS_CLAIM: ${RUALENS_OIDC_GROUPS_CLAIM:-groups}
     RUALENS_ALLOW_ORG_CREATION: ${RUALENS_ALLOW_ORG_CREATION:-true}
     RUALENS_LOG_LEVEL: ${RUALENS_LOG_LEVEL:-info}
     RUALENS_GEOIP_COUNTRY_DB: ${RUALENS_GEOIP_COUNTRY_DB:-}
