@@ -1,0 +1,149 @@
+[
+  {
+    "key": "google",
+    "name": "Google Workspace / Gmail",
+    "website": "https://workspace.google.com",
+    "forwards": true,
+    "ptr": ["google.com", "googlemail.com"],
+    "asn": [15169],
+    "dkim": ["gappssmtp.com"],
+    "spf_include": "_spf.google.com",
+    "dkim_guide": "https://support.google.com/a/answer/174124"
+  },
+  {
+    "key": "microsoft",
+    "name": "Microsoft 365 / Outlook.com",
+    "website": "https://www.microsoft.com/microsoft-365",
+    "forwards": true,
+    "ptr": ["outlook.com"],
+    "dkim": ["onmicrosoft.com"],
+    "spf_include": "spf.protection.outlook.com",
+    "dkim_guide": "https://learn.microsoft.com/defender-office-365/email-authentication-dkim-configure"
+  },
+  {
+    "key": "amazon-ses",
+    "name": "Amazon SES",
+    "website": "https://aws.amazon.com/ses/",
+    "ptr": ["amazonses.com"],
+    "dkim": ["amazonses.com"],
+    "spf_include": "amazonses.com",
+    "dkim_guide": "https://docs.aws.amazon.com/ses/latest/dg/send-email-authentication-dkim.html"
+  },
+  {
+    "key": "sendgrid",
+    "name": "SendGrid",
+    "website": "https://sendgrid.com",
+    "ptr": ["sendgrid.net"],
+    "asn": [11377],
+    "dkim": ["sendgrid.info"],
+    "spf_include": "sendgrid.net"
+  },
+  {
+    "key": "mailchimp",
+    "name": "Mailchimp / Mandrill",
+    "website": "https://mailchimp.com",
+    "ptr": ["mcsv.net", "rsgsv.net", "mandrillapp.com"],
+    "dkim": ["mcsv.net", "mcdlv.net", "mandrillapp.com"],
+    "spf_include": "servers.mcsv.net"
+  },
+  {
+    "key": "mailgun",
+    "name": "Mailgun",
+    "website": "https://www.mailgun.com",
+    "ptr": ["mailgun.net"],
+    "dkim": ["mailgun.org"],
+    "spf_include": "mailgun.org"
+  },
+  {
+    "key": "postmark",
+    "name": "Postmark",
+    "website": "https://postmarkapp.com",
+    "ptr": ["mtasv.net"],
+    "dkim": ["mtasv.net"],
+    "spf_include": "spf.mtasv.net"
+  },
+  {
+    "key": "sparkpost",
+    "name": "SparkPost",
+    "website": "https://www.sparkpost.com",
+    "ptr": ["sparkpostmail.com"],
+    "dkim": ["sparkpostmail.com"],
+    "spf_include": "_spf.sparkpostmail.com"
+  },
+  {
+    "key": "mailjet",
+    "name": "Mailjet",
+    "website": "https://www.mailjet.com",
+    "ptr": ["mailjet.com"],
+    "spf_include": "spf.mailjet.com"
+  },
+  {
+    "key": "salesforce",
+    "name": "Salesforce",
+    "website": "https://www.salesforce.com",
+    "ptr": ["salesforce.com", "exacttarget.com"],
+    "dkim": ["exacttarget.com"],
+    "spf_include": "_spf.salesforce.com"
+  },
+  {
+    "key": "hubspot",
+    "name": "HubSpot",
+    "website": "https://www.hubspot.com",
+    "ptr": ["hubspotemail.net"],
+    "dkim": ["hubspotemail.net"]
+  },
+  {
+    "key": "zendesk",
+    "name": "Zendesk",
+    "website": "https://www.zendesk.com",
+    "ptr": ["zendesk.com"],
+    "dkim": ["zendesk.com"],
+    "spf_include": "mail.zendesk.com"
+  },
+  {
+    "key": "zoho",
+    "name": "Zoho Mail",
+    "website": "https://www.zoho.com/mail/",
+    "forwards": true,
+    "ptr": ["zoho.com", "zoho.eu"],
+    "spf_include": "zoho.com"
+  },
+  {
+    "key": "proton",
+    "name": "Proton Mail",
+    "website": "https://proton.me/mail",
+    "forwards": true,
+    "ptr": ["protonmail.ch", "proton.ch"],
+    "spf_include": "_spf.protonmail.ch"
+  },
+  {
+    "key": "fastmail",
+    "name": "Fastmail",
+    "website": "https://www.fastmail.com",
+    "forwards": true,
+    "ptr": ["messagingengine.com"],
+    "dkim": ["messagingengine.com"],
+    "spf_include": "spf.messagingengine.com"
+  },
+  {
+    "key": "mimecast",
+    "name": "Mimecast",
+    "website": "https://www.mimecast.com",
+    "forwards": true,
+    "ptr": ["mimecast.com"]
+  },
+  {
+    "key": "proofpoint",
+    "name": "Proofpoint",
+    "website": "https://www.proofpoint.com",
+    "forwards": true,
+    "ptr": ["pphosted.com", "ppe-hosted.com"]
+  },
+  {
+    "key": "barracuda",
+    "name": "Barracuda",
+    "website": "https://www.barracuda.com",
+    "forwards": true,
+    "ptr": ["barracudanetworks.com"]
+  }
+]
