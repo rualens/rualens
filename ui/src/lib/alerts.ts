@@ -16,6 +16,37 @@ export const alertTypes: Record<string, string> = {
 
 export const alertTypeLabel = (type: string) => alertTypes[type] ?? type
 
+/** What each alert type watches, for the rule settings. */
+export const alertDescriptions: Record<string, string> = {
+  new_failing_sender: 'An IP not seen recently sends mail failing DMARC on the last complete day.',
+  pass_rate_drop: "A domain's DMARC pass rate on the last complete day falls below its rate over the previous 7 days.",
+  missing_reports: 'A domain that received aggregate reports stops receiving them.',
+  source_failure: 'A report source keeps failing, e.g. because of expired credentials.',
+  dns_change: 'The DMARC or SPF record of a domain changes, appears or disappears.',
+}
+
+export interface AlertParam {
+  key: string
+  label: string
+  min: number
+  max: number
+}
+
+/** Thresholds of each alert type, matching the params the API validates. */
+export const alertParams: Record<string, AlertParam[]> = {
+  new_failing_sender: [
+    { key: 'min_messages', label: 'Minimum failing messages in a day', min: 1, max: 1_000_000 },
+    { key: 'lookback_days', label: 'Days an IP counts as known', min: 1, max: 365 },
+  ],
+  pass_rate_drop: [
+    { key: 'drop_points', label: 'Minimum drop (percentage points)', min: 1, max: 100 },
+    { key: 'min_messages', label: 'Minimum messages in the day and the week before', min: 1, max: 100_000_000 },
+  ],
+  missing_reports: [{ key: 'days', label: 'Days without reports', min: 1, max: 90 }],
+  source_failure: [{ key: 'hours', label: 'Hours without a successful fetch', min: 1, max: 720 }],
+  dns_change: [{ key: 'hours', label: 'Hours an alert stays open after a change', min: 1, max: 168 }],
+}
+
 /** alertLink returns the view an alert is about: a domain, a source or the report explorer. */
 export function alertLink(orgId: string, a: Alert): string {
   switch (a.type) {
