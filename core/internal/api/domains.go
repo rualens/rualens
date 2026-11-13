@@ -9,8 +9,10 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -98,9 +100,66 @@ func (s *Server) checkDomainDNS(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	id, _ := pathUUID(r, "domainID")
+	sels, err := alerts.DKIMSelectors(r.Context(), s.db, id)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	return writeJSON(w, http.StatusOK, dnscheck.Check(ctx, net.DefaultResolver, name))
+	res := dnscheck.Check(ctx, net.DefaultResolver, name)
+	res.DKIM = make([]dnscheck.DKIMKey, len(sels))
+	var wg sync.WaitGroup
+	for i, sel := range sels {
+		wg.Go(func() { res.DKIM[i] = dnscheck.CheckDKIM(ctx, net.DefaultResolver, name, sel.Selector, sel.Source) })
+	}
+	wg.Wait()
+	return writeJSON(w, http.StatusOK, res)
+}
+
+// selectorRe matches DKIM selectors: DNS labels, possibly several.
+var selectorRe = regexp.MustCompile(`^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?(\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)*$`)
+
+func (s *Server) addDKIMSelector(w http.ResponseWriter, r *http.Request) error {
+	if _, err := s.domainName(r); err != nil {
+		return err
+	}
+	id, _ := pathUUID(r, "domainID")
+	var in struct {
+		Selector string `json:"selector"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	sel := strings.ToLower(strings.TrimSpace(in.Selector))
+	if len(sel) > 253 || !selectorRe.MatchString(sel) {
+		return badRequest("invalid selector")
+	}
+	tag, err := s.db.Exec(r.Context(), `INSERT INTO dkim_selectors (domain_id, selector) VALUES ($1, $2) ON CONFLICT DO NOTHING`, id, sel)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return conflict("selector already added")
+	}
+	return writeJSON(w, http.StatusCreated, alerts.DKIMSelector{Selector: sel, Source: "manual"})
+}
+
+func (s *Server) deleteDKIMSelector(w http.ResponseWriter, r *http.Request) error {
+	if _, err := s.domainName(r); err != nil {
+		return err
+	}
+	id, _ := pathUUID(r, "domainID")
+	tag, err := s.db.Exec(r.Context(), `DELETE FROM dkim_selectors WHERE domain_id = $1 AND selector = $2`,
+		id, strings.ToLower(chi.URLParam(r, "selector")))
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errNotFound
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
 }
 
 type dnsChange struct {

@@ -117,6 +117,24 @@ export interface DNSCheck {
   domain: string
   dmarc: DNSRecordCheck
   spf: DNSRecordCheck
+  dkim: DKIMKey[]
+}
+
+// The DKIM key of a selector: seen in aggregate reports or added by hand.
+export interface DKIMKey {
+  selector: string
+  source: 'reports' | 'manual'
+  records: string[]
+  key_type?: 'rsa' | 'ed25519' | string
+  key_bits?: number
+  testing: boolean
+  revoked: boolean
+  findings: DNSFinding[]
+}
+
+export interface DKIMSelector {
+  selector: string
+  source: 'reports' | 'manual'
 }
 
 export interface IMAPConfig {

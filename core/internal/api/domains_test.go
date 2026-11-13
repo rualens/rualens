@@ -83,3 +83,43 @@ func TestDNSHistory(t *testing.T) {
 		t.Errorf("other org's domain: %d, want 404", code)
 	}
 }
+
+func TestDKIMSelectorEndpoints(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	orgID, users := testOrg(t, pool)
+	h := testServer(t, pool, &config.Config{})
+	var domainID uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO domains (org_id, name) VALUES ($1, 'sel.example') RETURNING id`,
+		orgID).Scan(&domainID); err != nil {
+		t.Fatal(err)
+	}
+	base := "/api/v1/orgs/" + orgID.String() + "/domains/" + domainID.String() + "/dkim-selectors"
+	admin, viewer := users["admin"], users["viewer"]
+
+	if code, _ := do(t, h, viewer, http.MethodPost, base, `{"selector":"s1"}`); code != http.StatusForbidden {
+		t.Errorf("viewer add: %d, want 403", code)
+	}
+	for _, bad := range []string{``, `-x`, `a b`, `x.`, `ünï`} {
+		if code, _ := do(t, h, admin, http.MethodPost, base, `{"selector":"`+bad+`"}`); code != http.StatusBadRequest {
+			t.Errorf("selector %q: %d, want 400", bad, code)
+		}
+	}
+	if code, m := do(t, h, admin, http.MethodPost, base, `{"selector":" Google.2024_A "}`); code != http.StatusCreated ||
+		m["selector"] != "google.2024_a" || m["source"] != "manual" {
+		t.Errorf("add: %d %v", code, m)
+	}
+	if code, _ := do(t, h, admin, http.MethodPost, base, `{"selector":"google.2024_a"}`); code != http.StatusConflict {
+		t.Errorf("duplicate: %d, want 409", code)
+	}
+	if code, _ := do(t, h, admin, http.MethodDelete, base+"/GOOGLE.2024_A", ``); code != http.StatusNoContent {
+		t.Errorf("delete: %d", code)
+	}
+	if code, _ := do(t, h, admin, http.MethodDelete, base+"/google.2024_a", ``); code != http.StatusNotFound {
+		t.Errorf("delete again: %d, want 404", code)
+	}
+	other := "/api/v1/orgs/" + orgID.String() + "/domains/" + uuid.NewString() + "/dkim-selectors"
+	if code, _ := do(t, h, admin, http.MethodPost, other, `{"selector":"s1"}`); code != http.StatusNotFound {
+		t.Errorf("unknown domain: %d, want 404", code)
+	}
+}

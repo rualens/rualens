@@ -36,6 +36,9 @@ type Result struct {
 	Domain string `json:"domain"`
 	DMARC  Record `json:"dmarc"`
 	SPF    Record `json:"spf"`
+	// DKIM lists the keys of the domain's known selectors; Check leaves it
+	// empty, as selectors come from the database.
+	DKIM []DKIMKey `json:"dkim"`
 }
 
 type Resolver interface {
@@ -44,7 +47,7 @@ type Resolver interface {
 
 // Check looks up and evaluates the records of domain.
 func Check(ctx context.Context, r SPFResolver, domain string) Result {
-	res := Result{Domain: domain}
+	res := Result{Domain: domain, DKIM: []DKIMKey{}}
 	res.DMARC = checkDMARC(ctx, r, domain)
 	res.SPF = checkSPF(ctx, r, domain)
 	return res

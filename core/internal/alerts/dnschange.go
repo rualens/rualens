@@ -24,6 +24,7 @@ const TypeDNSChange = "dns_change"
 const (
 	RecordDMARC = "dmarc"
 	RecordSPF   = "spf"
+	RecordDKIM  = "dkim"
 )
 
 // DNSRecord is a DNS record whose changes CheckDNS tracks.
@@ -47,6 +48,50 @@ var dnsRecords = []DNSRecord{
 	{Type: RecordSPF, Label: "SPF", Lookup: func(ctx context.Context, r dnscheck.Resolver, domain, _ string) ([]string, error) {
 		return dnscheck.SPFRecords(ctx, r, domain)
 	}},
+	{Type: RecordDKIM, Label: "DKIM", Lookup: dnscheck.DKIMRecords,
+		Names: func(ctx context.Context, db *pgxpool.Pool, domainID uuid.UUID) ([]string, error) {
+			sels, err := DKIMSelectors(ctx, db, domainID)
+			names := make([]string, len(sels))
+			for i, s := range sels {
+				names[i] = s.Selector
+			}
+			return names, err
+		}},
+}
+
+// DKIMSelector is a DKIM selector of a domain and where it comes from:
+// "reports" or "manual".
+type DKIMSelector struct {
+	Selector string `json:"selector"`
+	Source   string `json:"source"`
+}
+
+// dkimSelectorWindow is how far back aggregate reports are searched for
+// selectors in use.
+const dkimSelectorWindow = 90 * 24 * time.Hour
+
+// DKIMSelectors returns the selectors of a domain: those added by hand and
+// those receivers saw in signatures of the domain in recent reports.
+func DKIMSelectors(ctx context.Context, db *pgxpool.Pool, domainID uuid.UUID) ([]DKIMSelector, error) {
+	rows, err := db.Query(ctx, `
+		SELECT selector, 'manual' FROM dkim_selectors WHERE domain_id = $1
+		UNION ALL
+		SELECT DISTINCT lower(res->>'selector'), 'reports'
+		FROM aggregate_reports ar
+		JOIN domains d ON d.id = ar.domain_id
+		JOIN aggregate_records rec ON rec.report_id = ar.id
+		CROSS JOIN LATERAL jsonb_array_elements(rec.dkim_results) res
+		WHERE ar.domain_id = $1 AND ar.date_end > now() - make_interval(secs => $2)
+			AND lower(res->>'domain') = lower(d.name) AND coalesce(res->>'selector', '') <> ''
+			AND NOT EXISTS (SELECT 1 FROM dkim_selectors m WHERE m.domain_id = $1 AND m.selector = lower(res->>'selector'))
+		ORDER BY 1`, domainID, dkimSelectorWindow.Seconds())
+	if err != nil {
+		return nil, fmt.Errorf("dkim selectors: %w", err)
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (DKIMSelector, error) {
+		var s DKIMSelector
+		return s, row.Scan(&s.Selector, &s.Source)
+	})
 }
 
 // DNSRecordLabel returns the label of a record type.

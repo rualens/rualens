@@ -113,6 +113,8 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.Get("/domains/{domainID}/dns", s.handle(s.checkDomainDNS))
 				r.Get("/domains/{domainID}/dns/history", s.handle(s.dnsHistory))
 				r.Get("/domains/{domainID}/spf", s.handle(s.analyzeDomainSPF))
+				r.With(requireRole(roleAdmin)).Post("/domains/{domainID}/dkim-selectors", s.handle(s.addDKIMSelector))
+				r.With(requireRole(roleAdmin)).Delete("/domains/{domainID}/dkim-selectors/{selector}", s.handle(s.deleteDKIMSelector))
 
 				r.Get("/sources", s.handle(s.listSources))
 				r.With(requireRole(roleAdmin)).Post("/sources", s.handle(s.createSource))

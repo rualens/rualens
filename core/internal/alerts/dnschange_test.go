@@ -193,3 +193,48 @@ func TestDNSChange(t *testing.T) {
 		t.Errorf("after a further change: firing = %v", got)
 	}
 }
+
+func TestDKIMSelectors(t *testing.T) {
+	f := newStatsFixture(t)
+	ctx := context.Background()
+	id := f.domain("dkim.example")
+	report := func(daysAgo int, results string) {
+		t.Helper()
+		var reportID uuid.UUID
+		if err := f.pool.QueryRow(ctx, `
+			INSERT INTO aggregate_reports (org_id, domain_id, reporter_org, report_id, date_begin, date_end,
+				policy_domain, record_count, message_count, compliant_count, raw)
+			VALUES ($1, $2, 'google.com', $3, now() - make_interval(days => $4 + 1), now() - make_interval(days => $4),
+				'dkim.example', 1, 1, 1, '\x00') RETURNING id`, f.orgID, id, uuid.NewString(), daysAgo).Scan(&reportID); err != nil {
+			t.Fatal(err)
+		}
+		f.exec(`INSERT INTO aggregate_records (report_id, source_ip, count, disposition, dkim_aligned, spf_aligned, dkim_results)
+			VALUES ($1, '192.0.2.1', 1, 'none', true, true, $2)`, reportID, results)
+	}
+	// Selectors of the domain itself, not of third parties or old reports.
+	report(1, `[{"domain":"DKIM.example","selector":"S1","result":"pass"},{"domain":"esp.example","selector":"x","result":"pass"}]`)
+	report(2, `[{"domain":"dkim.example","selector":"s2","result":"fail"},{"domain":"dkim.example","result":"none"}]`)
+	report(200, `[{"domain":"dkim.example","selector":"old","result":"pass"}]`)
+	f.exec(`INSERT INTO dkim_selectors (domain_id, selector) VALUES ($1, 'manual1'), ($1, 's2')`, id)
+
+	sels, err := DKIMSelectors(ctx, f.pool, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, s := range sels {
+		got = append(got, s.Selector+"/"+s.Source)
+	}
+	if want := "manual1/manual s1/reports s2/manual"; strings.Join(got, " ") != want {
+		t.Errorf("selectors = %v, want %s", got, want)
+	}
+
+	// CheckDNS snapshots the key of each selector.
+	r := fakeResolver{"s1._domainkey.dkim.example": {"v=DKIM1; p=abc"}}
+	if err := CheckDNS(ctx, f.pool, r, id); err != nil {
+		t.Fatal(err)
+	}
+	if snaps := strings.Join(f.snapshots(id), " "); snaps != "dmarc= spf= dkim:manual1= dkim:s1=v=DKIM1; p=abc dkim:s2=" {
+		t.Errorf("snapshots = %s", snaps)
+	}
+}
