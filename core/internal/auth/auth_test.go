@@ -202,4 +202,20 @@ func TestAuthenticate(t *testing.T) {
 		Scan(&role, &source); err != nil || role != "admin" || source != "idp" {
 		t.Errorf("membership = %q/%q, %v", role, source, err)
 	}
+
+	// A token issued after the last sync applies its groups at once.
+	sub = uuid.NewString()
+	claims := map[string]any{"sub": sub, "aud": "client-id", "email": "dan@contoso.com"}
+	if u, err = newAuth(true).Authenticate(ctx, p.token(t, claims)); err != nil {
+		t.Fatal(err)
+	}
+	claims["groups"] = []string{"secops"}
+	claims["iat"] = time.Now().Add(2 * time.Second).Unix()
+	if _, err := newAuth(true).Authenticate(ctx, p.token(t, claims)); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2`, orgID, u.ID).
+		Scan(&role); err != nil || role != "admin" {
+		t.Errorf("membership after a new token = %q, %v", role, err)
+	}
 }

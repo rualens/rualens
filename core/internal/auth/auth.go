@@ -27,7 +27,9 @@ import (
 // ErrUnauthenticated is returned for missing, invalid or expired tokens.
 var ErrUnauthenticated = errors.New("auth: unauthenticated")
 
-// resyncAfter controls how often profile data is refreshed from userinfo.
+// resyncAfter controls how often profile data is refreshed from userinfo. A
+// token issued after the last sync (a new sign-in or refresh) is synced at
+// once, so changed groups apply without waiting.
 const resyncAfter = time.Hour
 
 // User is an authenticated user.
@@ -145,7 +147,7 @@ func (a *Authenticator) Authenticate(ctx context.Context, rawToken string) (*Use
 	case errors.Is(err, pgx.ErrNoRows):
 	case err != nil:
 		return nil, fmt.Errorf("auth: load user: %w", err)
-	case time.Since(syncedAt) < resyncAfter:
+	case time.Since(syncedAt) < resyncAfter && !tok.IssuedAt.After(syncedAt):
 		return &u, nil
 	}
 	return a.sync(ctx, provider, tok, rawToken)
