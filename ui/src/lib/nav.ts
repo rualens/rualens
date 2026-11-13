@@ -1,4 +1,4 @@
-import { Bell, FileWarning, Globe, Inbox, LayoutDashboard, ScrollText, Settings, Upload, type LucideIcon } from 'lucide-react'
+import { Bell, FileWarning, Globe, Inbox, LayoutDashboard, ScrollText, Send, Settings, Upload, type LucideIcon } from 'lucide-react'
 
 export interface NavItem {
   /** Path segment under /o/:orgId; empty for the dashboard. */
@@ -16,6 +16,7 @@ export const nav: NavItem[] = [
   { to: 'reports', label: 'Aggregate reports', icon: ScrollText, detail: 'Report' },
   { to: 'forensic', label: 'Failure reports', icon: FileWarning, detail: 'Failure report' },
   { to: 'domains', label: 'Domains', icon: Globe },
+  { to: 'senders', label: 'Senders', icon: Send },
   { to: 'sources', label: 'Sources', icon: Inbox },
   { to: 'upload', label: 'Upload', icon: Upload, admin: true },
   { to: 'settings', label: 'Settings', icon: Settings },

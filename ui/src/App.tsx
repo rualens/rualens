@@ -13,6 +13,7 @@ import ForensicPage from './pages/Forensic'
 import ForensicDetailPage from './pages/ForensicDetail'
 import ReportDetailPage from './pages/ReportDetail'
 import ReportsPage from './pages/Reports'
+import SendersPage from './pages/Senders'
 import SettingsPage from './pages/Settings'
 import SourcesPage from './pages/Sources'
 import UploadPage from './pages/Upload'
@@ -55,6 +56,7 @@ export default function App() {
         <Route path="forensic/:reportId" element={<ForensicDetailPage />} />
         <Route path="domains" element={<DomainsPage />} />
         <Route path="domains/:domainId" element={<DomainDetailPage />} />
+        <Route path="senders" element={<SendersPage />} />
         <Route path="sources" element={<SourcesPage />} />
         <Route path="upload" element={<UploadPage />} />
         <Route path="settings" element={<SettingsPage />} />
