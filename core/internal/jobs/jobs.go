@@ -23,6 +23,7 @@ const (
 	// TypeDeliverWebhook retries with exponential backoff (see retryDelay).
 	TypeDeliverWebhook = "webhook:deliver"
 	TypeEvaluateAlerts = "alerts:evaluate"
+	TypeCheckDNS       = "dns:check"
 
 	queueDefault = "default"
 	queueLow     = "low"
@@ -45,6 +46,10 @@ type webhookPayload struct {
 
 type orgPayload struct {
 	OrgID uuid.UUID `json:"org_id"`
+}
+
+type domainPayload struct {
+	DomainID uuid.UUID `json:"domain_id"`
 }
 
 type enrichPayload struct {
@@ -156,6 +161,21 @@ func (c *Client) EnqueueEvaluateAlerts(ctx context.Context, orgID uuid.UUID) err
 	)
 	if err != nil && !errors.Is(err, asynq.ErrDuplicateTask) {
 		return fmt.Errorf("jobs: enqueue alert evaluation: %w", err)
+	}
+	return nil
+}
+
+// EnqueueCheckDNS schedules a check of a domain's DMARC and SPF records.
+func (c *Client) EnqueueCheckDNS(ctx context.Context, domainID uuid.UUID) error {
+	payload, _ := json.Marshal(domainPayload{DomainID: domainID})
+	_, err := c.c.EnqueueContext(ctx, asynq.NewTask(TypeCheckDNS, payload),
+		asynq.Queue(queueLow),
+		asynq.Unique(time.Hour),
+		asynq.MaxRetry(2),
+		asynq.Timeout(2*time.Minute),
+	)
+	if err != nil && !errors.Is(err, asynq.ErrDuplicateTask) {
+		return fmt.Errorf("jobs: enqueue dns check: %w", err)
 	}
 	return nil
 }

@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - New failing sender alert: an IP not seen in the previous 30 days sends mail failing DMARC.
 - Pass rate drop alert: a domain's DMARC pass rate falls at least 10 points below its average of the previous week.
 - Missing reports alert: a domain that received aggregate reports gets none for 3 days.
+- DNS record change alert: the DMARC or SPF record of a domain changes, appears or disappears. Records are checked every 6 hours (`RUALENS_DNS_CHECK_INTERVAL`) and each change is kept, as the base of a future change history.
 - Source failure alert: a report source has been failing for 24 hours, e.g. an IMAP mailbox with expired credentials. Sources now report when they last fetched successfully.
 - Container images for amd64 and arm64 published to `ghcr.io/rualens/rualens-core` and `ghcr.io/rualens/rualens-ui` on each release, tagged with the version (`0.2.0`), the minor series (`0.2`) and `latest`.
 

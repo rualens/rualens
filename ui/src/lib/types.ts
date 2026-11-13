@@ -205,6 +205,16 @@ export interface SourceFailureDetails {
   last_success_at: string | null
 }
 
+export interface DNSChangeDetails {
+  domain_id: string
+  domain: string
+  record_type: 'dmarc' | 'spf'
+  // Empty when no record was or is published.
+  previous: string[]
+  current: string[]
+  changed_at: string
+}
+
 export interface Page<T> {
   items: T[]
   total: number

@@ -67,7 +67,7 @@ func NewRegistry(evaluators ...Evaluator) *Registry {
 
 // Builtin returns a registry with every alert type RuaLens implements.
 func Builtin() *Registry {
-	return NewRegistry(newFailingSender{}, passRateDrop{}, missingReports{}, sourceFailure{})
+	return NewRegistry(newFailingSender{}, passRateDrop{}, missingReports{}, sourceFailure{}, dnsChange{})
 }
 
 // Get returns the evaluator of an alert type.

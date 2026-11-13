@@ -10,18 +10,19 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Scheduler enqueues fetches for sources whose poll interval has elapsed and
-// alert evaluations for organizations. Several schedulers may run
-// concurrently: due rows are claimed with SKIP LOCKED.
+// Scheduler enqueues fetches for sources whose poll interval has elapsed,
+// alert evaluations for organizations and DNS checks for domains. Several
+// schedulers may run concurrently: due rows are claimed with SKIP LOCKED.
 type Scheduler struct {
 	db            *pgxpool.Pool
 	client        *Client
 	interval      time.Duration
 	alertInterval time.Duration
+	dnsInterval   time.Duration
 }
 
-func NewScheduler(db *pgxpool.Pool, client *Client, interval, alertInterval time.Duration) *Scheduler {
-	return &Scheduler{db: db, client: client, interval: interval, alertInterval: alertInterval}
+func NewScheduler(db *pgxpool.Pool, client *Client, interval, alertInterval, dnsInterval time.Duration) *Scheduler {
+	return &Scheduler{db: db, client: client, interval: interval, alertInterval: alertInterval, dnsInterval: dnsInterval}
 }
 
 func (s *Scheduler) Run(ctx context.Context) error {
@@ -80,6 +81,27 @@ func (s *Scheduler) tick(ctx context.Context) error {
 	}
 	if len(orgs) > 0 {
 		slog.Debug("scheduled alert evaluations", "count", len(orgs))
+	}
+
+	domains, err := s.claim(ctx, `
+		UPDATE domains SET dns_next_at = now() + make_interval(secs => $1)
+		WHERE id IN (
+			SELECT id FROM domains
+			WHERE dns_next_at <= now()
+			ORDER BY dns_next_at
+			LIMIT 200
+			FOR UPDATE SKIP LOCKED)
+		RETURNING id`, s.dnsInterval.Seconds())
+	if err != nil {
+		return err
+	}
+	for _, id := range domains {
+		if err := s.client.EnqueueCheckDNS(ctx, id); err != nil {
+			return err
+		}
+	}
+	if len(domains) > 0 {
+		slog.Debug("scheduled dns checks", "count", len(domains))
 	}
 	return nil
 }

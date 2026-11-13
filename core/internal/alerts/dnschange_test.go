@@ -1,0 +1,148 @@
+package alerts
+
+import (
+	"context"
+	"net"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+)
+
+// fakeResolver answers TXT lookups from a map; names mapped to nil fail
+// with a temporary error, missing names do not exist.
+type fakeResolver map[string][]string
+
+func (f fakeResolver) LookupTXT(_ context.Context, name string) ([]string, error) {
+	v, ok := f[name]
+	switch {
+	case !ok:
+		return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
+	case v == nil:
+		return nil, &net.DNSError{Err: "server misbehaving", Name: name, IsTemporary: true}
+	}
+	return v, nil
+}
+
+func (f *statsFixture) snapshots(domainID uuid.UUID) []string {
+	f.t.Helper()
+	rows, err := f.pool.Query(context.Background(),
+		`SELECT record_type || '=' || array_to_string(records, '|') FROM dns_snapshots WHERE domain_id = $1 ORDER BY id`, domainID)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			f.t.Fatal(err)
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func TestCheckDNS(t *testing.T) {
+	f := newStatsFixture(t)
+	ctx := context.Background()
+	id := f.domain("example.com")
+	r := fakeResolver{
+		"_dmarc.example.com": {"v=DMARC1; p=none; rua=mailto:d@example.com"},
+		"example.com":        {"v=spf1 include:b.example -all", "google-site-verification=x"},
+	}
+	check := func(wantErr bool, want ...string) {
+		t.Helper()
+		if err := CheckDNS(ctx, f.pool, r, id); (err != nil) != wantErr {
+			t.Fatalf("CheckDNS error = %v, want error %v", err, wantErr)
+		}
+		got := f.snapshots(id)
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Fatalf("snapshots:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	}
+	dmarc1 := "dmarc=v=DMARC1; p=none; rua=mailto:d@example.com"
+	spf1 := "spf=v=spf1 include:b.example -all"
+
+	// Initial values, then no change.
+	check(false, dmarc1, spf1)
+	check(false, dmarc1, spf1)
+
+	// A changed record adds a snapshot; transient errors add nothing.
+	r["_dmarc.example.com"] = []string{"v=DMARC1; p=reject; rua=mailto:d@example.com"}
+	r["example.com"] = nil
+	dmarc2 := "dmarc=v=DMARC1; p=reject; rua=mailto:d@example.com"
+	check(true, dmarc1, spf1, dmarc2)
+
+	// Order does not matter; a removed record is a change.
+	r["example.com"] = []string{"v=spf1 include:a.example -all", "v=spf1 include:b.example -all"}
+	check(false, dmarc1, spf1, dmarc2, "spf=v=spf1 include:a.example -all|v=spf1 include:b.example -all")
+	r["example.com"] = []string{"v=spf1 include:b.example -all", "v=spf1 include:a.example -all"}
+	delete(r, "_dmarc.example.com")
+	check(false, dmarc1, spf1, dmarc2, "spf=v=spf1 include:a.example -all|v=spf1 include:b.example -all", "dmarc=")
+
+	// Deleted domains are ignored.
+	if err := CheckDNS(ctx, f.pool, r, uuid.New()); err != nil {
+		t.Errorf("CheckDNS of a missing domain: %v", err)
+	}
+}
+
+func TestDNSChange(t *testing.T) {
+	f := newStatsFixture(t)
+	snapshot := func(domainID uuid.UUID, typ string, hoursAgo int, records ...string) {
+		t.Helper()
+		if records == nil {
+			records = []string{}
+		}
+		f.exec(`INSERT INTO dns_snapshots (domain_id, record_type, records, checked_at)
+			VALUES ($1, $2, $3, now() - make_interval(hours => $4))`, domainID, typ, records, hoursAgo)
+	}
+	changed := f.domain("changed.example")
+	snapshot(changed, RecordDMARC, 100, "v=DMARC1; p=none")
+	snapshot(changed, RecordDMARC, 2, "v=DMARC1; p=reject")
+	snapshot(changed, RecordSPF, 100, "v=spf1 -all") // initial only
+	removed := f.domain("removed.example")
+	snapshot(removed, RecordSPF, 100, "v=spf1 -all")
+	snapshot(removed, RecordSPF, 1)
+	old := f.domain("old.example")
+	snapshot(old, RecordDMARC, 100, "v=DMARC1; p=none")
+	snapshot(old, RecordDMARC, 30, "v=DMARC1; p=reject")
+	fresh := f.domain("fresh.example")
+	snapshot(fresh, RecordDMARC, 1, "v=DMARC1; p=none") // first check
+
+	ev := dnsChange{}
+	got := f.evaluate(ev, `{}`)
+	if len(got) != 2 {
+		t.Fatalf("firing = %v, want changed and removed", got)
+	}
+	var dmarcChange, spfRemoval Firing
+	for _, x := range got {
+		switch {
+		case strings.HasPrefix(x.Subject, changed.String()+":dmarc:"):
+			dmarcChange = x
+		case strings.HasPrefix(x.Subject, removed.String()+":spf:"):
+			spfRemoval = x
+		}
+	}
+	d := dmarcChange.Details.(DNSChangeDetails)
+	if dmarcChange.Summary != "DMARC record of changed.example changed" || d.Domain != "changed.example" ||
+		strings.Join(d.Previous, "") != "v=DMARC1; p=none" || strings.Join(d.Current, "") != "v=DMARC1; p=reject" {
+		t.Errorf("dmarc change = %+v", dmarcChange)
+	}
+	if d := spfRemoval.Details.(DNSChangeDetails); spfRemoval.Summary != "SPF record of removed.example was removed" ||
+		len(d.Current) != 0 || d.Current == nil {
+		t.Errorf("spf removal = %+v", spfRemoval)
+	}
+
+	// A longer window includes the older change.
+	if got := f.evaluate(ev, `{"hours":48}`); len(got) != 3 {
+		t.Errorf("hours 48: firing = %v", got)
+	}
+
+	// A further change replaces the alert.
+	snapshot(changed, RecordDMARC, 0, "v=DMARC1; p=quarantine")
+	got = f.evaluate(ev, `{}`)
+	if len(got) != 2 || got[dmarcChange.Subject].Subject != "" {
+		t.Errorf("after a further change: firing = %v", got)
+	}
+}

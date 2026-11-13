@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"net"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/rualens/rualens/core/internal/alerts"
 	"github.com/rualens/rualens/core/internal/crypto"
+	"github.com/rualens/rualens/core/internal/dnscheck"
 	"github.com/rualens/rualens/core/internal/enrich"
 	"github.com/rualens/rualens/core/internal/ingest"
 	"github.com/rualens/rualens/core/internal/notify"
@@ -34,12 +36,13 @@ type Worker struct {
 	mailer   *notify.Mailer
 	webhooks *notify.WebhookSender
 	alerts   *alerts.Engine
+	resolver dnscheck.Resolver
 }
 
 func NewWorker(db *pgxpool.Pool, box *crypto.Box, ingestor *ingest.Ingestor, enricher *enrich.Enricher,
 	mailer *notify.Mailer, webhooks *notify.WebhookSender, alerts *alerts.Engine) *Worker {
 	return &Worker{db: db, box: box, ingestor: ingestor, enricher: enricher, mailer: mailer, webhooks: webhooks,
-		alerts: alerts}
+		alerts: alerts, resolver: net.DefaultResolver}
 }
 
 // Run processes tasks until ctx is cancelled.
@@ -60,6 +63,7 @@ func (w *Worker) Run(ctx context.Context, opt asynq.RedisConnOpt, concurrency in
 	mux.HandleFunc(TypeSendEmail, w.handleSendEmail)
 	mux.HandleFunc(TypeDeliverWebhook, w.handleDeliverWebhook)
 	mux.HandleFunc(TypeEvaluateAlerts, w.handleEvaluateAlerts)
+	mux.HandleFunc(TypeCheckDNS, w.handleCheckDNS)
 
 	if err := srv.Start(mux); err != nil {
 		return fmt.Errorf("jobs: start worker: %w", err)
@@ -176,6 +180,14 @@ func (w *Worker) handleEvaluateAlerts(ctx context.Context, t *asynq.Task) error 
 		return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
 	}
 	return w.alerts.Evaluate(ctx, p.OrgID)
+}
+
+func (w *Worker) handleCheckDNS(ctx context.Context, t *asynq.Task) error {
+	var p domainPayload
+	if err := json.Unmarshal(t.Payload(), &p); err != nil {
+		return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
+	}
+	return alerts.CheckDNS(ctx, w.db, w.resolver, p.DomainID)
 }
 
 func (w *Worker) handleFetch(ctx context.Context, t *asynq.Task) error {
