@@ -21,6 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Role mapping from identity provider groups: owners map groups to organization roles (`/group-mappings` API), and memberships follow the groups read from `RUALENS_OIDC_GROUPS_CLAIM` at sign-in. Manual memberships and the last owner are never changed.
 - Settings: a "Group mappings" section lists the groups mapped to roles (editable by owners), and the members list marks memberships that come from a group, which cannot be edited by hand.
 
+- HTTPS with your own certificate (`PROXY_TLS=custom`, files in `deploy/certs`) or one signed by a local certificate authority (`PROXY_TLS=internal`), besides Let's Encrypt. The HTTPS port is published from `PROXY_HTTPS_PORT`, so no override file is needed.
+
 ### Changed
 
 - Mailbox sources with a folder to move processed messages to now move only messages that contain a report; other messages stay in place.

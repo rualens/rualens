@@ -17,36 +17,41 @@ Chrome, Firefox and Safari resolve `*.localhost` to `127.0.0.1`. If yours does n
 
 ## Production with HTTPS
 
-You need two DNS names pointing to the server, for example `dmarc.example.com` and `auth.example.com`, and ports 80 and 443 open.
+You need two DNS names pointing to the server, for example `dmarc.example.com` and `auth.example.com`. Set the URLs and the matching Zitadel settings in `deploy/.env`:
 
-1. Edit `deploy/.env`:
+```sh
+RUALENS_PUBLIC_URL=https://dmarc.example.com
+AUTH_PUBLIC_URL=https://auth.example.com
+PROXY_HTTP_PORT=80
+PROXY_HTTPS_PORT=443
+ZITADEL_DOMAIN=auth.example.com
+ZITADEL_EXTERNALPORT=443
+ZITADEL_EXTERNALSECURE=true
+ZITADEL_PUBLIC_SCHEME=https
+RUALENS_ADMIN_EMAIL=you@example.com
+```
 
-   ```sh
-   RUALENS_PUBLIC_URL=https://dmarc.example.com
-   AUTH_PUBLIC_URL=https://auth.example.com
-   ZITADEL_DOMAIN=auth.example.com
-   ZITADEL_EXTERNALPORT=443
-   ZITADEL_EXTERNALSECURE=true
-   ZITADEL_PUBLIC_SCHEME=https
-   RUALENS_ADMIN_EMAIL=you@example.com
-   ```
+`PROXY_HTTPS_PORT` must be the port of the URLs (443 when they have none); plain HTTP on `PROXY_HTTP_PORT` redirects to HTTPS. Then choose where the certificates come from with `PROXY_TLS` and run `docker compose up -d`.
 
-2. Publish ports 80 and 443 instead of 8080. Create `deploy/compose.override.yml`:
+| `PROXY_TLS` | Certificates |
+|---|---|
+| `auto` (default) | Caddy obtains and renews them from Let's Encrypt. The names must be public and ports 80 or 443 reachable from the internet. |
+| `internal` | Signed by a local certificate authority that Caddy creates and keeps in the `caddy-data` volume. For internal networks and testing; browsers warn until you trust its root certificate. |
+| `custom` | Your own certificate: put the full chain in `deploy/certs/cert.pem` and the key in `deploy/certs/key.pem`. It must cover both host names (a SAN or wildcard certificate). After renewing it, run `docker compose restart proxy`. |
 
-   ```yaml
-   services:
-     proxy:
-       ports: !override
-         - 80:80
-         - 443:443
-         - 443:443/udp
-   ```
+To trust the local authority of `internal`, export its root certificate and install it on the devices that open RuaLens:
 
-   Caddy obtains and renews certificates automatically.
+```sh
+docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt rualens-root.crt
+# macOS:
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain rualens-root.crt
+```
 
-3. Start the stack with `docker compose up -d`.
+On Windows, import it into "Trusted Root Certification Authorities"; on Linux, copy it to `/usr/local/share/ca-certificates/` and run `update-ca-certificates`. The root stays the same as long as the `caddy-data` volume is kept.
 
-The Zitadel settings (domain, port, secure) are applied when the instance is first created and must match `AUTH_PUBLIC_URL`. If you change them later, Zitadel answers "Instance not found"; see the Zitadel documentation on custom domains.
+To try HTTPS locally, use `https://localhost:8443` and `https://auth.localhost:8443` with `PROXY_HTTPS_PORT=8443`, `ZITADEL_EXTERNALPORT=8443`, `ZITADEL_EXTERNALSECURE=true`, `ZITADEL_PUBLIC_SCHEME=https` and `PROXY_TLS=internal`.
+
+`ZITADEL_DOMAIN` is fixed when the Zitadel instance is first created and must match the host of `AUTH_PUBLIC_URL`. Switching an existing stack from HTTP to HTTPS on the same host names only needs the settings above; changing the host name later makes Zitadel answer "Instance not found" (see the Zitadel documentation on custom domains).
 
 ### Behind an existing reverse proxy
 
@@ -226,6 +231,8 @@ Organization owners can grant roles to the groups of the identity provider under
 
 | Variable | Default | Description |
 |---|---|---|
+| `PROXY_TLS` | `auto` | Compose: certificates for `https://` URLs: `auto`, `internal` or `custom` |
+| `PROXY_HTTP_PORT` / `PROXY_HTTPS_PORT` | `8080` / `8443` | Compose: host port of plain HTTP and port of the `https://` URLs |
 | `RUALENS_DATABASE_URL` | – | PostgreSQL connection string |
 | `RUALENS_REDIS_URL` | `redis://localhost:6379/0` | Valkey/Redis URL for the job queue |
 | `RUALENS_ENCRYPTION_KEY` | – | 32 bytes, base64 encoded; encrypts source credentials |
