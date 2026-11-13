@@ -4,9 +4,12 @@ import (
 	"context"
 	"net/netip"
 	"os"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/rualens/rualens/core/internal/db"
@@ -126,5 +129,103 @@ func TestIngestForensicAndInvalid(t *testing.T) {
 	}
 	if len(out) != 1 || out[0].Status != StatusInvalid || out[0].NoReport {
 		t.Fatalf("outcomes = %+v", out)
+	}
+}
+
+const failuresReport = `<?xml version="1.0"?>
+<feedback>
+  <report_metadata><org_name>receiver.example</org_name><report_id>failures-1</report_id>
+    <date_range><begin>1730419200</begin><end>1730505599</end></date_range></report_metadata>
+  <policy_published><domain>failures.example</domain><p>none</p></policy_published>
+  <record><row><source_ip>192.0.2.21</source_ip><count>7</count>
+      <policy_evaluated><disposition>none</disposition><dkim>fail</dkim><spf>fail</spf></policy_evaluated></row>
+    <identifiers><header_from>failures.example</header_from></identifiers>
+    <auth_results><dkim><domain>esp.example</domain><result>pass</result></dkim>
+      <spf><domain>bounce.esp.example</domain><result>softfail</result></spf></auth_results></record>
+  <record><row><source_ip>192.0.2.22</source_ip><count>5</count>
+      <policy_evaluated><disposition>none</disposition><dkim>fail</dkim><spf>fail</spf>
+        <reason><type>Forwarded</type></reason></policy_evaluated></row>
+    <identifiers><header_from>failures.example</header_from></identifiers>
+    <auth_results><spf><domain>forwarder.example</domain><result>pass</result></spf></auth_results></record>
+  <record><row><source_ip>192.0.2.23</source_ip><count>3</count>
+      <policy_evaluated><disposition>none</disposition><dkim>fail</dkim><spf>fail</spf></policy_evaluated></row>
+    <identifiers><header_from>failures.example</header_from></identifiers>
+    <auth_results><spf><domain>failures.example</domain><result>fail</result></spf></auth_results></record>
+  <record><row><source_ip>192.0.2.24</source_ip><count>2</count>
+      <policy_evaluated><disposition>none</disposition><dkim>pass</dkim><spf>fail</spf></policy_evaluated></row>
+    <identifiers><header_from>failures.example</header_from></identifiers>
+    <auth_results><dkim><domain>failures.example</domain><result>pass</result></dkim></auth_results></record>
+</feedback>`
+
+// TestFailureDetail checks the rollup records whether DKIM and SPF passed
+// unaligned and the override reason, and that the backfill of migration
+// 00016 rebuilds the same rows from the stored records.
+func TestFailureDetail(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+
+	var orgID uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO organizations (name) VALUES ('test') RETURNING id`).Scan(&orgID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = $1`, orgID) })
+	if _, err := New(pool, &recordingEnqueuer{}).Ingest(ctx, orgID, nil, "report.xml", []byte(failuresReport)); err != nil {
+		t.Fatal(err)
+	}
+
+	rollup := func(q interface {
+		Query(context.Context, string, ...any) (pgx.Rows, error)
+	}) []string {
+		t.Helper()
+		rows, err := q.Query(ctx, `
+			SELECT format('%s %s/%s %s/%s %s %s', host(source_ip), dkim_aligned, spf_aligned, dkim_pass, spf_pass, override, messages)
+			FROM daily_stats WHERE org_id = $1 ORDER BY source_ip`, orgID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	want := []string{
+		"192.0.2.21 f/f t/f  7",
+		"192.0.2.22 f/f f/t forwarded 5",
+		"192.0.2.23 f/f f/f  3",
+		"192.0.2.24 t/f t/f  2",
+	}
+	if got := rollup(pool); !slices.Equal(got, want) {
+		t.Errorf("rollup = %q, want %q", got, want)
+	}
+
+	// Run the backfill in a transaction that is rolled back.
+	up, err := os.ReadFile("../db/migrations/00016_daily_stats_failure_detail.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	upSQL, _, _ := strings.Cut(string(up), "-- +goose Down")
+	var backfill string
+	for stmt := range strings.SplitSeq(upSQL, ";") {
+		if s := strings.TrimSpace(stmt); strings.HasPrefix(s, "INSERT INTO daily_stats") {
+			backfill = s
+		}
+	}
+	if backfill == "" {
+		t.Fatal("backfill statement not found")
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `DELETE FROM daily_stats`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, backfill); err != nil {
+		t.Fatal(err)
+	}
+	if got := rollup(tx); !slices.Equal(got, want) {
+		t.Errorf("backfill = %q, want %q", got, want)
 	}
 }

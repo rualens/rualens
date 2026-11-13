@@ -462,6 +462,18 @@ export interface StatsSummary {
   reports: number
   reporters: number
   forensic: number
+  failures: FailureClasses
+}
+
+// Messages failing DMARC by likely cause.
+export interface FailureClasses {
+  // Approved senders, or known providers authenticating for their own domain only.
+  misconfiguration: number
+  // Forwarded or mailing list mail, or relayed by a forwarding service.
+  forwarding: number
+  // Unapproved, unknown servers passing neither DKIM nor SPF.
+  spoofing: number
+  unknown: number
 }
 
 export interface TimeseriesPoint {
@@ -487,6 +499,7 @@ export interface SourceStat {
   compliant: number
   dkim_aligned: number
   spf_aligned: number
+  failures: FailureClasses
 }
 
 export interface DomainStat {
@@ -520,6 +533,7 @@ export interface SenderCounts {
   spf_aligned: number
   // Messages from approved servers.
   approved: number
+  failures: FailureClasses
 }
 
 export interface SenderIP extends SenderCounts {

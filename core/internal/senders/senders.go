@@ -61,6 +61,8 @@ type Counts struct {
 	SPFAligned  int64 `json:"spf_aligned"`
 	// Approved counts the messages from approved senders.
 	Approved int64 `json:"approved"`
+	// Failures splits the messages failing DMARC by likely cause.
+	Failures Failures `json:"failures"`
 }
 
 func (c *Counts) add(o Counts) {
@@ -69,6 +71,7 @@ func (c *Counts) add(o Counts) {
 	c.DKIMAligned += o.DKIMAligned
 	c.SPFAligned += o.SPFAligned
 	c.Approved += o.Approved
+	c.Failures.add(o.Failures)
 }
 
 // IP is one sending server of a sender.
@@ -128,16 +131,18 @@ func Inventory(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter)
 	}
 	rows, err := db.Query(ctx, `
 		SELECT st.domain_id, st.source_ip, coalesce(i.ptr, ''), i.asn, coalesce(i.as_org, ''), coalesce(i.country, ''),
-			coalesce(i.provider, ''), st.messages, st.compliant, st.dkim, st.spf, st.first_day, st.last_day
+			coalesce(i.provider, ''), st.messages, st.compliant, st.dkim, st.spf, st.first_day, st.last_day,
+			st.fail_override, st.fail_auth, st.fail_noauth
 		FROM (
 			SELECT domain_id, source_ip, sum(messages) AS messages,
 				coalesce(sum(messages) FILTER (WHERE dkim_aligned OR spf_aligned), 0) AS compliant,
 				coalesce(sum(messages) FILTER (WHERE dkim_aligned), 0) AS dkim,
 				coalesce(sum(messages) FILTER (WHERE spf_aligned), 0) AS spf,
-				min(day) AS first_day, max(day) AS last_day
+				min(day) AS first_day, max(day) AS last_day, `+failSplitSQL+`
 			FROM daily_stats
 			WHERE org_id = $1 AND day BETWEEN $2 AND $3 AND ($4::uuid IS NULL OR domain_id = $4)
-			GROUP BY domain_id, source_ip) st
+			GROUP BY domain_id, source_ip)
+			st (domain_id, source_ip, messages, compliant, dkim, spf, first_day, last_day, fail_override, fail_auth, fail_noauth)
 		LEFT JOIN ip_info i ON i.ip = st.source_ip`, orgID, f.From, f.To, f.DomainID)
 	if err != nil {
 		return nil, fmt.Errorf("senders: inventory: %w", err)
@@ -147,11 +152,13 @@ func Inventory(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter)
 		ip          IP
 		provider    string
 		first, last time.Time
+		fail        failSplit
 	}
 	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var x row
 		return x, r.Scan(&x.domainID, &x.ip.IP, &x.ip.PTR, &x.ip.ASN, &x.ip.ASOrg, &x.ip.Country, &x.provider,
-			&x.ip.Messages, &x.ip.Compliant, &x.ip.DKIMAligned, &x.ip.SPFAligned, &x.first, &x.last)
+			&x.ip.Messages, &x.ip.Compliant, &x.ip.DKIMAligned, &x.ip.SPFAligned, &x.first, &x.last,
+			&x.fail.Override, &x.fail.Auth, &x.fail.NoAuth)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("senders: inventory: %w", err)
@@ -160,9 +167,11 @@ func Inventory(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter)
 	byKey := map[string]*Sender{}
 	ips := map[string]map[netip.Addr]*IP{}
 	for _, x := range all {
-		if slices.ContainsFunc(approvals, func(a Approval) bool { return a.covers(x.domainID, x.provider, x.ip.IP) }) {
+		approved := approvedBy(approvals, x.domainID, x.provider, x.ip.IP)
+		if approved {
 			x.ip.Approved = x.ip.Messages
 		}
+		x.ip.Failures = classify(x.fail, approved, x.provider)
 		s := byKey[groupKey(x.provider, x.ip)]
 		if s == nil {
 			s = newSender(x.provider, x.ip)

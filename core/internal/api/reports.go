@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/rualens/rualens/core/internal/ingest"
+	"github.com/rualens/rualens/core/internal/senders"
 )
 
 // filters holds the common query parameters of list and stats endpoints.
@@ -25,6 +26,11 @@ type filters struct {
 	DomainID *uuid.UUID
 	Limit    int
 	Offset   int
+}
+
+// senders returns the period and domain as a senders filter.
+func (f filters) senders() senders.Filter {
+	return senders.Filter{From: f.From, To: f.To, DomainID: f.DomainID}
 }
 
 const dateLayout = "2006-01-02"

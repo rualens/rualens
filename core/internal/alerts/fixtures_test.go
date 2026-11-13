@@ -50,7 +50,7 @@ func (f *statsFixture) stats(domainID uuid.UUID, daysAgo int, ip string, dkim, s
 	f.exec(`
 		INSERT INTO daily_stats (org_id, domain_id, day, source_ip, disposition, dkim_aligned, spf_aligned, messages)
 		VALUES ($1, $2, (now() AT TIME ZONE 'UTC')::date - $3::int, $4, 'none', $5, $6, $7)
-		ON CONFLICT (org_id, domain_id, day, source_ip, disposition, dkim_aligned, spf_aligned)
+		ON CONFLICT (org_id, domain_id, day, source_ip, disposition, dkim_aligned, spf_aligned, dkim_pass, spf_pass, override)
 		DO UPDATE SET messages = daily_stats.messages + EXCLUDED.messages`,
 		f.orgID, domainID, daysAgo, ip, dkim, spf, messages)
 }

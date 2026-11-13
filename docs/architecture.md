@@ -50,7 +50,7 @@ ip_info  (shared cache)
 settings (application key/value)
 ```
 
-Dashboards read only from `daily_stats`, which has one row per organization, domain, day (UTC), source IP, disposition and alignment result. Because it does not grow with the number of reporters or reports, queries stay fast as volume grows. The full records remain available for drill-down.
+Dashboards read only from `daily_stats`, which has one row per organization, domain, day (UTC), source IP, disposition, alignment result, whether DKIM and SPF passed for any domain, and the policy override reason. The last two tell apart the likely causes of failures: misconfiguration, forwarding or spoofing. Because it does not grow with the number of reporters or reports, queries stay fast as volume grows. The full records remain available for drill-down.
 
 ## Alerts
 

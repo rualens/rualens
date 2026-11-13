@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/rualens/rualens/core/internal/providers"
+	"github.com/rualens/rualens/core/internal/senders"
 )
 
 // All statistics are served from the daily_stats rollup. A message is
@@ -34,6 +35,8 @@ func (s *Server) statsSummary(w http.ResponseWriter, r *http.Request) error {
 		Reports     int64 `json:"reports"`
 		Reporters   int64 `json:"reporters"`
 		Forensic    int64 `json:"forensic"`
+		// Failures splits the messages failing DMARC by likely cause.
+		Failures senders.Failures `json:"failures"`
 	}
 	err = s.db.QueryRow(ctx, `
 		SELECT coalesce(sum(messages), 0),
@@ -61,6 +64,10 @@ func (s *Server) statsSummary(w http.ResponseWriter, r *http.Request) error {
 		WHERE org_id = $1 AND coalesce(arrival_date, created_at) >= $2
 		  AND coalesce(arrival_date, created_at) < $3::date + 1 AND ($4::uuid IS NULL OR domain_id = $4)`,
 		orgID, f.From, f.To, f.DomainID).Scan(&out.Forensic)
+	if err != nil {
+		return err
+	}
+	out.Failures, _, err = senders.FailuresByIP(ctx, s.db, orgID, f.senders(), nil)
 	if err != nil {
 		return err
 	}
@@ -126,6 +133,8 @@ func (s *Server) statsSources(w http.ResponseWriter, r *http.Request) error {
 		Compliant    int64  `json:"compliant"`
 		DKIMAligned  int64  `json:"dkim_aligned"`
 		SPFAligned   int64  `json:"spf_aligned"`
+		// Failures splits the messages failing DMARC by likely cause.
+		Failures senders.Failures `json:"failures"`
 	}
 	total := 0
 	items, err := collect(ctx, s, func(row pgx.Rows) (sourceStat, error) {
@@ -151,6 +160,17 @@ func (s *Server) statsSources(w http.ResponseWriter, r *http.Request) error {
 		orgFrom(ctx).ID, f.From, f.To, f.DomainID, f.Limit, f.Offset)
 	if err != nil {
 		return err
+	}
+	ips := make([]netip.Addr, len(items))
+	for i, x := range items {
+		ips[i] = x.IP
+	}
+	_, byIP, err := senders.FailuresByIP(ctx, s.db, orgFrom(ctx).ID, f.senders(), ips)
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		items[i].Failures = byIP[items[i].IP]
 	}
 	return writeJSON(w, http.StatusOK, page[sourceStat]{Items: items, Total: total})
 }

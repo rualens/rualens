@@ -153,13 +153,17 @@ func (in *Ingestor) ingestAggregate(ctx context.Context, orgID uuid.UUID, source
 
 		// Reports are de-duplicated above, so adding to the rollup is exact.
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO daily_stats (org_id, domain_id, day, source_ip, disposition, dkim_aligned, spf_aligned, messages)
+			INSERT INTO daily_stats (org_id, domain_id, day, source_ip, disposition, dkim_aligned, spf_aligned,
+			                         dkim_pass, spf_pass, override, messages)
 			SELECT r.org_id, r.domain_id, (r.date_begin AT TIME ZONE 'UTC')::date,
-			       rec.source_ip, rec.disposition, rec.dkim_aligned, rec.spf_aligned, sum(rec.count)
+			       rec.source_ip, rec.disposition, rec.dkim_aligned, rec.spf_aligned,
+			       rec.dkim_aligned OR rec.dkim_results @> '[{"result": "pass"}]',
+			       rec.spf_aligned OR rec.spf_results @> '[{"result": "pass"}]',
+			       coalesce(rec.reasons -> 0 ->> 'type', ''), sum(rec.count)
 			FROM aggregate_records rec JOIN aggregate_reports r ON r.id = rec.report_id
 			WHERE rec.report_id = $1
-			GROUP BY 1, 2, 3, 4, 5, 6, 7
-			ON CONFLICT (org_id, domain_id, day, source_ip, disposition, dkim_aligned, spf_aligned)
+			GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+			ON CONFLICT (org_id, domain_id, day, source_ip, disposition, dkim_aligned, spf_aligned, dkim_pass, spf_pass, override)
 			DO UPDATE SET messages = daily_stats.messages + EXCLUDED.messages`, reportID); err != nil {
 			return fmt.Errorf("update daily stats: %w", err)
 		}

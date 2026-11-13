@@ -19,8 +19,7 @@ func (s *Server) listSenders(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	inv, err := senders.Inventory(r.Context(), s.db, orgFrom(r.Context()).ID,
-		senders.Filter{From: f.From, To: f.To, DomainID: f.DomainID})
+	inv, err := senders.Inventory(r.Context(), s.db, orgFrom(r.Context()).ID, f.senders())
 	if err != nil {
 		return err
 	}

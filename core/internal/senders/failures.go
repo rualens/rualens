@@ -1,0 +1,120 @@
+package senders
+
+import (
+	"context"
+	"fmt"
+	"net/netip"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/rualens/rualens/core/internal/providers"
+)
+
+// Failures splits the messages failing DMARC by likely cause.
+type Failures struct {
+	// Misconfiguration is mail from approved senders, or from known
+	// providers that authenticate it for their own domain only: the sender
+	// is legitimate but not aligned with the domain.
+	Misconfiguration int64 `json:"misconfiguration"`
+	// Forwarding is mail the receiver saw as forwarded or sent through a
+	// mailing list, or relayed by a forwarding service.
+	Forwarding int64 `json:"forwarding"`
+	// Spoofing is mail from unapproved, unknown servers that pass neither
+	// DKIM nor SPF for any domain.
+	Spoofing int64 `json:"spoofing"`
+	Unknown  int64 `json:"unknown"`
+}
+
+func (f *Failures) add(o Failures) {
+	f.Misconfiguration += o.Misconfiguration
+	f.Forwarding += o.Forwarding
+	f.Spoofing += o.Spoofing
+	f.Unknown += o.Unknown
+}
+
+// failSplit is the failing traffic of a server for a domain, by what the
+// receiver saw: a forwarding override, DKIM or SPF passing for some domain,
+// or neither.
+type failSplit struct {
+	Override, Auth, NoAuth int64
+}
+
+// failSplitSQL selects a failSplit from daily_stats rows.
+const failSplitSQL = `
+	coalesce(sum(messages) FILTER (WHERE NOT (dkim_aligned OR spf_aligned)
+		AND override IN ('forwarded', 'mailing_list', 'trusted_forwarder')), 0),
+	coalesce(sum(messages) FILTER (WHERE NOT (dkim_aligned OR spf_aligned)
+		AND override NOT IN ('forwarded', 'mailing_list', 'trusted_forwarder') AND (dkim_pass OR spf_pass)), 0),
+	coalesce(sum(messages) FILTER (WHERE NOT (dkim_aligned OR spf_aligned)
+		AND override NOT IN ('forwarded', 'mailing_list', 'trusted_forwarder') AND NOT (dkim_pass OR spf_pass)), 0)`
+
+// classify assigns the failing traffic of a server to causes, from whether
+// it is approved and the known provider it belongs to, if any.
+func classify(s failSplit, approved bool, provider string) Failures {
+	if approved {
+		return Failures{Misconfiguration: s.Override + s.Auth + s.NoAuth}
+	}
+	f := Failures{Forwarding: s.Override}
+	p := providers.Get(provider)
+	switch {
+	case p == nil:
+		f.Unknown, f.Spoofing = s.Auth, s.NoAuth
+	case p.Forwards:
+		f.Forwarding += s.Auth + s.NoAuth
+	default:
+		f.Misconfiguration, f.Unknown = s.Auth, s.NoAuth
+	}
+	return f
+}
+
+func approvedBy(approvals []Approval, domainID uuid.UUID, provider string, ip netip.Addr) bool {
+	for _, a := range approvals {
+		if a.covers(domainID, provider, ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// FailuresByIP returns the failing traffic by cause in total and for each
+// source IP. ips limits the IPs looked at when not nil.
+func FailuresByIP(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter, ips []netip.Addr) (Failures, map[netip.Addr]Failures, error) {
+	var total Failures
+	approvals, err := Approvals(ctx, db, orgID)
+	if err != nil {
+		return total, nil, err
+	}
+	rows, err := db.Query(ctx, `
+		SELECT st.domain_id, st.source_ip, coalesce(i.provider, ''), st.override, st.auth, st.noauth
+		FROM (
+			SELECT domain_id, source_ip, `+failSplitSQL+`
+			FROM daily_stats
+			WHERE org_id = $1 AND day BETWEEN $2 AND $3 AND ($4::uuid IS NULL OR domain_id = $4)
+			  AND ($5::inet[] IS NULL OR source_ip = ANY($5)) AND NOT (dkim_aligned OR spf_aligned)
+			GROUP BY domain_id, source_ip) st (domain_id, source_ip, override, auth, noauth)
+		LEFT JOIN ip_info i ON i.ip = st.source_ip`, orgID, f.From, f.To, f.DomainID, ips)
+	if err != nil {
+		return total, nil, fmt.Errorf("senders: failures: %w", err)
+	}
+	byIP := map[netip.Addr]Failures{}
+	var (
+		domainID uuid.UUID
+		ip       netip.Addr
+		provider string
+		s        failSplit
+	)
+	_, err = pgx.ForEachRow(rows, []any{&domainID, &ip, &provider, &s.Override, &s.Auth, &s.NoAuth}, func() error {
+		c := classify(s, approvedBy(approvals, domainID, provider, ip), provider)
+		total.add(c)
+		x := byIP[ip]
+		x.add(c)
+		byIP[ip] = x
+		return nil
+	})
+	if err != nil {
+		return total, nil, fmt.Errorf("senders: failures: %w", err)
+	}
+	return total, byIP, nil
+}
