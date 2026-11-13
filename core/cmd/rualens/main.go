@@ -172,7 +172,8 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 		if err != nil {
 			return fmt.Errorf("oidc internal url: %w", err)
 		}
-		authn := auth.New(cfg.OIDC.Issuer, cfg.OIDC.ClientID, cfg.OIDC.Audiences, cfg.OIDC.TrustEmail, httpClient, pool, settings.New(pool))
+		authn := auth.New(cfg.OIDC.Issuer, cfg.OIDC.ClientID, cfg.OIDC.Audiences, cfg.OIDC.TrustEmail, cfg.OIDC.GroupsClaim,
+			httpClient, pool, settings.New(pool))
 		srv := api.New(cfg, pool, authn, box, jobClient, ingestor, notify.NewMailer(cfg.SMTP), notify.NewWebhookSender(cfg.WebhookAllowPrivate), alertTypes, sourceKinds)
 		g.Go(func() error { return srv.ListenAndServe(ctx) })
 	}

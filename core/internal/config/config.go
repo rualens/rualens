@@ -71,6 +71,9 @@ type OIDCConfig struct {
 	// TrustEmail treats emails as verified when the provider does not send
 	// email_verified (e.g. Entra ID).
 	TrustEmail bool
+	// GroupsClaim names the claim (or dotted path) with the user's groups,
+	// which grant memberships through group mappings.
+	GroupsClaim string
 }
 
 // OAuthConfig holds the OAuth clients used by mailbox connectors. A provider
@@ -155,6 +158,7 @@ func Load() (*Config, error) {
 			Audiences:   splitList(os.Getenv("RUALENS_OIDC_AUDIENCES")),
 			Scopes:      env("RUALENS_OIDC_SCOPES", "openid profile email"),
 			TrustEmail:  envBool("RUALENS_OIDC_TRUST_EMAIL", false),
+			GroupsClaim: env("RUALENS_OIDC_GROUPS_CLAIM", "groups"),
 		},
 		IdPs: IdPConfig{
 			GoogleClientID:     os.Getenv("RUALENS_IDP_GOOGLE_CLIENT_ID"),

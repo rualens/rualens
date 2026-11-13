@@ -97,6 +97,10 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.With(requireRole(roleAdmin)).Post("/invitations", s.handle(s.createInvitation))
 				r.With(requireRole(roleAdmin)).Delete("/invitations/{invitationID}", s.handle(s.deleteInvitation))
 				r.With(requireRole(roleAdmin)).Post("/invitations/{invitationID}/resend", s.handle(s.resendInvitation))
+				r.Get("/group-mappings", s.handle(s.listGroupMappings))
+				r.With(requireRole(roleOwner)).Post("/group-mappings", s.handle(s.createGroupMapping))
+				r.With(requireRole(roleOwner)).Patch("/group-mappings/{mappingID}", s.handle(s.updateGroupMapping))
+				r.With(requireRole(roleOwner)).Delete("/group-mappings/{mappingID}", s.handle(s.deleteGroupMapping))
 
 				r.Get("/domains", s.handle(s.listDomains))
 				r.With(requireRole(roleAdmin)).Post("/domains", s.handle(s.createDomain))

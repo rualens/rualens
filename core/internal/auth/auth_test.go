@@ -131,7 +131,7 @@ func TestAuthenticate(t *testing.T) {
 	ctx := context.Background()
 	p := newFakeProvider(t)
 	newAuth := func(trust bool) *Authenticator {
-		return New(p.srv.URL, "client-id", []string{"api://rualens"}, trust, p.srv.Client(), pool, settings.New(pool))
+		return New(p.srv.URL, "client-id", []string{"api://rualens"}, trust, "groups", p.srv.Client(), pool, settings.New(pool))
 	}
 	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM users WHERE issuer = $1`, p.srv.URL) })
 
@@ -179,5 +179,27 @@ func TestAuthenticate(t *testing.T) {
 	p.userinfo = map[string]any{"sub": "someone-else", "email": "eve@example.com"}
 	if _, err := newAuth(false).Authenticate(ctx, p.token(t, map[string]any{"sub": uuid.NewString(), "aud": "client-id"})); !errors.Is(err, ErrUnauthenticated) {
 		t.Errorf("userinfo subject mismatch: %v, want ErrUnauthenticated", err)
+	}
+
+	// Groups in the token grant memberships through group mappings.
+	var orgID uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO organizations (name) VALUES ('groups') RETURNING id`).Scan(&orgID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = $1`, orgID) })
+	if _, err := pool.Exec(ctx, `INSERT INTO group_role_mappings (org_id, group_name, role) VALUES ($1, 'secops', 'admin')`,
+		orgID); err != nil {
+		t.Fatal(err)
+	}
+	p.userinfo = nil
+	u, err = newAuth(true).Authenticate(ctx, p.token(t, map[string]any{"sub": uuid.NewString(), "aud": "client-id",
+		"email": "carol@contoso.com", "groups": []string{"secops", "other"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var role, source string
+	if err := pool.QueryRow(ctx, `SELECT role, source FROM memberships WHERE org_id = $1 AND user_id = $2`, orgID, u.ID).
+		Scan(&role, &source); err != nil || role != "admin" || source != "idp" {
+		t.Errorf("membership = %q/%q, %v", role, source, err)
 	}
 }

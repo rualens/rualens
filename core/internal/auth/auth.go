@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/oauth2"
 
+	"github.com/rualens/rualens/core/internal/membership"
 	"github.com/rualens/rualens/core/internal/settings"
 )
 
@@ -43,9 +44,11 @@ type Authenticator struct {
 	audiences []string
 	// trustEmail treats emails as verified when the provider does not say.
 	trustEmail bool
-	client     *http.Client
-	db         *pgxpool.Pool
-	settings   *settings.Store
+	// groupsClaim names the claim with the user's groups.
+	groupsClaim string
+	client      *http.Client
+	db          *pgxpool.Pool
+	settings    *settings.Store
 
 	mu       sync.Mutex
 	provider *oidc.Provider
@@ -55,11 +58,12 @@ type Authenticator struct {
 // New creates an Authenticator. Discovery happens lazily so the API can start
 // before the identity provider is reachable. client is used for all requests
 // to the provider (see HTTPClient). trustEmail treats emails as verified when
-// the provider does not send email_verified.
-func New(issuer, clientID string, audiences []string, trustEmail bool, client *http.Client, db *pgxpool.Pool,
-	st *settings.Store) *Authenticator {
-	return &Authenticator{issuer: issuer, clientID: clientID, audiences: audiences, trustEmail: trustEmail, client: client,
-		db: db, settings: st}
+// the provider does not send email_verified. groupsClaim names the claim
+// with the groups that grant memberships through group mappings.
+func New(issuer, clientID string, audiences []string, trustEmail bool, groupsClaim string, client *http.Client,
+	db *pgxpool.Pool, st *settings.Store) *Authenticator {
+	return &Authenticator{issuer: issuer, clientID: clientID, audiences: audiences, trustEmail: trustEmail,
+		groupsClaim: groupsClaim, client: client, db: db, settings: st}
 }
 
 func (a *Authenticator) init(ctx context.Context) (*oidc.Provider, *oidc.IDTokenVerifier, error) {
@@ -147,7 +151,8 @@ func (a *Authenticator) Authenticate(ctx context.Context, rawToken string) (*Use
 	return a.sync(ctx, provider, tok, rawToken)
 }
 
-// sync refreshes the profile and upserts the user. The profile comes from the
+// sync refreshes the profile, upserts the user and applies the group
+// mappings to their groups. The profile comes from the
 // access token claims and, when the provider accepts the token there, from
 // userinfo. Entra ID's userinfo only accepts Microsoft Graph tokens, so a
 // failing call falls back to the token claims.
@@ -174,17 +179,32 @@ func (a *Authenticator) sync(ctx context.Context, provider *oidc.Provider, tok *
 		slog.Debug("userinfo unavailable; using token claims", "issuer", tok.Issuer, "err", infoErr)
 	}
 
+	groups, groupsKnown := membership.Groups(a.groupsClaim, tokenClaims, infoClaims)
+	if !groupsKnown {
+		slog.Warn("groups claim unavailable; memberships from group mappings left unchanged",
+			"issuer", tok.Issuer, "subject", tok.Subject, "claim", a.groupsClaim)
+	}
+
 	var u User
-	err := a.db.QueryRow(ctx, `
-		INSERT INTO users (issuer, subject, email, email_verified, name, synced_at)
-		VALUES ($1, $2, $3, $4, $5, now())
-		ON CONFLICT (issuer, subject) DO UPDATE SET email = EXCLUDED.email,
-			email_verified = EXCLUDED.email_verified, name = EXCLUDED.name, synced_at = now()
-		RETURNING id, email, email_verified, name`,
-		tok.Issuer, tok.Subject, p.Email, p.EmailVerified, p.Name,
-	).Scan(&u.ID, &u.Email, &u.EmailVerified, &u.Name)
+	err := pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `
+			INSERT INTO users (issuer, subject, email, email_verified, name, synced_at)
+			VALUES ($1, $2, $3, $4, $5, now())
+			ON CONFLICT (issuer, subject) DO UPDATE SET email = EXCLUDED.email,
+				email_verified = EXCLUDED.email_verified, name = EXCLUDED.name, synced_at = now()
+			RETURNING id, email, email_verified, name`,
+			tok.Issuer, tok.Subject, p.Email, p.EmailVerified, p.Name,
+		).Scan(&u.ID, &u.Email, &u.EmailVerified, &u.Name)
+		if err != nil {
+			return fmt.Errorf("auth: upsert user: %w", err)
+		}
+		if !groupsKnown {
+			return nil
+		}
+		return membership.SyncUser(ctx, tx, u.ID, groups)
+	})
 	if err != nil {
-		return nil, fmt.Errorf("auth: upsert user: %w", err)
+		return nil, err
 	}
 	return &u, nil
 }

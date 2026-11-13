@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/rualens/rualens/core/internal/auth"
+	"github.com/rualens/rualens/core/internal/membership"
 )
 
 type orgSummary struct {
@@ -147,10 +148,12 @@ func (s *Server) deleteOrg(w http.ResponseWriter, r *http.Request) error {
 }
 
 type member struct {
-	UserID    uuid.UUID `json:"user_id"`
-	Email     string    `json:"email"`
-	Name      string    `json:"name"`
-	Role      string    `json:"role"`
+	UserID uuid.UUID `json:"user_id"`
+	Email  string    `json:"email"`
+	Name   string    `json:"name"`
+	Role   string    `json:"role"`
+	// Source is manual, or idp for memberships granted by group mappings.
+	Source    string    `json:"source"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -166,8 +169,8 @@ func (s *Server) listMembers(w http.ResponseWriter, r *http.Request) error {
 	orgID := orgFrom(ctx).ID
 	members, err := collect(ctx, s, func(row pgx.Rows) (member, error) {
 		var m member
-		return m, row.Scan(&m.UserID, &m.Email, &m.Name, &m.Role, &m.CreatedAt)
-	}, `SELECT u.id, u.email, u.name, m.role, m.created_at FROM memberships m JOIN users u ON u.id = m.user_id
+		return m, row.Scan(&m.UserID, &m.Email, &m.Name, &m.Role, &m.Source, &m.CreatedAt)
+	}, `SELECT u.id, u.email, u.name, m.role, m.source, m.created_at FROM memberships m JOIN users u ON u.id = m.user_id
 		WHERE m.org_id = $1 ORDER BY m.created_at`, orgID)
 	if err != nil {
 		return err
@@ -373,12 +376,19 @@ func (s *Server) updateMember(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	orgID := orgFrom(ctx).ID
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE memberships SET role = $3 WHERE org_id = $1 AND user_id = $2`, orgID, userID, in.Role)
+		var source string
+		err := tx.QueryRow(ctx, `
+			UPDATE memberships m SET role = $3 FROM memberships old
+			WHERE m.org_id = $1 AND m.user_id = $2 AND old.org_id = m.org_id AND old.user_id = m.user_id
+			RETURNING old.source`, orgID, userID, in.Role).Scan(&source)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNotFound
+		}
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 {
-			return errNotFound
+		if source == membership.SourceIdP {
+			return errManagedMembership
 		}
 		return ensureOwner(ctx, tx, orgID)
 	})
@@ -402,14 +412,17 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) error {
 		return errForbidden
 	}
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		var target string
-		err := tx.QueryRow(ctx, `DELETE FROM memberships WHERE org_id = $1 AND user_id = $2 RETURNING role`,
-			o.ID, userID).Scan(&target)
+		var target, source string
+		err := tx.QueryRow(ctx, `DELETE FROM memberships WHERE org_id = $1 AND user_id = $2 RETURNING role, source`,
+			o.ID, userID).Scan(&target, &source)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNotFound
 		}
 		if err != nil {
 			return err
+		}
+		if source == membership.SourceIdP {
+			return errManagedMembership
 		}
 		if !self && target == "owner" && o.Role < roleOwner {
 			return errForbidden
@@ -422,6 +435,10 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) error {
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
+
+// errManagedMembership rejects changes to memberships granted by group
+// mappings; they follow the user's groups.
+var errManagedMembership = conflict("this membership comes from an identity provider group; change the group or its mapping instead")
 
 // ensureOwner fails when an organization would be left without owners.
 func ensureOwner(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error {
