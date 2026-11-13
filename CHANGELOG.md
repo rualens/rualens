@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Outgoing email through SMTP (`RUALENS_SMTP_*`), delivered by the worker with retries, and a `send-test-email` command to check the settings.
-- Invitation emails, sent when someone is invited to an organization, and an endpoint to resend them (at most once every 10 minutes per invitation).
+- Invitation emails, sent when someone is invited to an organization, and a button to resend them from the settings (at most once every 10 minutes per invitation).
 - Alerts, evaluated every hour (`RUALENS_ALERT_INTERVAL`), with per-organization rules and thresholds. Channels are notified when an alert opens and when it resolves.
 - New failing sender alert: an IP not seen in the previous 30 days sends mail failing DMARC.
 - Pass rate drop alert: a domain's DMARC pass rate falls at least 10 points below its average of the previous week.

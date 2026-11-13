@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Trash2 } from 'lucide-react'
+import { Send, Trash2, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 
@@ -7,7 +7,7 @@ import { AlertRules, NotificationChannels } from '../components/NotificationSett
 import { Badge, Button, Card, CardHeader, ErrorBox, Field, Input, PageHeader, Select, Spinner, Table, Td, Th } from '../components/ui'
 import { api } from '../lib/api'
 import { fmtDate } from '../lib/format'
-import { useMe, useOrg } from '../lib/hooks'
+import { useConfig, useMe, useOrg } from '../lib/hooks'
 import type { Invitation, Member, Role } from '../lib/types'
 
 export default function SettingsPage() {
@@ -95,6 +95,8 @@ function Members() {
     mutationFn: (id: string) => api.delete(`${base}/invitations/${id}`),
     onSettled: invalidate,
   })
+  const canEmail = useConfig().features.email
+  const resend = useMutation({ mutationFn: (id: string) => api.post(`${base}/invitations/${id}/resend`) })
   const mutationError = changeRole.error ?? removeMember.error ?? revoke.error
 
   return (
@@ -163,11 +165,33 @@ function Members() {
                   <Badge>{i.role}</Badge>
                 </Td>
                 <Td className="text-ink-2">{fmtDate(i.created_at)}</Td>
-                <Td className="text-right">
+                <Td className="text-right whitespace-nowrap">
+                  {canAdmin && canEmail && (
+                    <Button
+                      size="sm"
+                      className="mr-1"
+                      loading={resend.isPending && resend.variables === i.id}
+                      onClick={() => resend.mutate(i.id)}
+                    >
+                      <Send className="size-3.5" /> Resend
+                    </Button>
+                  )}
                   {canAdmin && (
                     <Button size="sm" variant="ghost" aria-label={`Revoke invitation for ${i.email}`} onClick={() => revoke.mutate(i.id)}>
                       <Trash2 className="size-4" />
                     </Button>
+                  )}
+                  {resend.variables === i.id && !resend.isPending && (
+                    <div className="mt-1.5 flex justify-end whitespace-normal">
+                      {resend.isSuccess ? (
+                        <Badge tone="good">invitation email sent</Badge>
+                      ) : resend.error ? (
+                        <span className="flex max-w-64 items-start gap-1 text-left text-xs text-critical-ink">
+                          <XCircle className="mt-px size-3.5 shrink-0 text-critical" aria-hidden />
+                          {resend.error.message}
+                        </span>
+                      ) : null}
+                    </div>
                   )}
                 </Td>
               </tr>
