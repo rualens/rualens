@@ -170,6 +170,21 @@ export function Badge({ tone = 'neutral', children, icon = true }: { tone?: Tone
   )
 }
 
+/** CountBadge is a small counter, e.g. of open alerts; it sits next to an icon or label that says what it counts. */
+export function CountBadge({ count, label, className }: { count: number; label?: string; className?: string }) {
+  return (
+    <span
+      className={clsx(
+        'inline-grid h-4.5 min-w-4.5 place-items-center rounded-full bg-critical px-1 text-[11px] leading-none font-semibold text-white tabular',
+        className,
+      )}
+      aria-label={label ? `${count} ${label}` : undefined}
+    >
+      {count > 99 ? '99+' : count}
+    </span>
+  )
+}
+
 export function PassFail({ pass, label }: { pass: boolean; label?: string }) {
   return <Badge tone={pass ? 'good' : 'critical'}>{label ?? (pass ? 'pass' : 'fail')}</Badge>
 }
