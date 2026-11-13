@@ -1,15 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import type { EChartsCoreOption } from 'echarts/core'
 import { BarChart3 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 
-import { Chart } from '../components/Chart'
 import { Filters } from '../components/Filters'
+import { RatesChart, VolumeChart } from '../components/StatsCharts'
 import { Button, Card, CardHeader, EmptyState, ErrorBox, PageHeader, RateBar, Spinner, Table, Td, Th } from '../components/ui'
 import { api, qs } from '../lib/api'
 import { fmtCompact, fmtNumber, fmtPercent, ratio } from '../lib/format'
-import { baseOption, useChartTheme, type ChartTheme } from '../lib/chartTheme'
 import { useFilters, useOrg } from '../lib/hooks'
 import type { DomainStat, Page, SourceStat, StatsSummary, TimeseriesPoint } from '../lib/types'
 
@@ -102,78 +100,6 @@ function StatTiles({ s }: { s: StatsSummary }) {
       ))}
     </div>
   )
-}
-
-const shortDay = (day: string) =>
-  new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-
-function axes(t: ChartTheme, days: string[], percent = false): EChartsCoreOption {
-  return {
-    xAxis: {
-      type: 'category',
-      data: days.map(shortDay),
-      axisLine: { lineStyle: { color: t.border } },
-      axisTick: { show: false },
-      axisLabel: { color: t.ink3, hideOverlap: true },
-    },
-    yAxis: {
-      type: 'value',
-      max: percent ? 100 : undefined,
-      splitLine: { lineStyle: { color: t.grid } },
-      axisLabel: {
-        color: t.ink3,
-        formatter: percent ? '{value}%' : (v: number) => fmtCompact(v),
-      },
-    },
-  }
-}
-
-function VolumeChart({ data }: { data: TimeseriesPoint[] }) {
-  const t = useChartTheme()
-  const option = useMemo<EChartsCoreOption>(() => {
-    const days = data.map((p) => p.day)
-    // A surface-colored border keeps a gap between stacked segments.
-    const bar = { type: 'bar', stack: 'total', barMaxWidth: 24, itemStyle: { borderColor: t.surface, borderWidth: 1 } }
-    return {
-      ...baseOption(t),
-      ...axes(t, days),
-      color: [t.series[0], t.series[1]],
-      tooltip: { ...(baseOption(t).tooltip as object), axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => fmtNumber(v) },
-      series: [
-        { ...bar, name: 'Pass', data: data.map((p) => p.compliant) },
-        {
-          ...bar,
-          name: 'Fail',
-          data: data.map((p) => p.messages - p.compliant),
-          itemStyle: { ...bar.itemStyle, borderRadius: [4, 4, 0, 0] },
-        },
-      ],
-    }
-  }, [data, t])
-  return <Chart option={option} label="Stacked bar chart of daily messages passing and failing DMARC" />
-}
-
-function RatesChart({ data }: { data: TimeseriesPoint[] }) {
-  const t = useChartTheme()
-  const option = useMemo<EChartsCoreOption>(() => {
-    const days = data.map((p) => p.day)
-    // Days without data are gaps, not 0%.
-    const rate = (f: (p: TimeseriesPoint) => number) =>
-      data.map((p) => (p.messages ? Math.round(ratio(f(p), p.messages) * 1000) / 10 : null))
-    const line = { type: 'line', showSymbol: false, symbolSize: 8, connectNulls: false, lineStyle: { width: 2 } }
-    return {
-      ...baseOption(t),
-      ...axes(t, days, true),
-      color: t.series,
-      tooltip: { ...(baseOption(t).tooltip as object), valueFormatter: (v: number | null) => (v == null ? '–' : `${v}%`) },
-      series: [
-        { ...line, name: 'DMARC', data: rate((p) => p.compliant) },
-        { ...line, name: 'DKIM aligned', data: rate((p) => p.dkim_aligned) },
-        { ...line, name: 'SPF aligned', data: rate((p) => p.spf_aligned) },
-      ],
-    }
-  }, [data, t])
-  return <Chart option={option} label="Line chart of daily DMARC, DKIM and SPF pass rates" />
 }
 
 function TopSources() {
