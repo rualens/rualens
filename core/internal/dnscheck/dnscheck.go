@@ -48,6 +48,19 @@ func Check(ctx context.Context, r Resolver, domain string) Result {
 	return res
 }
 
+// DMARCRecords returns the DMARC records published for domain, none when
+// the name does not exist or has no DMARC record. Other lookup failures,
+// such as timeouts or SERVFAIL, are returned as errors.
+func DMARCRecords(ctx context.Context, r Resolver, domain string) ([]string, error) {
+	return lookup(ctx, r, "_dmarc."+domain, "v=dmarc1")
+}
+
+// SPFRecords returns the SPF records published for domain, like
+// DMARCRecords.
+func SPFRecords(ctx context.Context, r Resolver, domain string) ([]string, error) {
+	return lookup(ctx, r, domain, "v=spf1")
+}
+
 func lookup(ctx context.Context, r Resolver, name, prefix string) ([]string, error) {
 	txts, err := r.LookupTXT(ctx, name)
 	var dnsErr *net.DNSError
@@ -70,7 +83,7 @@ func checkDMARC(ctx context.Context, r Resolver, domain string) Record {
 	rec := Record{Records: []string{}, Findings: []Finding{}}
 	add := func(s Severity, msg string) { rec.Findings = append(rec.Findings, Finding{s, msg}) }
 
-	txts, err := lookup(ctx, r, "_dmarc."+domain, "v=dmarc1")
+	txts, err := DMARCRecords(ctx, r, domain)
 	if err != nil {
 		add(SeverityError, "DNS lookup failed: "+err.Error())
 		return rec
@@ -119,7 +132,7 @@ func checkSPF(ctx context.Context, r Resolver, domain string) Record {
 	rec := Record{Records: []string{}, Findings: []Finding{}}
 	add := func(s Severity, msg string) { rec.Findings = append(rec.Findings, Finding{s, msg}) }
 
-	txts, err := lookup(ctx, r, domain, "v=spf1")
+	txts, err := SPFRecords(ctx, r, domain)
 	if err != nil {
 		add(SeverityError, "DNS lookup failed: "+err.Error())
 		return rec
