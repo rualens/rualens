@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Sign-in with Google, Microsoft or any OIDC provider on the bundled Zitadel login page: `bootstrap` provisions the providers from `RUALENS_IDP_*`, creates users on their first sign-in and links existing ones by email; `RUALENS_IDP_ONLY` hides the password form.
 - Role mapping from identity provider groups: owners map groups to organization roles (`/group-mappings` API), and memberships follow the groups read from `RUALENS_OIDC_GROUPS_CLAIM` at sign-in. Manual memberships and the last owner are never changed.
 - Settings: a "Group mappings" section lists the groups mapped to roles (editable by owners), and the members list marks memberships that come from a group, which cannot be edited by hand.
+- Groups from Google, Microsoft or any provider of the bundled Zitadel reach the group role mappings: `bootstrap` installs Zitadel actions that forward each external sign-in to the API, which adds the user's groups to the tokens Zitadel issues. Compose connects Zitadel and the API through a dedicated `actions` network.
 
 - HTTPS with your own certificate (`PROXY_TLS=custom`, files in `deploy/certs`) or one signed by a local certificate authority (`PROXY_TLS=internal`), besides Let's Encrypt. The HTTPS port is published from `PROXY_HTTPS_PORT`, so no override file is needed.
 

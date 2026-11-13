@@ -164,6 +164,16 @@ The bundled Zitadel can offer "Sign in with ..." buttons on its login page. `boo
 - **Microsoft (Entra ID)**: create an app registration with a **Web** redirect URI and a client secret, and set `RUALENS_IDP_ENTRA_CLIENT_ID` and `RUALENS_IDP_ENTRA_CLIENT_SECRET`. Set `RUALENS_IDP_ENTRA_TENANT_ID` to admit only your tenant; when empty, any work or school account can sign in.
 - **Any OIDC provider** (Keycloak, Okta, Authentik, ...): create a confidential client and set `RUALENS_IDP_OIDC_ISSUER`, `RUALENS_IDP_OIDC_CLIENT_ID`, `RUALENS_IDP_OIDC_CLIENT_SECRET` and the button label `RUALENS_IDP_OIDC_NAME`.
 
+Zitadel refuses to connect to private and loopback addresses. A provider on your own network (such as a Keycloak on the LAN) needs a shorter deny list in `compose.override.yml`, keeping the ranges you do not use:
+
+```yaml
+services:
+  zitadel-api:
+    environment:
+      # Zitadel's default list without 10.0.0.0/8, where the provider runs.
+      ZITADEL_HTTPCLIENT_DENYLIST: "localhost,0.0.0.0/8,100.64.0.0/10,127.0.0.0/8,169.254.0.0/16,172.16.0.0/12,192.168.0.0/16,198.18.0.0/15,::/128,::1/128,fc00::/7,fe80::/10"
+```
+
 With `RUALENS_IDP_ONLY=true` the username and password form is hidden, so everyone signs in through a provider; keep a provider account for the administrator first. Removing a provider's variables takes it off the login page but keeps it in Zitadel, so linked accounts survive if it comes back. Providers added by hand in the Zitadel console are left alone.
 
 ## Using another OIDC provider
@@ -223,7 +233,9 @@ Organization owners can grant roles to the groups of the identity provider under
 - Memberships from mappings follow the groups: they are updated or removed when the groups change, and cannot be edited by hand. Manual memberships (the creator of an organization, accepted invitations) are never changed.
 - The last owner of an organization is never removed or demoted by a mapping.
 
-**Entra ID**: under **Token configuration**, add a groups claim for the access token. Entra ID puts at most 200 groups in a token; beyond that it sends a reference instead and RuaLens keeps the user's memberships unchanged. Choose **Groups assigned to the application** and assign the relevant groups to the enterprise application to stay below the limit. The claim holds group object ids, so map the ids, not the names.
+**Through the bundled Zitadel**: the groups that Google, Microsoft or another provider sends at sign-in are forwarded to RuaLens automatically. `bootstrap` installs Zitadel actions that send each external sign-in to the API (over the internal `actions` network, as `rualens-api`), and RuaLens adds the groups of the user's last external sign-in to the `groups` claim of the tokens Zitadel issues. `RUALENS_IDP_GROUPS_CLAIM` (default `groups`) names the claim the providers send them in; set up the providers as below. The actions network uses `198.51.100.0/24`, a range reserved for documentation that Zitadel does not refuse; change it with `RUALENS_ACTIONS_SUBNET` if it clashes, e.g. with a second stack on the same host. Users who signed in before the actions were installed get their groups at their next sign-in.
+
+**Entra ID**: under **Token configuration**, add a groups claim for the access token. Entra ID puts at most 200 groups in a token; beyond that it sends a reference instead and RuaLens keeps the user's memberships unchanged. Through the bundled Zitadel, add the claim to the ID token as well. Choose **Groups assigned to the application** and assign the relevant groups to the enterprise application to stay below the limit. The claim holds group object ids, so map the ids, not the names.
 
 **Keycloak**: add a **Group Membership** mapper to the client's dedicated scope with token claim name `groups`, **Full group path** off, and **Add to access token** and **Add to userinfo** on. To map realm roles instead, set `RUALENS_OIDC_GROUPS_CLAIM=realm_access.roles`.
 
@@ -252,6 +264,8 @@ Organization owners can grant roles to the groups of the identity provider under
 | `RUALENS_IDP_OIDC_ISSUER` / `RUALENS_IDP_OIDC_CLIENT_ID` / `RUALENS_IDP_OIDC_CLIENT_SECRET` | – | Another OIDC provider on the bundled Zitadel login page |
 | `RUALENS_IDP_OIDC_NAME` | `Single sign-on` | Button label of that provider |
 | `RUALENS_IDP_OIDC_SCOPES` | `openid profile email` | Scopes requested from that provider |
+| `RUALENS_IDP_GROUPS_CLAIM` | `groups` | Claim with the groups that the providers of the bundled Zitadel send; forwarded to RuaLens |
+| `RUALENS_ZITADEL_ACTIONS_URL` | – | Address Zitadel reaches the API at, for forwarding groups (`bootstrap-zitadel`; Compose sets `http://rualens-api:8000`) |
 | `RUALENS_IDP_ONLY` | `false` | Hide the username and password form when a provider is set |
 | `RUALENS_ALLOW_ORG_CREATION` | `true` | Whether any user can create organizations |
 | `RUALENS_SMTP_HOST` | – | SMTP server; email is disabled when empty |
