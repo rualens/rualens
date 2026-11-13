@@ -62,6 +62,12 @@ Dashboards read only from `daily_stats`, which has one row per organization, dom
 - DNS record changes come from `dns_snapshots`: the scheduler queues a check of each domain every `RUALENS_DNS_CHECK_INTERVAL`, and the worker stores the DMARC and SPF records when they differ from the previous snapshot. Lookup errors other than a missing record store nothing.
 - Every organization gets a default rule per alert type, disabled. Rules nobody edited are enabled when the organization's first channel is created, and notify that channel. Alerts of a disabled rule resolve without notification. When an evaluator fails, its open alerts are left as they are.
 
+## Weekly digest
+
+`internal/digest` sends a summary of the previous week (Monday to Sunday, UTC) to the email channels whose config has `"digest": true`: volume, DMARC pass rate and its trend against the week before, the IPs with the most failing messages, and open alerts.
+
+The scheduler queues the digests on Mondays from 08:00 UTC, catching up for 24 hours if it was down. Each organization's digest is claimed in `digest_runs` before it is queued, so several schedulers send it once.
+
 ## Authentication and multi-tenancy
 
 - The web UI signs in with OIDC authorization code + PKCE and calls the API with the access token.
