@@ -27,6 +27,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Mailbox sources with a folder to move processed messages to now move only messages that contain a report; other messages stay in place.
 
+### Fixed
+
+- Plain HTTP requests to the HTTPS port are redirected to HTTPS, so signing in with an identity provider through Zitadel works on HTTPS `*.localhost` URLs.
+
 ## [0.2.0] - 2026-11-13
 
 ### Added
