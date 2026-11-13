@@ -65,6 +65,9 @@ type OIDCConfig struct {
 	Audiences []string
 	// Scopes requested by the web UI.
 	Scopes string
+	// TrustEmail treats emails as verified when the provider does not send
+	// email_verified (e.g. Entra ID).
+	TrustEmail bool
 }
 
 // OAuthConfig holds the OAuth clients used by mailbox connectors. A provider
@@ -128,6 +131,7 @@ func Load() (*Config, error) {
 			ClientID:    os.Getenv("RUALENS_OIDC_CLIENT_ID"),
 			Audiences:   splitList(os.Getenv("RUALENS_OIDC_AUDIENCES")),
 			Scopes:      env("RUALENS_OIDC_SCOPES", "openid profile email"),
+			TrustEmail:  envBool("RUALENS_OIDC_TRUST_EMAIL", false),
 		},
 		OAuth: OAuthConfig{
 			GoogleClientID:        os.Getenv("RUALENS_GOOGLE_CLIENT_ID"),

@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Mailbox sources can mark every processed message as read (`mark_read`), so the mailbox shows what was handled, and delete messages without any report (`delete_non_reports`). Messages with a report that cannot be read are always kept.
 - Source dialogs: "After processing" options to mark processed messages as read and delete messages without reports; the Sources list shows the active options.
 
+- Direct sign-in with Entra ID: the profile is read from the access token when userinfo does not accept it, `preferred_username` or `upn` is used when there is no `email` claim, and `RUALENS_OIDC_TRUST_EMAIL` trusts emails from providers that do not send `email_verified`. Setup guides for Entra ID and Keycloak.
+
 ### Changed
 
 - Mailbox sources with a folder to move processed messages to now move only messages that contain a report; other messages stay in place.

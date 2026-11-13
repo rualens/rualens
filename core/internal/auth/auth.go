@@ -3,10 +3,14 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"net/mail"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,9 +41,11 @@ type Authenticator struct {
 	issuer    string
 	clientID  string
 	audiences []string
-	client    *http.Client
-	db        *pgxpool.Pool
-	settings  *settings.Store
+	// trustEmail treats emails as verified when the provider does not say.
+	trustEmail bool
+	client     *http.Client
+	db         *pgxpool.Pool
+	settings   *settings.Store
 
 	mu       sync.Mutex
 	provider *oidc.Provider
@@ -48,9 +54,12 @@ type Authenticator struct {
 
 // New creates an Authenticator. Discovery happens lazily so the API can start
 // before the identity provider is reachable. client is used for all requests
-// to the provider (see HTTPClient).
-func New(issuer, clientID string, audiences []string, client *http.Client, db *pgxpool.Pool, st *settings.Store) *Authenticator {
-	return &Authenticator{issuer: issuer, clientID: clientID, audiences: audiences, client: client, db: db, settings: st}
+// to the provider (see HTTPClient). trustEmail treats emails as verified when
+// the provider does not send email_verified.
+func New(issuer, clientID string, audiences []string, trustEmail bool, client *http.Client, db *pgxpool.Pool,
+	st *settings.Store) *Authenticator {
+	return &Authenticator{issuer: issuer, clientID: clientID, audiences: audiences, trustEmail: trustEmail, client: client,
+		db: db, settings: st}
 }
 
 func (a *Authenticator) init(ctx context.Context) (*oidc.Provider, *oidc.IDTokenVerifier, error) {
@@ -138,35 +147,108 @@ func (a *Authenticator) Authenticate(ctx context.Context, rawToken string) (*Use
 	return a.sync(ctx, provider, tok, rawToken)
 }
 
-// sync refreshes the profile from the userinfo endpoint and upserts the user.
+// sync refreshes the profile and upserts the user. The profile comes from the
+// access token claims and, when the provider accepts the token there, from
+// userinfo. Entra ID's userinfo only accepts Microsoft Graph tokens, so a
+// failing call falls back to the token claims.
 func (a *Authenticator) sync(ctx context.Context, provider *oidc.Provider, tok *oidc.IDToken, rawToken string) (*User, error) {
-	info, err := provider.UserInfo(oidc.ClientContext(ctx, a.client), oauth2.StaticTokenSource(&oauth2.Token{AccessToken: rawToken}))
-	if err != nil {
-		return nil, fmt.Errorf("auth: userinfo: %w", err)
+	var tokenClaims json.RawMessage
+	if err := tok.Claims(&tokenClaims); err != nil {
+		return nil, fmt.Errorf("auth: token claims: %w", err)
 	}
-	var claims struct {
-		Name              string `json:"name"`
-		PreferredUsername string `json:"preferred_username"`
+	var infoClaims json.RawMessage
+	info, infoErr := provider.UserInfo(oidc.ClientContext(ctx, a.client), oauth2.StaticTokenSource(&oauth2.Token{AccessToken: rawToken}))
+	if infoErr == nil {
+		if info.Subject != tok.Subject {
+			return nil, fmt.Errorf("%w: userinfo subject does not match the token", ErrUnauthenticated)
+		}
+		_ = info.Claims(&infoClaims)
 	}
-	_ = info.Claims(&claims)
-	name := claims.Name
-	if name == "" {
-		name = claims.PreferredUsername
+	p := buildProfile(tokenClaims, infoClaims, a.trustEmail)
+	if infoErr != nil {
+		// Tokens without profile claims (e.g. Zitadel's) need userinfo: fail
+		// rather than store an empty profile.
+		if p.Email == "" && p.Name == "" {
+			return nil, fmt.Errorf("auth: userinfo: %w", infoErr)
+		}
+		slog.Debug("userinfo unavailable; using token claims", "issuer", tok.Issuer, "err", infoErr)
 	}
 
 	var u User
-	err = a.db.QueryRow(ctx, `
+	err := a.db.QueryRow(ctx, `
 		INSERT INTO users (issuer, subject, email, email_verified, name, synced_at)
 		VALUES ($1, $2, $3, $4, $5, now())
 		ON CONFLICT (issuer, subject) DO UPDATE SET email = EXCLUDED.email,
 			email_verified = EXCLUDED.email_verified, name = EXCLUDED.name, synced_at = now()
 		RETURNING id, email, email_verified, name`,
-		tok.Issuer, tok.Subject, info.Email, info.EmailVerified, name,
+		tok.Issuer, tok.Subject, p.Email, p.EmailVerified, p.Name,
 	).Scan(&u.ID, &u.Email, &u.EmailVerified, &u.Name)
 	if err != nil {
 		return nil, fmt.Errorf("auth: upsert user: %w", err)
 	}
 	return &u, nil
+}
+
+type profileClaims struct {
+	Email string `json:"email"`
+	// Some providers send email_verified as a string.
+	EmailVerified     json.RawMessage `json:"email_verified"`
+	Name              string          `json:"name"`
+	PreferredUsername string          `json:"preferred_username"`
+	UPN               string          `json:"upn"`
+}
+
+type profile struct {
+	Email         string
+	EmailVerified bool
+	Name          string
+}
+
+// buildProfile merges token and userinfo claims (userinfo wins) into a
+// profile. Without an email claim, preferred_username or upn is used when it
+// is an address; such emails, and emails without email_verified, are
+// verified only when trustEmail is set.
+func buildProfile(tokenClaims, infoClaims json.RawMessage, trustEmail bool) profile {
+	var c profileClaims
+	for _, raw := range []json.RawMessage{tokenClaims, infoClaims} {
+		var next profileClaims
+		if len(raw) == 0 || json.Unmarshal(raw, &next) != nil {
+			continue
+		}
+		if next.Email != "" {
+			c.Email, c.EmailVerified = next.Email, next.EmailVerified
+		}
+		if next.Name != "" {
+			c.Name = next.Name
+		}
+		if next.PreferredUsername != "" {
+			c.PreferredUsername = next.PreferredUsername
+		}
+		if next.UPN != "" {
+			c.UPN = next.UPN
+		}
+	}
+
+	p := profile{Email: strings.TrimSpace(c.Email), Name: c.Name}
+	if p.Email != "" {
+		switch v := strings.Trim(string(c.EmailVerified), `"`); v {
+		case "true":
+			p.EmailVerified = true
+		case "":
+			p.EmailVerified = trustEmail
+		}
+	} else {
+		for _, alt := range []string{c.PreferredUsername, c.UPN} {
+			if a, err := mail.ParseAddress(alt); err == nil && a.Address == alt {
+				p.Email, p.EmailVerified = alt, trustEmail
+				break
+			}
+		}
+	}
+	if p.Name == "" {
+		p.Name = c.PreferredUsername
+	}
+	return p
 }
 
 type ctxKey struct{}

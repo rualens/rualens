@@ -153,13 +153,47 @@ docker compose exec postgres pg_dump -U postgres -Fc zitadel > zitadel.dump
 
 ## Using another OIDC provider
 
-The core works with any OIDC provider that issues JWT access tokens: Keycloak, Authentik, Okta, Entra ID and others. Run the core and ui images with your own proxy, skip the Zitadel services, and set:
+The core works with any OIDC provider that issues JWT access tokens: Entra ID, Keycloak, Authentik, Okta and others. Run the core and ui images with your own proxy, skip the Zitadel services, and set:
 
 | Variable | Value |
 |---|---|
 | `RUALENS_OIDC_ISSUER` | Issuer URL |
 | `RUALENS_OIDC_CLIENT_ID` | Public client using PKCE, with redirect URI `<RUALENS_PUBLIC_URL>/auth/callback` |
 | `RUALENS_OIDC_AUDIENCES` | Extra accepted `aud` values, if the access token audience is not the client id |
+| `RUALENS_OIDC_SCOPES` | Scopes the web UI requests, e.g. to get an access token for RuaLens |
+| `RUALENS_OIDC_TRUST_EMAIL` | `true` if the provider only issues verified emails but does not send `email_verified` |
+
+The user's email and name are read from the access token and, when the provider accepts that token there, from its userinfo endpoint. Invitations are matched on verified emails only.
+
+Google cannot be used directly: its access tokens are opaque, so RuaLens cannot check that they were issued for it, and a browser app cannot keep the client secret Google requires. Add Google as an identity provider of the bundled Zitadel instead.
+
+### Entra ID
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), create an app registration with a **Single-page application** redirect URI `<RUALENS_PUBLIC_URL>/auth/callback`.
+2. Under **Expose an API**, set the Application ID URI (`api://<client id>`) and add a scope named `access`.
+3. In the **Manifest**, set `"requestedAccessTokenVersion": 2`, so access tokens carry the same issuer as the discovery document.
+4. Under **Token configuration**, add the optional claims `email` and `upn` to the access token.
+5. Set:
+
+   ```sh
+   RUALENS_OIDC_ISSUER=https://login.microsoftonline.com/<tenant id>/v2.0
+   RUALENS_OIDC_CLIENT_ID=<client id>
+   RUALENS_OIDC_SCOPES="openid profile email offline_access api://<client id>/access"
+   RUALENS_OIDC_TRUST_EMAIL=true
+   ```
+
+Entra ID does not send `email_verified`. With `RUALENS_OIDC_TRUST_EMAIL=true` the emails of your tenant are trusted, which is right for a single-tenant app; leave it off when guests or other tenants can sign in.
+
+### Keycloak
+
+1. In your realm, create an OpenID Connect client with **Client authentication** off, **Standard flow** on and PKCE method `S256`. Set the redirect URI to `<RUALENS_PUBLIC_URL>/auth/callback` and the web origin to `<RUALENS_PUBLIC_URL>`.
+2. Access tokens get the audience `account` by default. Add an **Audience** mapper to the client's dedicated scope with the client itself as included audience, or set `RUALENS_OIDC_AUDIENCES=account`.
+3. Set:
+
+   ```sh
+   RUALENS_OIDC_ISSUER=https://<keycloak host>/realms/<realm>
+   RUALENS_OIDC_CLIENT_ID=<client id>
+   ```
 
 ## Configuration reference
 
@@ -176,6 +210,7 @@ The core works with any OIDC provider that issues JWT access tokens: Keycloak, A
 | `RUALENS_OIDC_CLIENT_ID` | from `settings` | Client id of the web UI |
 | `RUALENS_OIDC_AUDIENCES` | – | Comma-separated extra accepted audiences |
 | `RUALENS_OIDC_SCOPES` | `openid profile email` | Scopes requested by the web UI |
+| `RUALENS_OIDC_TRUST_EMAIL` | `false` | Treat emails as verified when the provider does not send `email_verified` (Entra ID) |
 | `RUALENS_ALLOW_ORG_CREATION` | `true` | Whether any user can create organizations |
 | `RUALENS_SMTP_HOST` | – | SMTP server; email is disabled when empty |
 | `RUALENS_SMTP_PORT` | `587` / `465` / `25` | SMTP port; the default depends on `RUALENS_SMTP_TLS` |
