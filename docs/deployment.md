@@ -51,7 +51,7 @@ On Windows, import it into "Trusted Root Certification Authorities"; on Linux, c
 
 To try HTTPS locally, use `https://localhost:8443` and `https://auth.localhost:8443` with `PROXY_HTTPS_PORT=8443`, `ZITADEL_EXTERNALPORT=8443`, `ZITADEL_EXTERNALSECURE=true`, `ZITADEL_PUBLIC_SCHEME=https` and `PROXY_TLS=internal`.
 
-`ZITADEL_DOMAIN` is fixed when the Zitadel instance is first created and must match the host of `AUTH_PUBLIC_URL`. Switching an existing stack from HTTP to HTTPS on the same host names only needs the settings above; changing the host name later makes Zitadel answer "Instance not found" (see the Zitadel documentation on custom domains).
+`ZITADEL_DOMAIN` is fixed when the Zitadel instance is first created and must match the host of `AUTH_PUBLIC_URL`. Switching an existing stack from HTTP to HTTPS on the same host names only needs the settings above: `bootstrap` moves the existing users to the new issuer URL, so they keep their organizations; changing the host name later makes Zitadel answer "Instance not found" (see the Zitadel documentation on custom domains).
 
 ### Behind an existing reverse proxy
 

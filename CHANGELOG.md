@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Changing the URL of the bundled Zitadel (e.g. moving to HTTPS) no longer turns existing users into new users without organizations: `bootstrap` moves the users it finds in Zitadel to the new issuer, merging accounts created in the meantime.
 - Plain HTTP requests to the HTTPS port are redirected to HTTPS, so signing in with an identity provider through Zitadel works on HTTPS `*.localhost` URLs.
 
 ## [0.2.0] - 2026-11-13
