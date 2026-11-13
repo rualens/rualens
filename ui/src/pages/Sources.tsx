@@ -1,15 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Inbox, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { CheckCircle2, ChevronDown, Inbox, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
 
 import {
   Badge,
   Button,
   Card,
+  Dropdown,
   EmptyState,
   ErrorBox,
   Field,
   Input,
+  MenuItem,
   Modal,
   PageHeader,
   Select,
@@ -20,12 +23,16 @@ import {
 } from '../components/ui'
 import { api } from '../lib/api'
 import { fmtRelative } from '../lib/format'
-import { useOrg } from '../lib/hooks'
-import type { IMAPConfig, Source } from '../lib/types'
+import { useConfig, useOrg } from '../lib/hooks'
+import { sourceKindLabels, startOAuth } from '../lib/sources'
+import type { GraphConfig, GraphSource, IMAPConfig, IMAPSource, Source } from '../lib/types'
+
+type Editing = Source | { new: Source['kind'] }
 
 export default function SourcesPage() {
   const { orgId, base, canAdmin } = useOrg()
-  const [editing, setEditing] = useState<Source | 'new' | null>(null)
+  const kinds = useConfig().features.source_kinds as Source['kind'][]
+  const [editing, setEditing] = useState<Editing | null>(null)
   const sources = useQuery({
     queryKey: ['sources', orgId],
     queryFn: () => api.get<Source[]>(`${base}/sources`),
@@ -39,13 +46,40 @@ export default function SourcesPage() {
         title="Sources"
         description="Mailboxes that receive your DMARC reports. They are checked periodically for new reports."
         actions={
-          canAdmin && (
-            <Button variant="primary" onClick={() => setEditing('new')}>
+          canAdmin &&
+          (kinds.length > 1 ? (
+            <Dropdown
+              label="Add source"
+              align="end"
+              triggerClassName="h-9 bg-accent px-3.5 font-medium text-accent-ink hover:brightness-110"
+              trigger={
+                <>
+                  <Plus className="size-4" /> Add source <ChevronDown className="size-4" />
+                </>
+              }
+            >
+              {(close) =>
+                kinds.map((k) => (
+                  <MenuItem
+                    key={k}
+                    onClick={() => {
+                      close()
+                      setEditing({ new: k })
+                    }}
+                  >
+                    {sourceKindLabels[k]}
+                  </MenuItem>
+                ))
+              }
+            </Dropdown>
+          ) : (
+            <Button variant="primary" onClick={() => setEditing({ new: 'imap' })}>
               <Plus className="size-4" /> Add IMAP mailbox
             </Button>
-          )
+          ))
         }
       />
+      <OAuthResult />
       {sources.error && <ErrorBox error={sources.error} />}
       <Card>
         {sources.isPending ? (
@@ -53,7 +87,7 @@ export default function SourcesPage() {
         ) : sources.data?.length === 0 ? (
           <EmptyState icon={<Inbox className="size-8" />} title="No sources yet">
             Point the rua= (and optionally ruf=) address of your DMARC records to a mailbox, then add that mailbox here.
-            Gmail and Microsoft 365 API connectors are coming next; meanwhile both work over IMAP.
+            {!kinds.includes('msgraph') && ' Microsoft 365 mailboxes also work over IMAP.'}
           </EmptyState>
         ) : (
           <Table>
@@ -74,13 +108,62 @@ export default function SourcesPage() {
           </Table>
         )}
       </Card>
-      {editing && <SourceModal source={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+      {editing && <SourceModal editing={editing} onClose={() => setEditing(null)} />}
     </>
+  )
+}
+
+function SourceModal({ editing, onClose }: { editing: Editing; onClose: () => void }) {
+  const kind = 'new' in editing ? editing.new : editing.kind
+  const source = 'new' in editing ? null : editing
+  if (kind === 'msgraph') return <GraphSourceModal source={source as GraphSource | null} onClose={onClose} />
+  if (kind === 'imap') return <IMAPSourceModal source={source as IMAPSource | null} onClose={onClose} />
+  return null
+}
+
+/** OAuthResult reports the outcome of a provider authorization, then clears it from the URL. */
+function OAuthResult() {
+  const { orgId, base } = useOrg()
+  const qc = useQueryClient()
+  const [params, setParams] = useSearchParams()
+  // Read once: the parameters are removed from the URL below.
+  const [result] = useState(() => ({ connected: params.get('oauth_connected'), error: params.get('oauth_error') }))
+
+  useEffect(() => {
+    const connected = params.get('oauth_connected')
+    if (!connected && !params.has('oauth_error')) return
+    const p = new URLSearchParams(params)
+    p.delete('oauth_connected')
+    p.delete('oauth_error')
+    setParams(p, { replace: true })
+    if (connected) {
+      // Start the first sync instead of waiting for the scheduler.
+      void api
+        .post(`${base}/sources/${connected}/sync`)
+        .catch(() => {})
+        .then(() => qc.invalidateQueries({ queryKey: ['sources', orgId] }))
+    }
+  }, [params, setParams, base, orgId, qc])
+
+  if (result.error) {
+    return (
+      <div className="mb-4">
+        <ErrorBox error={`The mailbox was not connected: ${result.error}`} />
+      </div>
+    )
+  }
+  if (!result.connected) return null
+  return (
+    <p role="status" className="mb-4 flex items-start gap-2 rounded-md border border-line bg-surface p-3 text-sm">
+      <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-good" aria-hidden />
+      <span>Mailbox connected. The first sync has started.</span>
+    </p>
   )
 }
 
 function SourceStatus({ s }: { s: Source }) {
   if (!s.enabled) return <Badge>disabled</Badge>
+  if (s.needs_reconnect) return <Badge tone="warning">reconnect needed</Badge>
   if (s.running) return <Badge tone="info">running</Badge>
   if (s.last_status === 'error') return <Badge tone="critical">error</Badge>
   if (s.last_status === 'ok') return <Badge tone="good">ok</Badge>
@@ -93,23 +176,19 @@ function SourceRow({ source: s, onEdit }: { source: Source; onEdit: () => void }
   const invalidate = () => qc.invalidateQueries({ queryKey: ['sources', orgId] })
   const sync = useMutation({ mutationFn: () => api.post(`${base}/sources/${s.id}/sync`), onSuccess: invalidate })
   const remove = useMutation({ mutationFn: () => api.delete(`${base}/sources/${s.id}`), onSuccess: invalidate })
+  const reconnect = useMutation({ mutationFn: () => startOAuth(base, s.kind, { source_id: s.id }) })
   return (
     <tr className="align-top">
       <Td className="font-medium">{s.name}</Td>
       <Td className="text-xs text-ink-2">
-        <div>
-          {s.config.username} @ {s.config.host}:{s.config.port}
-        </div>
-        <div className="text-ink-3">
-          {s.config.folder || 'INBOX'}
-          {s.config.move_to && ` → ${s.config.move_to}`}
-        </div>
+        <SourceMailbox s={s} />
       </Td>
       <Td>
         <SourceStatus s={s} />
         {s.last_status === 'error' && s.last_error && (
           <div className="mt-1 max-w-80 text-xs break-words text-critical-ink">{s.last_error}</div>
         )}
+        {reconnect.error && <div className="mt-1 max-w-80 text-xs text-critical-ink">{reconnect.error.message}</div>}
       </Td>
       <Td className="text-xs text-ink-2">
         <div>{fmtRelative(s.last_run_at)}</div>
@@ -118,9 +197,15 @@ function SourceRow({ source: s, onEdit }: { source: Source; onEdit: () => void }
       <Td className="text-right whitespace-nowrap">
         {canAdmin && (
           <>
-            <Button size="sm" onClick={() => sync.mutate()} loading={sync.isPending} disabled={!s.enabled || s.running}>
-              <RefreshCw className="size-3.5" /> Sync now
-            </Button>
+            {s.needs_reconnect && s.kind !== 'imap' ? (
+              <Button size="sm" variant="primary" onClick={() => reconnect.mutate()} loading={reconnect.isPending}>
+                <RefreshCw className="size-3.5" /> Reconnect
+              </Button>
+            ) : (
+              <Button size="sm" onClick={() => sync.mutate()} loading={sync.isPending} disabled={!s.enabled || s.running}>
+                <RefreshCw className="size-3.5" /> Sync now
+              </Button>
+            )}
             <Button size="sm" variant="ghost" className="ml-1" onClick={onEdit} aria-label={`Edit ${s.name}`}>
               <Pencil className="size-4" />
             </Button>
@@ -142,9 +227,37 @@ function SourceRow({ source: s, onEdit }: { source: Source; onEdit: () => void }
   )
 }
 
+function SourceMailbox({ s }: { s: Source }) {
+  if (s.kind === 'imap') {
+    return (
+      <>
+        <div>
+          {s.config.username} @ {s.config.host}:{s.config.port}
+        </div>
+        <div className="text-ink-3">
+          {s.config.folder || 'INBOX'}
+          {s.config.move_to && ` → ${s.config.move_to}`}
+        </div>
+      </>
+    )
+  }
+  if (s.kind === 'msgraph') {
+    return (
+      <>
+        <div>Microsoft 365 · {s.config.mailbox || 'signed-in account'}</div>
+        <div className="text-ink-3">
+          {s.config.folder || 'Inbox'}
+          {s.config.move_to && ` → ${s.config.move_to}`}
+        </div>
+      </>
+    )
+  }
+  return <div>{sourceKindLabels[s.kind]}</div>
+}
+
 const defaultConfig: IMAPConfig = { host: '', port: 993, security: 'tls', username: '', folder: 'INBOX', move_to: '' }
 
-function SourceModal({ source, onClose }: { source: Source | null; onClose: () => void }) {
+function IMAPSourceModal({ source, onClose }: { source: IMAPSource | null; onClose: () => void }) {
   const { orgId, base } = useOrg()
   const qc = useQueryClient()
   const [name, setName] = useState(source?.name ?? '')
@@ -152,7 +265,7 @@ function SourceModal({ source, onClose }: { source: Source | null; onClose: () =
   const [password, setPassword] = useState('')
   const [enabled, setEnabled] = useState(source?.enabled ?? true)
   // Once created, further submits update the same source.
-  const [saved, setSaved] = useState<Source | null>(source)
+  const [saved, setSaved] = useState<IMAPSource | null>(source)
   const [intervalMin, setIntervalMin] = useState(Math.round((source?.poll_interval_seconds ?? 900) / 60))
   const [testResult, setTestResult] = useState<{ ok: boolean; error?: string } | null>(null)
 
@@ -168,8 +281,8 @@ function SourceModal({ source, onClose }: { source: Source | null; onClose: () =
         ...(password || !saved ? { secret: { password } } : {}),
       }
       const s = saved
-        ? await api.patch<Source>(`${base}/sources/${saved.id}`, body)
-        : await api.post<Source>(`${base}/sources`, { ...body, kind: 'imap' })
+        ? await api.patch<IMAPSource>(`${base}/sources/${saved.id}`, body)
+        : await api.post<IMAPSource>(`${base}/sources`, { ...body, kind: 'imap' })
       setSaved(s)
       return api.post<{ ok: boolean; error?: string }>(`${base}/sources/${s.id}/test`)
     },
@@ -233,7 +346,7 @@ function SourceModal({ source, onClose }: { source: Source | null; onClose: () =
         </Field>
         <Field
           label="Password"
-          hint={saved ? 'Leave empty to keep the current password.' : 'For Gmail and Microsoft 365 use an app password.'}
+          hint={saved ? 'Leave empty to keep the current password.' : 'For Gmail use an app password.'}
         >
           <Input
             type="password"
@@ -272,6 +385,131 @@ function SourceModal({ source, onClose }: { source: Source | null; onClose: () =
           Skip TLS certificate verification (self-signed servers only)
         </label>
         {save.error && <ErrorBox error={save.error} />}
+        {testResult && !testResult.ok && (
+          <ErrorBox error={`Saved, but the connection test failed: ${testResult.error}`} />
+        )}
+      </form>
+    </Modal>
+  )
+}
+
+const graphDefaults: GraphConfig = { mailbox: '', folder: 'Inbox', move_to: '' }
+
+function GraphSourceModal({ source, onClose }: { source: GraphSource | null; onClose: () => void }) {
+  const { orgId, base } = useOrg()
+  const qc = useQueryClient()
+  const [name, setName] = useState(source?.name ?? '')
+  const [cfg, setCfg] = useState<GraphConfig>({ ...graphDefaults, ...source?.config })
+  const [enabled, setEnabled] = useState(source?.enabled ?? true)
+  const [intervalMin, setIntervalMin] = useState(Math.round((source?.poll_interval_seconds ?? 900) / 60))
+  const [testResult, setTestResult] = useState<{ ok: boolean; error?: string } | null>(null)
+
+  const set = <K extends keyof GraphConfig>(k: K, v: GraphConfig[K]) => setCfg((c) => ({ ...c, [k]: v }))
+  const config = { mailbox: cfg.mailbox?.trim(), folder: cfg.folder?.trim(), move_to: cfg.move_to?.trim() }
+  // Reading a shared mailbox needs an extra permission, granted by signing in again.
+  const needsConsent = !!source && !source.config.mailbox && !!config.mailbox
+
+  const save = useMutation({
+    mutationFn: async () => {
+      if (!source) {
+        await startOAuth(base, 'msgraph', { name, config, poll_interval_seconds: intervalMin * 60 })
+        return null
+      }
+      await api.patch(`${base}/sources/${source.id}`, { name, config, enabled, poll_interval_seconds: intervalMin * 60 })
+      if (needsConsent) {
+        await startOAuth(base, 'msgraph', { source_id: source.id })
+        return null
+      }
+      return api.post<{ ok: boolean; error?: string }>(`${base}/sources/${source.id}/test`)
+    },
+    onSuccess: (result) => {
+      void qc.invalidateQueries({ queryKey: ['sources', orgId] })
+      if (result?.ok) onClose()
+      else if (result) setTestResult(result)
+    },
+  })
+  const reconnect = useMutation({ mutationFn: () => startOAuth(base, 'msgraph', { source_id: source!.id }) })
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={source ? `Edit ${source.name}` : 'Add Microsoft 365 mailbox'}
+      footer={
+        <>
+          {source && (
+            <Button className="mr-auto" onClick={() => reconnect.mutate()} loading={reconnect.isPending}>
+              <RefreshCw className="size-4" /> Reconnect
+            </Button>
+          )}
+          <Button onClick={onClose}>{testResult ? 'Close' : 'Cancel'}</Button>
+          <Button variant="primary" form="graph-source-form" type="submit" loading={save.isPending}>
+            {source && !needsConsent ? 'Save and test' : 'Continue with Microsoft'}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="graph-source-form"
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setTestResult(null)
+          save.mutate()
+        }}
+      >
+        {!source && (
+          <p className="text-sm text-ink-2">
+            You will sign in with Microsoft and allow RuaLens to read and move messages in the mailbox.
+          </p>
+        )}
+        <Field label="Name">
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="DMARC reports mailbox" required />
+        </Field>
+        <Field
+          label="Shared mailbox"
+          hint={
+            needsConsent
+              ? 'Reading a shared mailbox needs your consent again: you will be sent to Microsoft.'
+              : 'Optional. Leave empty to read the mailbox of the account you sign in with.'
+          }
+        >
+          <Input
+            type="email"
+            value={cfg.mailbox}
+            onChange={(e) => set('mailbox', e.target.value)}
+            placeholder="dmarc@example.com"
+            autoComplete="off"
+          />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Folder" hint="A path such as Inbox/DMARC.">
+            <Input value={cfg.folder} onChange={(e) => set('folder', e.target.value)} placeholder="Inbox" />
+          </Field>
+          <Field label="Move processed to" hint="Optional; created if missing.">
+            <Input value={cfg.move_to} onChange={(e) => set('move_to', e.target.value)} placeholder="DMARC/Processed" />
+          </Field>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Check every (minutes)">
+            <Input
+              type="number"
+              min={1}
+              max={1440}
+              value={intervalMin}
+              onChange={(e) => setIntervalMin(Number(e.target.value))}
+              required
+            />
+          </Field>
+          {source && (
+            <label className="mt-6 flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+              Enabled
+            </label>
+          )}
+        </div>
+        {save.error && <ErrorBox error={save.error} />}
+        {reconnect.error && <ErrorBox error={reconnect.error} />}
         {testResult && !testResult.ok && (
           <ErrorBox error={`Saved, but the connection test failed: ${testResult.error}`} />
         )}

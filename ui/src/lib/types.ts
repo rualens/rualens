@@ -98,11 +98,9 @@ export interface GraphConfig {
   move_to?: string
 }
 
-export interface Source {
+interface SourceBase {
   id: string
   name: string
-  kind: 'imap' | 'gmail' | 'msgraph'
-  config: IMAPConfig
   has_secret: boolean
   enabled: boolean
   poll_interval_seconds: number
@@ -116,6 +114,11 @@ export interface Source {
   needs_reconnect: boolean
   created_at: string
 }
+
+export type IMAPSource = SourceBase & { kind: 'imap'; config: IMAPConfig }
+export type GraphSource = SourceBase & { kind: 'msgraph'; config: GraphConfig }
+export type GmailSource = SourceBase & { kind: 'gmail'; config: Record<string, unknown> }
+export type Source = IMAPSource | GraphSource | GmailSource
 
 // Starts the OAuth authorization of a new source, or of an existing one when
 // source_id is set (the other fields are then ignored).
