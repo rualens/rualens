@@ -269,9 +269,23 @@ export interface SourceFailureDetails {
 export interface DNSChangeDetails {
   domain_id: string
   domain: string
-  record_type: 'dmarc' | 'spf'
+  record_type: string
+  // Tells apart records of one type, e.g. DKIM selectors.
+  name?: string
   // Empty when no record was or is published.
   previous: string[]
+  current: string[]
+  changed_at: string
+}
+
+// A change of a tracked DNS record of a domain, from /dns/history.
+export interface DNSChange {
+  id: number
+  record_type: string
+  label: string
+  name: string
+  // Null for the first value seen; empty when no record was or is published.
+  previous: string[] | null
   current: string[]
   changed_at: string
 }

@@ -3,9 +3,11 @@ package api
 import (
 	"context"
 	"errors"
+	"math"
 	"net"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/rualens/rualens/core/internal/alerts"
 	"github.com/rualens/rualens/core/internal/dnscheck"
 )
 
@@ -98,6 +101,61 @@ func (s *Server) checkDomainDNS(w http.ResponseWriter, r *http.Request) error {
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	return writeJSON(w, http.StatusOK, dnscheck.Check(ctx, net.DefaultResolver, name))
+}
+
+type dnsChange struct {
+	ID         int64  `json:"id"`
+	RecordType string `json:"record_type"`
+	Label      string `json:"label"`
+	Name       string `json:"name"`
+	// Previous is null for the first value seen; Previous and Current are
+	// empty when no record was or is published.
+	Previous  []string  `json:"previous"`
+	Current   []string  `json:"current"`
+	ChangedAt time.Time `json:"changed_at"`
+}
+
+// dnsHistory lists the changes of the domain's tracked DNS records, newest
+// first. before (a change ID) pages back through older changes.
+func (s *Server) dnsHistory(w http.ResponseWriter, r *http.Request) error {
+	if _, err := s.domainName(r); err != nil {
+		return err
+	}
+	id, _ := pathUUID(r, "domainID")
+	q := r.URL.Query()
+	limit, before := 100, int64(math.MaxInt64)
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 500 {
+			return badRequest("limit must be between 1 and 500")
+		}
+		limit = n
+	}
+	if v := q.Get("before"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 1 {
+			return badRequest("invalid before")
+		}
+		before = n
+	}
+	changes, err := collect(r.Context(), s, func(row pgx.Rows) (dnsChange, error) {
+		var c dnsChange
+		err := row.Scan(&c.ID, &c.RecordType, &c.Name, &c.Previous, &c.Current, &c.ChangedAt)
+		c.Label = alerts.DNSRecordLabel(c.RecordType)
+		return c, err
+	}, `SELECT s.id, s.record_type, s.name, prev.records, s.records, s.checked_at
+		FROM dns_snapshots s
+		LEFT JOIN LATERAL (
+			SELECT records FROM dns_snapshots p
+			WHERE p.domain_id = s.domain_id AND p.record_type = s.record_type AND p.name = s.name AND p.id < s.id
+			ORDER BY p.id DESC LIMIT 1) prev ON true
+		WHERE s.domain_id = $1 AND ($2 = '' OR s.record_type = $2) AND s.id < $3
+		ORDER BY s.id DESC
+		LIMIT $4`, id, q.Get("type"), before, limit)
+	if err != nil {
+		return err
+	}
+	return writeJSON(w, http.StatusOK, changes)
 }
 
 func (s *Server) domainName(r *http.Request) (string, error) {

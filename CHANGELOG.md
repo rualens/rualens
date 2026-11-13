@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- DNS record change history: `GET /orgs/{orgID}/domains/{domainID}/dns/history` lists each change of a domain's tracked records with the previous and new values, filtered by `type` and paged with `before`. Snapshots and the DNS change alert now support any record type, and records with a name such as DKIM selectors.
+
 ## [0.3.0] - 2026-11-13
 
 ### Added
