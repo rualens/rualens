@@ -109,15 +109,17 @@ func (s *Server) checkDomainDNS(w http.ResponseWriter, r *http.Request) error {
 	defer cancel()
 	var res dnscheck.Result
 	var sts dnscheck.MTASTS
+	var bimi dnscheck.BIMI
 	dkim := make([]dnscheck.DKIMKey, len(sels))
 	var wg sync.WaitGroup
 	wg.Go(func() { res = dnscheck.Check(ctx, net.DefaultResolver, name) })
 	wg.Go(func() { sts = dnscheck.CheckMTASTS(ctx, net.DefaultResolver, s.fetch, name) })
+	wg.Go(func() { bimi = dnscheck.CheckBIMI(ctx, net.DefaultResolver, s.fetch, name) })
 	for i, sel := range sels {
 		wg.Go(func() { dkim[i] = dnscheck.CheckDKIM(ctx, net.DefaultResolver, name, sel.Selector, sel.Source) })
 	}
 	wg.Wait()
-	res.DKIM, res.MTASTS = dkim, &sts
+	res.DKIM, res.MTASTS, res.BIMI = dkim, &sts, &bimi
 	return writeJSON(w, http.StatusOK, res)
 }
 

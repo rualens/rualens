@@ -119,6 +119,7 @@ export interface DNSCheck {
   spf: DNSRecordCheck
   dkim: DKIMKey[]
   mta_sts: MTASTSCheck | null
+  bimi: BIMICheck | null
 }
 
 // The DKIM key of a selector: seen in aggregate reports or added by hand.
@@ -146,6 +147,16 @@ export interface MTASTSCheck {
   // Null when there is no record or the policy cannot be fetched.
   policy: { mode: string; max_age: number; mx: string[]; raw: string } | null
   tls_rpt: { records: string[]; rua: string[] }
+  findings: DNSFinding[]
+}
+
+export interface BIMICheck {
+  records: string[]
+  logo_url?: string
+  // Base64 SVG, set when the logo could be fetched and is small enough to preview.
+  logo?: string
+  certificate_url?: string
+  certificate_expires?: string
   findings: DNSFinding[]
 }
 

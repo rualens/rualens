@@ -27,6 +27,7 @@ const (
 	RecordDKIM   = "dkim"
 	RecordMTASTS = "mta-sts"
 	RecordTLSRPT = "tls-rpt"
+	RecordBIMI   = "bimi"
 )
 
 // DNSRecord is a DNS record whose changes CheckDNS tracks.
@@ -55,6 +56,9 @@ var dnsRecords = []DNSRecord{
 	}},
 	{Type: RecordTLSRPT, Label: "TLS-RPT", Lookup: func(ctx context.Context, r dnscheck.Resolver, domain, _ string) ([]string, error) {
 		return dnscheck.TLSRPTRecords(ctx, r, domain)
+	}},
+	{Type: RecordBIMI, Label: "BIMI", Lookup: func(ctx context.Context, r dnscheck.Resolver, domain, _ string) ([]string, error) {
+		return dnscheck.BIMIRecords(ctx, r, domain)
 	}},
 	{Type: RecordDKIM, Label: "DKIM", Lookup: dnscheck.DKIMRecords,
 		Names: func(ctx context.Context, db *pgxpool.Pool, domainID uuid.UUID) ([]string, error) {

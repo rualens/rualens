@@ -41,6 +41,8 @@ type Result struct {
 	DKIM []DKIMKey `json:"dkim"`
 	// MTASTS is set by CheckMTASTS, which needs an HTTP client.
 	MTASTS *MTASTS `json:"mta_sts"`
+	// BIMI is set by CheckBIMI, which needs an HTTP client.
+	BIMI *BIMI `json:"bimi"`
 }
 
 type Resolver interface {

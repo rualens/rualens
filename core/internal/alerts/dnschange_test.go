@@ -238,7 +238,7 @@ func TestDKIMSelectors(t *testing.T) {
 	if err := CheckDNS(ctx, f.pool, r, id); err != nil {
 		t.Fatal(err)
 	}
-	if snaps := strings.Join(f.snapshots(id), " "); snaps != "dmarc= spf= mta-sts= tls-rpt= dkim:manual1= dkim:s1=v=DKIM1; p=abc dkim:s2=" {
+	if snaps := strings.Join(f.snapshots(id), " "); snaps != "dmarc= spf= mta-sts= tls-rpt= bimi= dkim:manual1= dkim:s1=v=DKIM1; p=abc dkim:s2=" {
 		t.Errorf("snapshots = %s", snaps)
 	}
 }
