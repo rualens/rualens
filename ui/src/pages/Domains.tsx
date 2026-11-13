@@ -1,9 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Globe, Plus, Trash2 } from 'lucide-react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { ChevronRight, Globe, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router'
 
 import {
-  Badge,
   Button,
   Card,
   EmptyState,
@@ -17,24 +17,22 @@ import {
   Table,
   Td,
   Th,
-  type Tone,
 } from '../components/ui'
 import { api } from '../lib/api'
 import { fmtNumber, fmtPercent, fmtRelative, ratio } from '../lib/format'
 import { useDomains, useOrg } from '../lib/hooks'
-import type { DNSCheck, DNSRecordCheck, Domain } from '../lib/types'
+import type { Domain } from '../lib/types'
 
 export default function DomainsPage() {
   const { canAdmin } = useOrg()
   const domains = useDomains()
   const [adding, setAdding] = useState(false)
-  const [checking, setChecking] = useState<Domain | null>(null)
 
   return (
     <>
       <PageHeader
         title="Domains"
-        description="Domains are added automatically when reports for them arrive. Add them ahead of time to check their DNS."
+        description="Domains are added automatically when reports for them arrive. Add them ahead of time to check their DNS. Open a domain for its records and trends."
         actions={
           canAdmin && (
             <Button variant="primary" onClick={() => setAdding(true)}>
@@ -62,19 +60,18 @@ export default function DomainsPage() {
             </thead>
             <tbody>
               {domains.data?.map((d) => (
-                <DomainRow key={d.id} domain={d} onCheck={() => setChecking(d)} />
+                <DomainRow key={d.id} domain={d} />
               ))}
             </tbody>
           </Table>
         )}
       </Card>
       <AddDomainModal open={adding} onClose={() => setAdding(false)} />
-      <DNSModal domain={checking} onClose={() => setChecking(null)} />
     </>
   )
 }
 
-function DomainRow({ domain: d, onCheck }: { domain: Domain; onCheck: () => void }) {
+function DomainRow({ domain: d }: { domain: Domain }) {
   const { orgId, base, canAdmin } = useOrg()
   const qc = useQueryClient()
   const remove = useMutation({
@@ -83,7 +80,11 @@ function DomainRow({ domain: d, onCheck }: { domain: Domain; onCheck: () => void
   })
   return (
     <tr>
-      <Td className="font-medium">{d.name}</Td>
+      <Td className="font-medium">
+        <Link to={`/o/${orgId}/domains/${d.id}`} className="hover:underline">
+          {d.name}
+        </Link>
+      </Td>
       <Td className="tabular text-right">{fmtNumber(d.messages_30d)}</Td>
       <Td>
         {d.messages_30d ? (
@@ -93,24 +94,25 @@ function DomainRow({ domain: d, onCheck }: { domain: Domain; onCheck: () => void
         )}
       </Td>
       <Td className="text-ink-2">{d.last_report_at ? fmtRelative(d.last_report_at) : 'never'}</Td>
-      <Td className="text-right whitespace-nowrap">
-        <Button size="sm" onClick={onCheck}>
-          Check DNS
-        </Button>
-        {canAdmin && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="ml-1"
-            aria-label={`Delete ${d.name}`}
-            loading={remove.isPending}
-            onClick={() => {
-              if (confirm(`Delete ${d.name} and all of its reports? This cannot be undone.`)) remove.mutate()
-            }}
-          >
-            <Trash2 className="size-4" />
-          </Button>
-        )}
+      <Td>
+        <div className="flex items-center justify-end gap-1">
+          {canAdmin && (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={`Delete ${d.name}`}
+              loading={remove.isPending}
+              onClick={() => {
+                if (confirm(`Delete ${d.name} and all of its reports? This cannot be undone.`)) remove.mutate()
+              }}
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          )}
+          <Link to={`/o/${orgId}/domains/${d.id}`} aria-label={`Open ${d.name}`} className="p-1 text-ink-3 hover:text-ink">
+            <ChevronRight className="size-4" />
+          </Link>
+        </div>
       </Td>
     </tr>
   )
@@ -156,62 +158,5 @@ function AddDomainModal({ open, onClose }: { open: boolean; onClose: () => void 
         {add.error && <ErrorBox error={add.error} />}
       </form>
     </Modal>
-  )
-}
-
-const severityTone: Record<string, Tone> = { error: 'critical', warning: 'warning', info: 'info' }
-
-function DNSModal({ domain, onClose }: { domain: Domain | null; onClose: () => void }) {
-  const { orgId, base } = useOrg()
-  const check = useQuery({
-    queryKey: ['dns', orgId, domain?.id],
-    queryFn: () => api.get<DNSCheck>(`${base}/domains/${domain!.id}/dns`),
-    enabled: !!domain,
-    staleTime: 0,
-  })
-  return (
-    <Modal open={!!domain} onClose={onClose} title={`DNS check: ${domain?.name ?? ''}`}>
-      {check.isFetching ? (
-        <Spinner label="Looking up records…" />
-      ) : check.error ? (
-        <ErrorBox error={check.error} />
-      ) : (
-        check.data && (
-          <div className="space-y-5">
-            <RecordSection title="DMARC" name={`_dmarc.${check.data.domain}`} rec={check.data.dmarc} />
-            <RecordSection title="SPF" name={check.data.domain} rec={check.data.spf} />
-          </div>
-        )
-      )}
-    </Modal>
-  )
-}
-
-function RecordSection({ title, name, rec }: { title: string; name: string; rec: DNSRecordCheck }) {
-  return (
-    <section>
-      <div className="mb-2 flex items-center justify-between">
-        <h3 className="text-sm font-semibold">{title}</h3>
-        {rec.findings.length === 0 ? (
-          <Badge tone="good">OK</Badge>
-        ) : (
-          <span className="text-xs text-ink-3">{rec.findings.length} findings</span>
-        )}
-      </div>
-      <p className="mb-1 text-xs text-ink-3">TXT {name}</p>
-      {rec.records.map((r) => (
-        <pre key={r} className="mb-2 overflow-x-auto rounded-md bg-surface-2 p-2 font-mono text-xs whitespace-pre-wrap break-all">
-          {r}
-        </pre>
-      ))}
-      <ul className="space-y-1.5">
-        {rec.findings.map((f) => (
-          <li key={f.message} className="flex items-start gap-2 text-sm">
-            <Badge tone={severityTone[f.severity]}>{f.severity}</Badge>
-            <span className="text-ink-2">{f.message}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
   )
 }

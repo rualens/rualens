@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - DNS record change history: `GET /orgs/{orgID}/domains/{domainID}/dns/history` lists each change of a domain's tracked records with the previous and new values, filtered by `type` and paged with `before`. Snapshots and the DNS change alert now support any record type, and records with a name such as DKIM selectors.
+- Domain page, opened from the Domains list or the search: current DMARC policy, volume and pass rate of the last 30 days, the daily pass rates, and the DNS check that used to open in a dialog.
 
 ## [0.3.0] - 2026-11-13
 

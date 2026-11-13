@@ -7,6 +7,7 @@ import { ErrorBox, Spinner } from './components/ui'
 import { useMe } from './lib/hooks'
 import AlertsPage from './pages/Alerts'
 import DashboardPage from './pages/Dashboard'
+import DomainDetailPage from './pages/DomainDetail'
 import DomainsPage from './pages/Domains'
 import ForensicPage from './pages/Forensic'
 import ForensicDetailPage from './pages/ForensicDetail'
@@ -53,6 +54,7 @@ export default function App() {
         <Route path="forensic" element={<ForensicPage />} />
         <Route path="forensic/:reportId" element={<ForensicDetailPage />} />
         <Route path="domains" element={<DomainsPage />} />
+        <Route path="domains/:domainId" element={<DomainDetailPage />} />
         <Route path="sources" element={<SourcesPage />} />
         <Route path="upload" element={<UploadPage />} />
         <Route path="settings" element={<SettingsPage />} />

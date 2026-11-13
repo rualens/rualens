@@ -56,7 +56,7 @@ export function Search() {
     }
     const ds = (domains.data ?? []).filter((d) => match(d.name))
     for (const d of ds.slice(0, q ? 20 : 5)) {
-      out.push({ id: `domain-${d.id}`, group: 'Domains', label: d.name, hint: 'Dashboard', icon: Globe, to: `${orgPath(orgId, '')}?domain=${d.id}` })
+      out.push({ id: `domain-${d.id}`, group: 'Domains', label: d.name, hint: 'Domain', icon: Globe, to: orgPath(orgId, `domains/${d.id}`) })
     }
     if (q) {
       out.push({
