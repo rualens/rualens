@@ -42,8 +42,10 @@ type Config struct {
 	WorkerConcurrency int
 	SchedulerInterval time.Duration
 	// AlertInterval is how often each organization's alert rules run.
-	AlertInterval  time.Duration
-	MaxUploadBytes int64
+	AlertInterval time.Duration
+	// DNSCheckInterval is how often each domain's DNS records are checked.
+	DNSCheckInterval time.Duration
+	MaxUploadBytes   int64
 
 	LogLevel  string
 	LogFormat string
@@ -103,6 +105,7 @@ func Load() (*Config, error) {
 		WorkerConcurrency:   envInt("RUALENS_WORKER_CONCURRENCY", 10),
 		SchedulerInterval:   envDuration("RUALENS_SCHEDULER_INTERVAL", 30*time.Second),
 		AlertInterval:       envDuration("RUALENS_ALERT_INTERVAL", time.Hour),
+		DNSCheckInterval:    envDuration("RUALENS_DNS_CHECK_INTERVAL", 6*time.Hour),
 		MaxUploadBytes:      int64(envInt("RUALENS_MAX_UPLOAD_MB", 25)) << 20,
 		LogLevel:            env("RUALENS_LOG_LEVEL", "info"),
 		LogFormat:           env("RUALENS_LOG_FORMAT", "json"),
@@ -124,6 +127,9 @@ func Load() (*Config, error) {
 	}
 	if c.AlertInterval < time.Minute {
 		return nil, fmt.Errorf("config: RUALENS_ALERT_INTERVAL must be at least 1m")
+	}
+	if c.DNSCheckInterval < 10*time.Minute {
+		return nil, fmt.Errorf("config: RUALENS_DNS_CHECK_INTERVAL must be at least 10m")
 	}
 	smtp, err := loadSMTP()
 	if err != nil {
