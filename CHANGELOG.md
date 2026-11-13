@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Alerts, evaluated every hour (`RUALENS_ALERT_INTERVAL`), with per-organization rules and thresholds. Channels are notified when an alert opens and when it resolves.
 - New failing sender alert: an IP not seen in the previous 30 days sends mail failing DMARC.
 - Pass rate drop alert: a domain's DMARC pass rate falls at least 10 points below its average of the previous week.
+- Missing reports alert: a domain that received aggregate reports gets none for 3 days.
 - Container images for amd64 and arm64 published to `ghcr.io/rualens/rualens-core` and `ghcr.io/rualens/rualens-ui` on each release, tagged with the version (`0.2.0`), the minor series (`0.2`) and `latest`.
 
 ### Security

@@ -188,6 +188,13 @@ export interface PassRateDropDetails {
   baseline_rate: number
 }
 
+export interface MissingReportsDetails {
+  domain_id: string
+  domain: string
+  // End of the period covered by the latest report.
+  last_report_end: string
+}
+
 export interface Page<T> {
   items: T[]
   total: number
