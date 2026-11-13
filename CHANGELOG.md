@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-13
+
 ### Added
 
 - Gmail connector: sources read a Gmail label through the Gmail API, authorized with OAuth (`RUALENS_GOOGLE_*`), with incremental sync and the same move, mark as read and delete options as the other sources.
@@ -13,15 +15,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Sources page: an "Add source" menu offers Gmail and Microsoft 365 when they are configured, with sign-in through Google or Microsoft, and sources whose authorization expired or was revoked show a "Reconnect" button.
 - Mailbox sources can mark every processed message as read (`mark_read`), so the mailbox shows what was handled, and delete messages without any report (`delete_non_reports`). Messages with a report that cannot be read are always kept.
 - Source dialogs: "After processing" options to mark processed messages as read and delete messages without reports; the Sources list shows the active options.
-
 - Direct sign-in with Entra ID: the profile is read from the access token when userinfo does not accept it, `preferred_username` or `upn` is used when there is no `email` claim, and `RUALENS_OIDC_TRUST_EMAIL` trusts emails from providers that do not send `email_verified`. Setup guides for Entra ID and Keycloak.
-
 - The Compose stack can run without Zitadel, signing in with an external OIDC provider: `setup.sh --external-idp` (or its new prompt) enables `compose.external-idp.yml` through `COMPOSE_FILE`. The Zitadel database is created only when a Zitadel password is set.
 - Sign-in with Google, Microsoft or any OIDC provider on the bundled Zitadel login page: `bootstrap` provisions the providers from `RUALENS_IDP_*`, creates users on their first sign-in and links existing ones by email; `RUALENS_IDP_ONLY` hides the password form.
 - Role mapping from identity provider groups: owners map groups to organization roles (`/group-mappings` API), and memberships follow the groups read from `RUALENS_OIDC_GROUPS_CLAIM` at sign-in. Manual memberships and the last owner are never changed.
 - Settings: a "Group mappings" section lists the groups mapped to roles (editable by owners), and the members list marks memberships that come from a group, which cannot be edited by hand.
 - Groups from Google, Microsoft or any provider of the bundled Zitadel reach the group role mappings: `bootstrap` installs Zitadel actions that forward each external sign-in to the API, which adds the user's groups to the tokens Zitadel issues. Compose connects Zitadel and the API through a dedicated `actions` network.
-
 - HTTPS with your own certificate (`PROXY_TLS=custom`, files in `deploy/certs`) or one signed by a local certificate authority (`PROXY_TLS=internal`), besides Let's Encrypt. The HTTPS port is published from `PROXY_HTTPS_PORT`, so no override file is needed.
 
 ### Changed
@@ -71,6 +70,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Docker Compose stack with Caddy, PostgreSQL, Valkey and Zitadel.
 - Fixed top bar with organization breadcrumb switcher, search (Cmd/Ctrl+K) over pages, domains and reporters, and a user menu with theme (system, light, dark), language and sign out.
 
-[Unreleased]: https://github.com/rualens/rualens/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/rualens/rualens/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/rualens/rualens/releases/tag/v0.3.0
 [0.2.0]: https://github.com/rualens/rualens/releases/tag/v0.2.0
 [0.1.0]: https://github.com/rualens/rualens/releases/tag/v0.1.0
