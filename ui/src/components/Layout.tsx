@@ -3,15 +3,17 @@ import { X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Navigate, NavLink, Outlet } from 'react-router'
 
+import { useOpenAlertCount } from '../lib/alerts'
 import { useMe, useOrg } from '../lib/hooks'
 import { nav, orgPath } from '../lib/nav'
 import { Topbar } from './Topbar'
-import { ErrorBox, Spinner } from './ui'
+import { CountBadge, ErrorBox, Spinner } from './ui'
 
 export function Layout() {
   const me = useMe()
   const { orgId, org, canAdmin } = useOrg()
   const [menuOpen, setMenuOpen] = useState(false)
+  const openAlerts = useOpenAlertCount()
   useEffect(() => {
     if (org) localStorage.setItem('rualens.org', org.id)
   }, [org])
@@ -52,6 +54,9 @@ export function Layout() {
               >
                 <n.icon className="size-4" aria-hidden />
                 {n.label}
+                {n.to === 'alerts' && !!openAlerts.data && (
+                  <CountBadge className="ml-auto" count={openAlerts.data} label="open alerts" />
+                )}
               </NavLink>
             ))}
         </nav>

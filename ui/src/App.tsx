@@ -5,6 +5,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { Layout } from './components/Layout'
 import { ErrorBox, Spinner } from './components/ui'
 import { useMe } from './lib/hooks'
+import AlertsPage from './pages/Alerts'
 import DashboardPage from './pages/Dashboard'
 import DomainsPage from './pages/Domains'
 import ForensicPage from './pages/Forensic'
@@ -46,6 +47,7 @@ export default function App() {
       <Route path="/welcome" element={<WelcomePage />} />
       <Route path="/o/:orgId" element={<Layout />}>
         <Route index element={<DashboardPage />} />
+        <Route path="alerts" element={<AlertsPage />} />
         <Route path="reports" element={<ReportsPage />} />
         <Route path="reports/:reportId" element={<ReportDetailPage />} />
         <Route path="forensic" element={<ForensicPage />} />

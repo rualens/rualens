@@ -1,12 +1,13 @@
-import { Building2, ChevronDown, ChevronRight, ChevronsUpDown, Languages, LogOut, Menu, Monitor, Moon, Plus, Sun } from 'lucide-react'
+import { Bell, Building2, ChevronDown, ChevronRight, ChevronsUpDown, Languages, LogOut, Menu, Monitor, Moon, Plus, Sun } from 'lucide-react'
 import { useAuth } from 'react-oidc-context'
 import { Link, useLocation, useNavigate } from 'react-router'
 
+import { useOpenAlertCount } from '../lib/alerts'
 import { useMe, useOrg } from '../lib/hooks'
 import { languages, nav, orgPath } from '../lib/nav'
 import { setThemePref, useThemePref, type ThemePref } from '../lib/theme'
 import { Search } from './Search'
-import { Dropdown, MenuItem, MenuLabel, MenuSeparator } from './ui'
+import { CountBadge, Dropdown, MenuItem, MenuLabel, MenuSeparator } from './ui'
 
 /** Topbar holds the org breadcrumb, the search box and the user menu. */
 export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
@@ -19,7 +20,8 @@ export function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
         <Breadcrumb />
       </div>
       <Search />
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-1">
+        <AlertsButton />
         <UserMenu />
       </div>
     </header>
@@ -111,6 +113,24 @@ function OrgSwitcher({ section }: { section: string }) {
         </>
       )}
     </Dropdown>
+  )
+}
+
+/** AlertsButton links to the alerts page and shows how many are open. */
+function AlertsButton() {
+  const { orgId } = useOrg()
+  const open = useOpenAlertCount()
+  const count = open.data ?? 0
+  return (
+    <Link
+      to={`${orgPath(orgId, 'alerts')}?state=open`}
+      className="relative grid size-9 place-items-center rounded-md text-ink-2 hover:bg-surface-2 hover:text-ink"
+      aria-label={count ? `Alerts: ${count} open` : 'Alerts'}
+      title={count ? `${count} open alerts` : 'Alerts'}
+    >
+      <Bell className="size-5" aria-hidden />
+      {count > 0 && <CountBadge className="absolute -top-0.5 -right-0.5" count={count} />}
+    </Link>
   )
 }
 
