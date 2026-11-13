@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -208,7 +210,92 @@ func (s *Server) createInvitation(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return err
 	}
+	// The invitation stands even if the email cannot be queued; it can be
+	// resent later.
+	if _, err := s.sendInvitationEmail(ctx, o.ID, inv.ID); err != nil {
+		slog.Warn("queue invitation email", "invitation", inv.ID, "error", err)
+	}
 	return writeJSON(w, http.StatusCreated, inv)
+}
+
+func (s *Server) resendInvitation(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathUUID(r, "invitationID")
+	if err != nil {
+		return err
+	}
+	if !s.cfg.SMTP.Enabled() {
+		return errEmailDisabled
+	}
+	ctx := r.Context()
+	orgID := orgFrom(ctx).ID
+	sent, err := s.sendInvitationEmail(ctx, orgID, id)
+	if err != nil {
+		return err
+	}
+	if !sent {
+		var exists bool
+		if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM invitations WHERE id = $1 AND org_id = $2)`,
+			id, orgID).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return errNotFound
+		}
+		return &apiError{Status: http.StatusTooManyRequests, Code: "rate_limited",
+			Message: fmt.Sprintf("the invitation email can be resent once every %d minutes", int(invitationEmailInterval.Minutes()))}
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// invitationEmailInterval is the minimum time between two emails for the same
+// invitation.
+const invitationEmailInterval = 10 * time.Minute
+
+// sendInvitationEmail queues the email for an invitation, unless email is not
+// configured or one was queued less than invitationEmailInterval ago. It
+// reports whether an email was queued; it must run after the invitation is
+// committed, since the worker may send it right away.
+func (s *Server) sendInvitationEmail(ctx context.Context, orgID, id uuid.UUID) (bool, error) {
+	if !s.cfg.SMTP.Enabled() {
+		return false, nil
+	}
+	var email, roleName, orgName string
+	var prev *time.Time
+	err := s.db.QueryRow(ctx, `
+		UPDATE invitations i SET email_sent_at = now()
+		FROM invitations old JOIN organizations o ON o.id = old.org_id
+		WHERE i.id = $1 AND i.org_id = $2 AND old.id = i.id
+			AND (i.email_sent_at IS NULL OR i.email_sent_at < now() - make_interval(secs => $3))
+		RETURNING old.email_sent_at, i.email, i.role, o.name`,
+		id, orgID, invitationEmailInterval.Seconds()).Scan(&prev, &email, &roleName, &orgName)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+
+	u := auth.UserFrom(ctx)
+	inviter := u.Name
+	if inviter == "" {
+		inviter = u.Email
+	}
+	msg, err := s.renderer.Render("invitation", []string{email}, map[string]string{
+		"Org": orgName, "Inviter": inviter, "Role": roleName, "Email": email,
+	})
+	if err == nil {
+		err = s.emails.EnqueueEmail(ctx, msg)
+	}
+	if err != nil {
+		// Not sent: do not count it against the rate limit.
+		if _, rerr := s.db.Exec(context.WithoutCancel(ctx), `UPDATE invitations SET email_sent_at = $2 WHERE id = $1`,
+			id, prev); rerr != nil {
+			slog.Warn("reset invitation email time", "invitation", id, "error", rerr)
+		}
+		return false, err
+	}
+	return true, nil
 }
 
 func (s *Server) deleteInvitation(w http.ResponseWriter, r *http.Request) error {

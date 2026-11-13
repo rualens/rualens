@@ -37,12 +37,22 @@ type Server struct {
 	mailer   *notify.Mailer
 	renderer *notify.Renderer
 	webhooks *notify.WebhookSender
+	// emails queues outgoing email; tests replace it.
+	emails emailQueue
+}
+
+type emailQueue interface {
+	EnqueueEmail(ctx context.Context, msg notify.Message) error
 }
 
 func New(cfg *config.Config, db *pgxpool.Pool, a *auth.Authenticator, box *crypto.Box, jc *jobs.Client, in *ingest.Ingestor,
 	m *notify.Mailer, wh *notify.WebhookSender) *Server {
-	return &Server{cfg: cfg, db: db, auth: a, box: box, jobs: jc, ingestor: in, mailer: m,
+	s := &Server{cfg: cfg, db: db, auth: a, box: box, jobs: jc, ingestor: in, mailer: m,
 		renderer: notify.NewRenderer(cfg.PublicURL), webhooks: wh}
+	if jc != nil {
+		s.emails = jc
+	}
+	return s
 }
 
 // Handler returns the HTTP handler serving the API.
@@ -80,6 +90,7 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.Delete("/members/{userID}", s.handle(s.removeMember))
 				r.With(requireRole(roleAdmin)).Post("/invitations", s.handle(s.createInvitation))
 				r.With(requireRole(roleAdmin)).Delete("/invitations/{invitationID}", s.handle(s.deleteInvitation))
+				r.With(requireRole(roleAdmin)).Post("/invitations/{invitationID}/resend", s.handle(s.resendInvitation))
 
 				r.Get("/domains", s.handle(s.listDomains))
 				r.With(requireRole(roleAdmin)).Post("/domains", s.handle(s.createDomain))

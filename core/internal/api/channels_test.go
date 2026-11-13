@@ -75,14 +75,17 @@ func testOrg(t *testing.T, pool *pgxpool.Pool) (uuid.UUID, map[string]uuid.UUID)
 }
 
 // testServer returns a handler that authenticates the user whose id is in
-// the X-Test-User header.
-func testServer(t *testing.T, pool *pgxpool.Pool, cfg *config.Config) http.Handler {
+// the X-Test-User header. opts adjust the server before routes are built.
+func testServer(t *testing.T, pool *pgxpool.Pool, cfg *config.Config, opts ...func(*Server)) http.Handler {
 	t.Helper()
 	box, err := crypto.NewBox(bytes.Repeat([]byte{1}, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := New(cfg, pool, nil, box, nil, nil, nil, notify.NewWebhookSender(true))
+	for _, opt := range opts {
+		opt(s)
+	}
 	return s.routes(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			id, err := uuid.Parse(r.Header.Get("X-Test-User"))
