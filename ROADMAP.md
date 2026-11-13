@@ -14,7 +14,7 @@ This is the high-level direction of RuaLens. Individual tasks and bugs are track
 
 - [ ] Email (SMTP) and webhook notification channels
 - [ ] Invitation emails
-- [ ] Alerts for new unauthorized senders, pass rate drops, missing reports and DNS record changes
+- [x] Alerts for new unauthorized senders, pass rate drops, missing reports and DNS record changes
 - [x] Weekly digest
 
 ## v0.3 — Integrations
