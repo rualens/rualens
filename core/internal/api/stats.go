@@ -7,6 +7,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/rualens/rualens/core/internal/providers"
 )
 
 // All statistics are served from the daily_stats rollup. A message is
@@ -111,22 +113,30 @@ func (s *Server) statsSources(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	type sourceStat struct {
-		IP          netip.Addr `json:"ip"`
-		PTR         string     `json:"ptr"`
-		ASN         *int64     `json:"asn"`
-		ASOrg       string     `json:"as_org"`
-		Country     string     `json:"country"`
-		Messages    int64      `json:"messages"`
-		Compliant   int64      `json:"compliant"`
-		DKIMAligned int64      `json:"dkim_aligned"`
-		SPFAligned  int64      `json:"spf_aligned"`
+		IP      netip.Addr `json:"ip"`
+		PTR     string     `json:"ptr"`
+		ASN     *int64     `json:"asn"`
+		ASOrg   string     `json:"as_org"`
+		Country string     `json:"country"`
+		// Provider is the key of the known sending provider, empty when
+		// unknown; ProviderName is its display name.
+		Provider     string `json:"provider"`
+		ProviderName string `json:"provider_name"`
+		Messages     int64  `json:"messages"`
+		Compliant    int64  `json:"compliant"`
+		DKIMAligned  int64  `json:"dkim_aligned"`
+		SPFAligned   int64  `json:"spf_aligned"`
 	}
 	total := 0
 	items, err := collect(ctx, s, func(row pgx.Rows) (sourceStat, error) {
 		var x sourceStat
-		return x, row.Scan(&x.IP, &x.PTR, &x.ASN, &x.ASOrg, &x.Country, &x.Messages, &x.Compliant,
+		err := row.Scan(&x.IP, &x.PTR, &x.ASN, &x.ASOrg, &x.Country, &x.Provider, &x.Messages, &x.Compliant,
 			&x.DKIMAligned, &x.SPFAligned, &total)
-	}, `SELECT st.source_ip, coalesce(i.ptr, ''), i.asn, coalesce(i.as_org, ''), coalesce(i.country, ''),
+		if p := providers.Get(x.Provider); p != nil {
+			x.ProviderName = p.Name
+		}
+		return x, err
+	}, `SELECT st.source_ip, coalesce(i.ptr, ''), i.asn, coalesce(i.as_org, ''), coalesce(i.country, ''), coalesce(i.provider, ''),
 			st.messages, st.compliant, st.dkim, st.spf, count(*) OVER ()
 		FROM (
 			SELECT source_ip, sum(messages) AS messages,

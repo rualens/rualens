@@ -183,6 +183,9 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 			return err
 		}
 		defer enricher.Close()
+		if err := enrich.Rematch(ctx, pool, settings.New(pool)); err != nil {
+			slog.Warn("could not match source IPs to the provider catalog", "err", err)
+		}
 		engine := alerts.NewEngine(pool, alertTypes, jobClient, cfg.PublicURL)
 		w := jobs.NewWorker(pool, box, ingestor, enricher, notify.NewMailer(cfg.SMTP),
 			notify.NewWebhookSender(cfg.WebhookAllowPrivate), engine, digest.NewMailer(pool, jobClient, cfg.PublicURL), sourceKinds)

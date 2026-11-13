@@ -439,6 +439,9 @@ export interface SourceStat {
   asn: number | null
   as_org: string
   country: string
+  // Key and name of the known sending provider; empty when unknown.
+  provider: string
+  provider_name: string
   messages: number
   compliant: number
   dkim_aligned: number

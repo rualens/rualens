@@ -13,8 +13,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/oschwald/geoip2-golang"
+
+	"github.com/rualens/rualens/core/internal/providers"
+	"github.com/rualens/rualens/core/internal/settings"
 )
 
 // staleAfter is how long cached IP information is considered fresh.
@@ -54,11 +58,12 @@ func (e *Enricher) Close() {
 }
 
 type info struct {
-	ip      netip.Addr
-	ptr     string
-	asn     *int64
-	asOrg   string
-	country string
+	ip       netip.Addr
+	ptr      string
+	asn      *int64
+	asOrg    string
+	country  string
+	provider string
 }
 
 // Enrich looks up IPs that are missing from the cache or stale and stores
@@ -91,11 +96,11 @@ func (e *Enricher) Enrich(ctx context.Context, ips []netip.Addr) error {
 
 	for _, r := range results {
 		if _, err := e.db.Exec(ctx, `
-			INSERT INTO ip_info (ip, ptr, asn, as_org, country, updated_at)
-			VALUES ($1, $2, $3, $4, $5, now())
+			INSERT INTO ip_info (ip, ptr, asn, as_org, country, provider, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, now())
 			ON CONFLICT (ip) DO UPDATE SET ptr = EXCLUDED.ptr, asn = EXCLUDED.asn,
-				as_org = EXCLUDED.as_org, country = EXCLUDED.country, updated_at = now()`,
-			r.ip, r.ptr, r.asn, r.asOrg, r.country); err != nil {
+				as_org = EXCLUDED.as_org, country = EXCLUDED.country, provider = EXCLUDED.provider, updated_at = now()`,
+			r.ip, r.ptr, r.asn, r.asOrg, r.country, r.provider); err != nil {
 			return fmt.Errorf("enrich: store %s: %w", r.ip, err)
 		}
 	}
@@ -151,5 +156,46 @@ func (e *Enricher) lookup(ctx context.Context, ip netip.Addr) info {
 			r.asOrg = rec.AutonomousSystemOrganization
 		}
 	}
+	var asn int64
+	if r.asn != nil {
+		asn = *r.asn
+	}
+	r.provider = providers.Match(r.ptr, asn)
 	return r
+}
+
+// Rematch updates the provider of every cached IP when the provider catalog
+// changed since the last run, so stored matches follow the catalog.
+func Rematch(ctx context.Context, db *pgxpool.Pool, st *settings.Store) error {
+	done, err := st.Get(ctx, settings.KeyProvidersVersion)
+	if err != nil || done == providers.Version {
+		return err
+	}
+	rows, err := db.Query(ctx, `SELECT ip, ptr, coalesce(asn, 0), provider FROM ip_info`)
+	if err != nil {
+		return fmt.Errorf("enrich: rematch: %w", err)
+	}
+	type row struct {
+		ip            netip.Addr
+		ptr, provider string
+		asn           int64
+	}
+	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
+		var x row
+		return x, r.Scan(&x.ip, &x.ptr, &x.asn, &x.provider)
+	})
+	if err != nil {
+		return fmt.Errorf("enrich: rematch: %w", err)
+	}
+	changed := 0
+	for _, x := range all {
+		if p := providers.Match(x.ptr, x.asn); p != x.provider {
+			if _, err := db.Exec(ctx, `UPDATE ip_info SET provider = $2 WHERE ip = $1`, x.ip, p); err != nil {
+				return fmt.Errorf("enrich: rematch %s: %w", x.ip, err)
+			}
+			changed++
+		}
+	}
+	slog.Info("matched source IPs to the provider catalog", "ips", len(all), "changed", changed)
+	return st.Set(ctx, settings.KeyProvidersVersion, providers.Version)
 }

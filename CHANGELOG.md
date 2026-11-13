@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Domain page: SPF lookups against the limits of 10 DNS lookups and 2 void lookups, with the collapsible tree of includes, each record's lookups and findings, and an estimate of the includes receivers reach only after the limit.
+- Known sending providers: source IPs are matched to a catalog of services such as Google Workspace, Microsoft 365, Amazon SES, SendGrid or Mailchimp by reverse DNS and network, the dashboard's top sources show the provider, and `/stats/sources` returns it. The catalog (`core/internal/providers/catalog.json`) is open to contributions.
 - The DNS check flags `rua` and `ruf` addresses in another domain that has not authorized the reports with a `_report._dmarc` record (RFC 7489 §7.1), naming the record to publish.
 - SPF analysis: `GET /orgs/{orgID}/domains/{domainID}/spf` resolves includes, redirects and the `a`, `mx` and `exists` terms, and returns the include tree with the DNS lookups against the limit of 10, void lookups against the limit of 2, loops and duplicate includes. The DNS check now counts lookups across nested includes and shows the findings of included records.
 - Domain page: a change history of the DNS records with the lines added and removed by each change, and dashed markers for the changes on the pass rate chart.
