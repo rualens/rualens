@@ -42,12 +42,23 @@ organizations ─┬─ memberships ── users
                │           ├─ forensic_reports
                │           └─ daily_stats
                ├─ sources
-               └─ notification_channels
+               ├─ notification_channels
+               ├─ alert_rules ── alert_rule_channels
+               └─ alerts
 ip_info  (shared cache)
 settings (application key/value)
 ```
 
 Dashboards read only from `daily_stats`, which has one row per organization, domain, day (UTC), source IP, disposition and alignment result. Because it does not grow with the number of reporters or reports, queries stay fast as volume grows. The full records remain available for drill-down.
+
+## Alerts
+
+`internal/alerts` runs one evaluator per alert type. Each evaluator returns the subjects currently firing for an organization (a domain, a source, an IP…) given the thresholds of the organization's rule.
+
+- The scheduler claims organizations whose `alerts_next_at` has passed, every `RUALENS_ALERT_INTERVAL`, and queues an evaluation for each.
+- The engine diffs the firing subjects with the open alerts: new subjects open an alert, missing ones resolve theirs. A partial unique index allows one open alert per type and subject, so concurrent runs cannot open duplicates. A subject that fires again after resolving opens a new alert.
+- Channels of the rule are notified when an alert opens and when it resolves, never while it stays open. `alerts.notified_state` records the last state notified; a change is claimed before it is queued and released if queuing fails, so the next run retries it without sending it twice.
+- Every organization gets a default rule per alert type, disabled. Rules nobody edited are enabled when the organization's first channel is created, and notify that channel. Alerts of a disabled rule resolve without notification. When an evaluator fails, its open alerts are left as they are.
 
 ## Authentication and multi-tenancy
 

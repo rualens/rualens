@@ -29,8 +29,22 @@ Event types:
 | Type | Sent when | `data` |
 |---|---|---|
 | `test` | "Send test" is used on the channel | `channel`: channel name |
+| `alert.opened` | An alert opens | `alert`, `url` |
+| `alert.resolved` | An alert resolves | `alert`, `url` |
 
-Alert events are documented here as they are added.
+For alert events, `url` links to the alerts page of the organization and `alert` has these fields:
+
+| Field | Description |
+|---|---|
+| `id` | Alert id. An alert opens and resolves once; if the same subject fires again later, a new alert with a new id opens. |
+| `type` | Alert type, as listed below. |
+| `subject` | What the alert is about within its type, such as a domain id or an IP. |
+| `summary` | One-line description. |
+| `details` | Type-specific values, listed below. |
+| `state` | `open` or `resolved`. |
+| `opened_at`, `resolved_at` | When the alert opened and resolved (`null` while open). |
+
+Alert types are documented here as they are added.
 
 ## Headers
 
