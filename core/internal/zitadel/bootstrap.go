@@ -41,11 +41,16 @@ type Options struct {
 	// KnownUsers are RuaLens users recorded under another issuer URL, as
 	// subject to email; Result.ConfirmedUsers lists those of this instance.
 	KnownUsers map[string]string
+	// ActionsURL is the base URL Zitadel reaches the RuaLens API at, to
+	// forward the groups of external identity providers. Empty skips it.
+	ActionsURL string
+	// ManagedActions are the action targets returned by an earlier run.
+	ManagedActions *Actions
 }
 
-// Result identifies the provisioned application and identity providers. When
-// Bootstrap fails while provisioning identity providers, IdPs still holds
-// those created so far.
+// Result identifies the provisioned application, identity providers and
+// action targets. When Bootstrap fails after creating some of them, the
+// result still holds those created so far.
 type Result struct {
 	ProjectID string
 	ClientID  string
@@ -54,6 +59,8 @@ type Result struct {
 	// ConfirmedUsers are the subjects of KnownUsers that are users of this
 	// instance with the same email.
 	ConfirmedUsers []string
+	// Actions are the action targets, when ActionsURL is set.
+	Actions *Actions
 }
 
 // Bootstrap idempotently creates (or updates) the RuaLens project and its
@@ -83,8 +90,13 @@ func Bootstrap(ctx context.Context, o Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	idps, err := c.ensureIdPs(ctx, o.IdPs, o.ManagedIdPs, o.IdPOnly)
-	return Result{ProjectID: projectID, ClientID: clientID, IdPs: idps, ConfirmedUsers: confirmed}, err
+	res := Result{ProjectID: projectID, ClientID: clientID, ConfirmedUsers: confirmed}
+	res.IdPs, err = c.ensureIdPs(ctx, o.IdPs, o.ManagedIdPs, o.IdPOnly)
+	if err != nil || o.ActionsURL == "" {
+		return res, err
+	}
+	res.Actions, err = c.ensureActions(ctx, o.ActionsURL, o.ManagedActions)
+	return res, err
 }
 
 func waitForPAT(ctx context.Context, path string) (string, error) {

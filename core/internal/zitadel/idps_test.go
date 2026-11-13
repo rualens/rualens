@@ -24,6 +24,9 @@ type fakeAdmin struct {
 	creates int
 	// users maps Zitadel user ids to emails.
 	users map[string]string
+	// Action targets by id and execution targets by condition.
+	targets    map[string]map[string]any
+	executions map[string][]any
 }
 
 func newFakeAdmin(t *testing.T) (*fakeAdmin, *client) {
@@ -33,6 +36,9 @@ func newFakeAdmin(t *testing.T) (*fakeAdmin, *client) {
 		offered: map[string]bool{},
 		policy:  map[string]any{"allowUsernamePassword": true, "allowRegister": true, "forceMfa": false},
 		users:   map[string]string{},
+
+		targets:    map[string]map[string]any{},
+		executions: map[string][]any{},
 	}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
@@ -83,6 +89,30 @@ func (f *fakeAdmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"user": map[string]any{"human": map[string]any{
 			"email": map[string]any{"email": email}}}})
+	case p == "/v2/actions/targets" && r.Method == http.MethodPost:
+		f.next++
+		id := fmt.Sprintf("target-%d", f.next)
+		body["signingKey"] = "key-" + id
+		f.targets[id] = body
+		_ = json.NewEncoder(w).Encode(map[string]string{"id": id, "signingKey": "key-" + id})
+	case strings.HasPrefix(p, "/v2/actions/targets/"):
+		id := strings.TrimPrefix(p, "/v2/actions/targets/")
+		t, ok := f.targets[id]
+		if !ok {
+			fail(http.StatusNotFound, "Target not found")
+			return
+		}
+		if r.Method == http.MethodPost {
+			body["signingKey"] = t["signingKey"]
+			f.targets[id] = body
+			_, _ = w.Write([]byte("{}"))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"target": t})
+	case p == "/v2/actions/executions" && r.Method == http.MethodPut:
+		cond, _ := json.Marshal(body["condition"])
+		f.executions[string(cond)], _ = body["targets"].([]any)
+		_, _ = w.Write([]byte("{}"))
 	case strings.HasPrefix(p, "/admin/v1/idps/templates/") && r.Method == http.MethodGet:
 		if _, ok := f.idps[strings.TrimPrefix(p, "/admin/v1/idps/templates/")]; !ok {
 			fail(http.StatusNotFound, "not found")
@@ -232,5 +262,60 @@ func TestConfirmUsers(t *testing.T) {
 	}
 	if len(got) != 1 || got[0] != "1" {
 		t.Errorf("confirmed = %v", got)
+	}
+}
+
+func TestEnsureActions(t *testing.T) {
+	ctx := context.Background()
+	f, c := newFakeAdmin(t)
+	a, err := c.ensureActions(ctx, "http://rualens-api:8000/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Events.SigningKey == "" || a.Claims.SigningKey == "" || a.Events.ID == a.Claims.ID {
+		t.Fatalf("actions = %+v", a)
+	}
+	if ep := f.targets[a.Claims.ID]["endpoint"]; ep != "http://rualens-api:8000/api/v1/zitadel/actions/claims" {
+		t.Errorf("claims endpoint = %v", ep)
+	}
+	if _, ok := f.targets[a.Claims.ID]["restCall"]; !ok {
+		t.Errorf("claims target is not a call: %v", f.targets[a.Claims.ID])
+	}
+	if _, ok := f.targets[a.Events.ID]["restWebhook"]; !ok {
+		t.Errorf("events target is not a webhook: %v", f.targets[a.Events.ID])
+	}
+	if len(f.executions) != 5 {
+		t.Errorf("executions = %v", f.executions)
+	}
+	for cond, targets := range f.executions {
+		want := a.Events.ID
+		if strings.Contains(cond, "function") {
+			want = a.Claims.ID
+		}
+		if len(targets) != 1 || targets[0] != want {
+			t.Errorf("execution %s -> %v, want %s", cond, targets, want)
+		}
+	}
+
+	// A rerun updates the targets in place and keeps their keys.
+	again, err := c.ensureActions(ctx, "http://api:8000", a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *again != *a || len(f.targets) != 2 {
+		t.Fatalf("rerun = %+v, targets = %v", again, f.targets)
+	}
+	if ep := f.targets[a.Events.ID]["endpoint"]; ep != "http://api:8000/api/v1/zitadel/actions/events" {
+		t.Errorf("events endpoint after update = %v", ep)
+	}
+
+	// A target deleted in the console is created again.
+	delete(f.targets, a.Claims.ID)
+	again, err = c.ensureActions(ctx, "http://api:8000", a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Claims.ID == a.Claims.ID || again.Events != a.Events {
+		t.Errorf("after deletion = %+v", again)
 	}
 }

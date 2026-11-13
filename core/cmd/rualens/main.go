@@ -308,16 +308,27 @@ func bootstrapZitadel(ctx context.Context, cfg *config.Config, pool *pgxpool.Poo
 	if err != nil {
 		return err
 	}
+	var actions *zitadel.Actions
+	if v, err := st.Get(ctx, settings.KeyZitadelActions); err != nil {
+		return err
+	} else if v != "" {
+		actions = &zitadel.Actions{}
+		if err := json.Unmarshal([]byte(v), actions); err != nil {
+			return fmt.Errorf("settings %s: %w", settings.KeyZitadelActions, err)
+		}
+	}
 	res, err := zitadel.Bootstrap(ctx, zitadel.Options{
-		Issuer:      cfg.OIDC.Issuer,
-		Client:      httpClient,
-		PATFile:     patFile,
-		PublicURL:   cfg.PublicURL,
-		Wait:        5 * time.Minute,
-		IdPs:        zitadelIdPs(cfg.IdPs),
-		ManagedIdPs: managed,
-		IdPOnly:     cfg.IdPs.Only,
-		KnownUsers:  known,
+		Issuer:         cfg.OIDC.Issuer,
+		Client:         httpClient,
+		PATFile:        patFile,
+		PublicURL:      cfg.PublicURL,
+		Wait:           5 * time.Minute,
+		IdPs:           zitadelIdPs(cfg.IdPs),
+		ManagedIdPs:    managed,
+		IdPOnly:        cfg.IdPs.Only,
+		ActionsURL:     os.Getenv("RUALENS_ZITADEL_ACTIONS_URL"),
+		ManagedActions: actions,
+		KnownUsers:     known,
 	})
 	// Providers no longer configured stay managed, so a later run can offer
 	// them again without creating duplicates. They are recorded even on
@@ -328,6 +339,13 @@ func bootstrapZitadel(ctx context.Context, cfg *config.Config, pool *pgxpool.Poo
 	ids, _ := json.Marshal(managed)
 	if serr := st.Set(ctx, settings.KeyZitadelIdPs, string(ids)); serr != nil {
 		return errors.Join(err, serr)
+	}
+	if res.Actions != nil {
+		// The API verifies the requests of the targets with their keys.
+		v, _ := json.Marshal(res.Actions)
+		if serr := st.Set(ctx, settings.KeyZitadelActions, string(v)); serr != nil {
+			return errors.Join(err, serr)
+		}
 	}
 	if err != nil {
 		return err

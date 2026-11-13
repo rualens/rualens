@@ -17,6 +17,9 @@ const (
 	// KeyZitadelIdPs holds the ids of the identity providers bootstrap-zitadel
 	// manages, as a JSON object keyed by kind.
 	KeyZitadelIdPs = "zitadel.idps"
+	// KeyZitadelActions holds the action targets (ids and signing keys)
+	// through which Zitadel forwards identity provider groups.
+	KeyZitadelActions = "zitadel.actions"
 )
 
 const cacheTTL = 30 * time.Second

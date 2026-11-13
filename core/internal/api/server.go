@@ -24,6 +24,7 @@ import (
 	"github.com/rualens/rualens/core/internal/ingest"
 	"github.com/rualens/rualens/core/internal/jobs"
 	"github.com/rualens/rualens/core/internal/notify"
+	"github.com/rualens/rualens/core/internal/settings"
 	"github.com/rualens/rualens/core/internal/sources"
 	"github.com/rualens/rualens/core/internal/version"
 )
@@ -40,9 +41,10 @@ type Server struct {
 	renderer *notify.Renderer
 	webhooks *notify.WebhookSender
 	// emails queues outgoing email; tests replace it.
-	emails  emailQueue
-	alerts  *alerts.Registry
-	sources *sources.Registry
+	emails   emailQueue
+	alerts   *alerts.Registry
+	sources  *sources.Registry
+	settings *settings.Store
 }
 
 type emailQueue interface {
@@ -52,7 +54,7 @@ type emailQueue interface {
 func New(cfg *config.Config, db *pgxpool.Pool, a *auth.Authenticator, box *crypto.Box, jc *jobs.Client, in *ingest.Ingestor,
 	m *notify.Mailer, wh *notify.WebhookSender, ar *alerts.Registry, reg *sources.Registry) *Server {
 	s := &Server{cfg: cfg, db: db, auth: a, box: box, jobs: jc, ingestor: in, mailer: m,
-		renderer: notify.NewRenderer(cfg.PublicURL), webhooks: wh, alerts: ar, sources: reg}
+		renderer: notify.NewRenderer(cfg.PublicURL), webhooks: wh, alerts: ar, sources: reg, settings: settings.New(db)}
 	if jc != nil {
 		s.emails = jc
 	}
@@ -77,6 +79,9 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 		r.Get("/config", s.handle(s.publicConfig))
 		// The provider redirects the browser here, without an access token.
 		r.Get("/oauth/callback", s.oauthCallback)
+		// Called by Zitadel action targets; requests are signed.
+		r.Post("/zitadel/actions/events", s.handle(s.zitadelActionEvents))
+		r.Post("/zitadel/actions/claims", s.handle(s.zitadelActionClaims))
 
 		r.Group(func(r chi.Router) {
 			r.Use(authn)

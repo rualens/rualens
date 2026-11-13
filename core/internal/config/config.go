@@ -29,8 +29,7 @@ type Config struct {
 	OIDC  OIDCConfig
 	SMTP  SMTPConfig
 	OAuth OAuthConfig
-	// IdPs are offered on the login page of the bundled Zitadel; only
-	// bootstrap-zitadel reads them.
+	// IdPs are offered on the login page of the bundled Zitadel.
 	IdPs IdPConfig
 
 	// AllowOrgCreation lets any authenticated user create organizations.
@@ -106,6 +105,9 @@ type IdPConfig struct {
 
 	// Only disables username and password login when a provider is set.
 	Only bool
+	// GroupsClaim names the claim (or dotted path) with the groups in the
+	// data the providers send to Zitadel; the API forwards them.
+	GroupsClaim string
 }
 
 // SMTP TLS modes.
@@ -172,6 +174,7 @@ func Load() (*Config, error) {
 			OIDCClientSecret:   os.Getenv("RUALENS_IDP_OIDC_CLIENT_SECRET"),
 			OIDCScopes:         strings.Fields(env("RUALENS_IDP_OIDC_SCOPES", "openid profile email")),
 			Only:               envBool("RUALENS_IDP_ONLY", false),
+			GroupsClaim:        env("RUALENS_IDP_GROUPS_CLAIM", "groups"),
 		},
 		OAuth: OAuthConfig{
 			GoogleClientID:        os.Getenv("RUALENS_GOOGLE_CLIENT_ID"),
