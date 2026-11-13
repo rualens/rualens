@@ -29,8 +29,12 @@ type IMAPConfig struct {
 	Username string `json:"username"`
 	// Folder to read reports from; defaults to INBOX.
 	Folder string `json:"folder,omitempty"`
-	// MoveTo, when set, is the folder processed messages are moved to.
+	// MoveTo, when set, is the folder messages with reports are moved to.
 	MoveTo string `json:"move_to,omitempty"`
+	// MarkRead marks messages with reports as read.
+	MarkRead bool `json:"mark_read,omitempty"`
+	// DeleteNonReports deletes messages without any report.
+	DeleteNonReports bool `json:"delete_non_reports,omitempty"`
 	// SkipTLSVerify disables certificate verification (self-signed servers).
 	SkipTLSVerify bool `json:"skip_tls_verify,omitempty"`
 }
@@ -243,20 +247,26 @@ func (c *imapConnector) Fetch(ctx context.Context, rawState json.RawMessage, han
 			byUID[m.UID] = m.FindBodySection(section)
 		}
 
-		var done []imap.UID
+		var reports, others []imap.UID
 		for _, uid := range batch {
 			data, ok := byUID[uid]
 			if ok {
-				if err := handle(ctx, Message{ID: strconv.FormatUint(uint64(uid), 10), Data: data}); err != nil {
-					c.move(client, done)
+				res, err := handle(ctx, Message{ID: strconv.FormatUint(uint64(uid), 10), Data: data})
+				if err != nil {
+					_ = c.apply(client, reports, others)
 					return save(), err
 				}
-				done = append(done, uid)
+				switch res {
+				case ResultReport:
+					reports = append(reports, uid)
+				case ResultNoReport:
+					others = append(others, uid)
+				}
 			}
 			// Messages deleted concurrently are skipped as well.
 			state.LastUID = uint32(uid)
 		}
-		if err := c.move(client, done); err != nil {
+		if err := c.apply(client, reports, others); err != nil {
 			return save(), err
 		}
 	}
@@ -264,12 +274,35 @@ func (c *imapConnector) Fetch(ctx context.Context, rawState json.RawMessage, han
 	return save(), nil
 }
 
-func (c *imapConnector) move(client *imapclient.Client, uids []imap.UID) error {
-	if c.cfg.MoveTo == "" || len(uids) == 0 {
-		return nil
+// apply marks and moves the messages with reports, and deletes the messages
+// without, as configured.
+func (c *imapConnector) apply(client *imapclient.Client, reports, others []imap.UID) error {
+	if len(reports) > 0 && c.cfg.MarkRead {
+		store := &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagSeen}}
+		if err := client.Store(imap.UIDSetNum(reports...), store, nil).Close(); err != nil {
+			return fmt.Errorf("mark messages as read: %w", err)
+		}
 	}
-	if _, err := client.Move(imap.UIDSetNum(uids...), c.cfg.MoveTo).Wait(); err != nil {
-		return fmt.Errorf("move messages to %q: %w", c.cfg.MoveTo, err)
+	if len(reports) > 0 && c.cfg.MoveTo != "" {
+		if _, err := client.Move(imap.UIDSetNum(reports...), c.cfg.MoveTo).Wait(); err != nil {
+			return fmt.Errorf("move messages to %q: %w", c.cfg.MoveTo, err)
+		}
+	}
+	if len(others) > 0 && c.cfg.DeleteNonReports {
+		uids := imap.UIDSetNum(others...)
+		store := &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}}
+		if err := client.Store(uids, store, nil).Close(); err != nil {
+			return fmt.Errorf("delete messages: %w", err)
+		}
+		// Without UIDPLUS, EXPUNGE also removes other messages already
+		// flagged as deleted in the folder.
+		expunge := client.Expunge
+		if client.Caps().Has(imap.CapUIDPlus) {
+			expunge = func() *imapclient.ExpungeCommand { return client.UIDExpunge(uids) }
+		}
+		if err := expunge().Close(); err != nil {
+			return fmt.Errorf("expunge deleted messages: %w", err)
+		}
 	}
 	return nil
 }

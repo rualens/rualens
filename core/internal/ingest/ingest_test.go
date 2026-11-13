@@ -115,7 +115,16 @@ func TestIngestForensicAndInvalid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(out) != 1 || out[0].Status != StatusInvalid {
+	if len(out) != 1 || out[0].Status != StatusInvalid || !out[0].NoReport {
+		t.Fatalf("outcomes = %+v", out)
+	}
+
+	// A broken archive is a report that could not be read, not a non-report.
+	out, err = in.Ingest(ctx, orgID, nil, "report.xml.gz", []byte("\x1f\x8b\x08broken"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != 1 || out[0].Status != StatusInvalid || out[0].NoReport {
 		t.Fatalf("outcomes = %+v", out)
 	}
 }

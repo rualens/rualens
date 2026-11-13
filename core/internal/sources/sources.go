@@ -16,9 +16,25 @@ type Message struct {
 	Data []byte
 }
 
+// Result tells a connector what a handled message contained, so it can move,
+// mark or delete it.
+type Result int
+
+const (
+	// ResultReport is a message with at least one report, imported or
+	// already known.
+	ResultReport Result = iota
+	// ResultInvalid is a message with something that looked like a report
+	// but could not be read. It is left in place for inspection.
+	ResultInvalid
+	// ResultNoReport is a message without any report, e.g. a bounce or a
+	// reply.
+	ResultNoReport
+)
+
 // Handler processes a message. Returning an error aborts the fetch; the
 // connector then persists progress up to the last successful message.
-type Handler func(ctx context.Context, msg Message) error
+type Handler func(ctx context.Context, msg Message) (Result, error)
 
 // Connector retrieves messages from a source.
 type Connector interface {

@@ -24,7 +24,7 @@ func (c *fakeConnector) Test(ctx context.Context) error {
 	return nil
 }
 
-func (c *fakeConnector) Fetch(ctx context.Context, state json.RawMessage, handle Handler) (json.RawMessage, error) {
+func (c *fakeConnector) Fetch(ctx context.Context, state json.RawMessage, _ Handler) (json.RawMessage, error) {
 	return state, c.Test(ctx)
 }
 

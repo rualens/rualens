@@ -29,6 +29,8 @@ type fakeGraph struct {
 	// throttle answers the next n requests with 429.
 	throttle int
 	moved    []string
+	read     []string
+	deleted  []string
 	requests []string
 }
 
@@ -116,6 +118,17 @@ func (g *fakeGraph) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		fmt.Fprintf(w, "Subject: %s\r\n\r\nbody", parts[1])
+	case len(parts) == 2 && parts[0] == "messages" && r.Method == http.MethodPatch:
+		var body struct{ IsRead bool }
+		json.NewDecoder(r.Body).Decode(&body)
+		if body.IsRead {
+			g.read = append(g.read, parts[1])
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"id": parts[1]})
+	case len(parts) == 2 && parts[0] == "messages" && r.Method == http.MethodDelete:
+		delete(g.messages, parts[1])
+		g.deleted = append(g.deleted, parts[1])
+		w.WriteHeader(http.StatusNoContent)
 	case len(parts) == 3 && parts[0] == "messages" && parts[2] == "move":
 		var body struct{ DestinationID string }
 		json.NewDecoder(r.Body).Decode(&body)
@@ -159,15 +172,27 @@ func (g *fakeGraph) delta(w http.ResponseWriter, r *http.Request, folder string)
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// resultOf classifies test messages by id: "n…" holds no report, "x…" a
+// malformed report and anything else a report.
+func resultOf(id string) Result {
+	switch {
+	case strings.HasPrefix(id, "n"):
+		return ResultNoReport
+	case strings.HasPrefix(id, "x"):
+		return ResultInvalid
+	}
+	return ResultReport
+}
+
 func collect(t *testing.T, c *graphConnector, state json.RawMessage) ([]string, json.RawMessage) {
 	t.Helper()
 	var got []string
-	state, err := c.Fetch(context.Background(), state, func(_ context.Context, m Message) error {
+	state, err := c.Fetch(context.Background(), state, func(_ context.Context, m Message) (Result, error) {
 		if !strings.HasPrefix(string(m.Data), "Subject: "+m.ID) {
 			t.Errorf("message %s data = %q", m.ID, m.Data)
 		}
 		got = append(got, m.ID)
-		return nil
+		return resultOf(m.ID), nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -214,12 +239,12 @@ func TestGraphFetchError(t *testing.T) {
 
 	// A failing handler keeps the page, so nothing is lost.
 	var seen []string
-	state, err := c.Fetch(context.Background(), nil, func(_ context.Context, m Message) error {
+	state, err := c.Fetch(context.Background(), nil, func(_ context.Context, m Message) (Result, error) {
 		seen = append(seen, m.ID)
 		if m.ID == "m2" {
-			return fmt.Errorf("ingest failed")
+			return ResultInvalid, fmt.Errorf("ingest failed")
 		}
-		return nil
+		return ResultReport, nil
 	})
 	if err == nil {
 		t.Fatal("Fetch() returned no error")
@@ -268,6 +293,44 @@ func TestGraphMoveAndFolders(t *testing.T) {
 
 	if err := g.connector(t, `{"folder":"Missing"}`).Test(context.Background()); err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Errorf("Test() with missing folder = %v", err)
+	}
+}
+
+func TestGraphMessageHandling(t *testing.T) {
+	g := newFakeGraph(t)
+	g.add("inbox-id", "r1", "n1", "x1", "r2")
+
+	// By default only reports are moved; nothing is marked or deleted.
+	got, _ := collect(t, g.connector(t, `{"move_to":"Done"}`), nil)
+	if !slices.Equal(got, []string{"r1", "n1", "x1", "r2"}) {
+		t.Errorf("fetch = %v", got)
+	}
+	if !slices.Equal(g.moved, []string{"r1", "r2"}) || len(g.read) != 0 || len(g.deleted) != 0 {
+		t.Errorf("moved = %v, read = %v, deleted = %v", g.moved, g.read, g.deleted)
+	}
+
+	g = newFakeGraph(t)
+	g.add("inbox-id", "r1", "n1", "x1", "r2")
+	collect(t, g.connector(t, `{"mark_read":true,"delete_non_reports":true}`), nil)
+	if len(g.moved) != 0 || !slices.Equal(g.read, []string{"r1", "r2"}) || !slices.Equal(g.deleted, []string{"n1"}) {
+		t.Errorf("moved = %v, read = %v, deleted = %v", g.moved, g.read, g.deleted)
+	}
+	if _, ok := g.messages["x1"]; !ok {
+		t.Error("malformed report was deleted")
+	}
+
+	// Marking happens before the move, which changes the message id.
+	g = newFakeGraph(t)
+	g.add("inbox-id", "r1")
+	collect(t, g.connector(t, `{"mark_read":true,"move_to":"Done"}`), nil)
+	var order []string
+	for _, r := range g.requests {
+		if strings.HasPrefix(r, "PATCH") || strings.HasSuffix(r, "/move") {
+			order = append(order, strings.Fields(r)[0])
+		}
+	}
+	if !slices.Equal(order, []string{"PATCH", "POST"}) {
+		t.Errorf("requests = %v, want mark then move", order)
 	}
 }
 

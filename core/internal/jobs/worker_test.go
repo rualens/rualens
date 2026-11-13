@@ -18,7 +18,9 @@ import (
 
 	"github.com/rualens/rualens/core/internal/crypto"
 	"github.com/rualens/rualens/core/internal/db"
+	"github.com/rualens/rualens/core/internal/ingest"
 	"github.com/rualens/rualens/core/internal/notify"
+	"github.com/rualens/rualens/core/internal/sources"
 )
 
 // testDB connects to RUALENS_TEST_DATABASE_URL and applies migrations. Tests
@@ -143,5 +145,26 @@ func TestDeliverWebhook(t *testing.T) {
 	}
 	if err := w.handleDeliverWebhook(ctx, task); err != nil {
 		t.Errorf("deleted channel: err = %v, want nil", err)
+	}
+}
+
+func TestMessageResult(t *testing.T) {
+	imported := ingest.Outcome{Status: ingest.StatusImported}
+	duplicate := ingest.Outcome{Status: ingest.StatusDuplicate}
+	broken := ingest.Outcome{Status: ingest.StatusInvalid}
+	none := ingest.Outcome{Status: ingest.StatusInvalid, NoReport: true}
+	for _, tc := range []struct {
+		outcomes []ingest.Outcome
+		want     sources.Result
+	}{
+		{[]ingest.Outcome{imported}, sources.ResultReport},
+		{[]ingest.Outcome{duplicate}, sources.ResultReport},
+		{[]ingest.Outcome{broken, imported}, sources.ResultReport},
+		{[]ingest.Outcome{broken}, sources.ResultInvalid},
+		{[]ingest.Outcome{none}, sources.ResultNoReport},
+	} {
+		if got := messageResult(tc.outcomes); got != tc.want {
+			t.Errorf("messageResult(%+v) = %v, want %v", tc.outcomes, got, tc.want)
+		}
 	}
 }

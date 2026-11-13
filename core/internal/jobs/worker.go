@@ -243,15 +243,15 @@ func (w *Worker) FetchSource(ctx context.Context, sourceID uuid.UUID) error {
 
 	log := slog.With("source", sourceID, "org", src.orgID, "kind", src.kind)
 	stats := map[string]int{}
-	newState, newSecret, runErr := w.fetch(ctx, sourceID, src, func(ctx context.Context, msg sources.Message) error {
+	newState, newSecret, runErr := w.fetch(ctx, sourceID, src, func(ctx context.Context, msg sources.Message) (sources.Result, error) {
 		outcomes, err := w.ingestor.Ingest(ctx, src.orgID, &sourceID, "message "+msg.ID, msg.Data)
 		if err != nil {
-			return err
+			return sources.ResultInvalid, err
 		}
 		for _, o := range outcomes {
 			stats[o.Status]++
 		}
-		return nil
+		return messageResult(outcomes), nil
 	})
 
 	status, lastErr := "ok", ""
@@ -280,6 +280,20 @@ func (w *Worker) FetchSource(ctx context.Context, sourceID uuid.UUID) error {
 	// Connector errors (bad credentials, unreachable host) are reported on the
 	// source and retried at the next poll rather than by the queue.
 	return nil
+}
+
+// messageResult classifies a message by the outcomes of its reports.
+func messageResult(outcomes []ingest.Outcome) sources.Result {
+	result := sources.ResultNoReport
+	for _, o := range outcomes {
+		switch {
+		case o.Status == ingest.StatusImported || o.Status == ingest.StatusDuplicate:
+			return sources.ResultReport
+		case !o.NoReport:
+			result = sources.ResultInvalid
+		}
+	}
+	return result
 }
 
 // fetch runs the connector and returns the new state and, when the

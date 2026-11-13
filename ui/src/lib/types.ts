@@ -86,7 +86,10 @@ export interface IMAPConfig {
   security: 'tls' | 'starttls' | 'none'
   username: string
   folder?: string
+  // Messages with reports are moved, marked as read; others can be deleted.
   move_to?: string
+  mark_read?: boolean
+  delete_non_reports?: boolean
   skip_tls_verify?: boolean
 }
 
@@ -96,6 +99,9 @@ export interface GraphConfig {
   // Folder path such as "Inbox/DMARC"; defaults to Inbox.
   folder?: string
   move_to?: string
+  mark_read?: boolean
+  // Moves messages without reports to Deleted Items.
+  delete_non_reports?: boolean
 }
 
 interface SourceBase {

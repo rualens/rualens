@@ -44,6 +44,9 @@ type Outcome struct {
 	Messages int64        `json:"messages,omitempty"`
 	Reporter string       `json:"reporter,omitempty"`
 	IPs      []netip.Addr `json:"-"`
+	// NoReport is set when the input contained no report at all, as opposed
+	// to a report that could not be read.
+	NoReport bool `json:"-"`
 }
 
 const (
@@ -58,7 +61,7 @@ const (
 func (in *Ingestor) Ingest(ctx context.Context, orgID uuid.UUID, sourceID *uuid.UUID, name string, data []byte) ([]Outcome, error) {
 	payloads, err := dmarc.Extract(name, data)
 	if err != nil {
-		return []Outcome{{Name: name, Status: StatusInvalid, Error: err.Error()}}, nil
+		return []Outcome{{Name: name, Status: StatusInvalid, Error: err.Error(), NoReport: errors.Is(err, dmarc.ErrNoReports)}}, nil
 	}
 	var (
 		outcomes []Outcome

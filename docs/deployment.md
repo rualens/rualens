@@ -121,7 +121,9 @@ A provider appears in the "Add source" options only when its app is configured.
    RUALENS_MICROSOFT_TENANT=<Directory (tenant) ID>   # or "organizations" for a multitenant app
    ```
 
-When adding the source, leave the mailbox empty to read the mailbox of the account you sign in with, or enter a shared mailbox that account has full access to. The folder is a path such as `Inbox/DMARC`; `Inbox` and the other standard folders work whatever the mailbox language. A folder to move processed messages to is created if missing. When a provider revokes the authorization (password change, consent withdrawn, token expired), the source shows an error and must be reconnected from the Sources page.
+When adding the source, leave the mailbox empty to read the mailbox of the account you sign in with, or enter a shared mailbox that account has full access to. The folder is a path such as `Inbox/DMARC`; `Inbox` and the other standard folders work whatever the mailbox language. A folder to move processed messages to is created if missing.
+
+For every source, IMAP or Microsoft 365, only messages that contain a report are moved, and optionally marked as read. Messages without any report (bounces, replies, newsletters) stay where they are unless "delete messages without reports" is on; on Microsoft 365 they go to Deleted Items. A message holding a report that cannot be read is never moved or deleted, so it can be inspected. When a provider revokes the authorization (password change, consent withdrawn, token expired), the source shows an error and must be reconnected from the Sources page.
 
 ## Backups
 
