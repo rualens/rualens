@@ -50,3 +50,6 @@ export function daysAgo(n: number): string {
 export function policyTone(p: string): Tone {
   return p === 'reject' ? 'good' : p === 'quarantine' ? 'info' : 'warning'
 }
+
+/** Tone for the severity of a DNS finding. */
+export const severityTone: Record<string, Tone> = { error: 'critical', warning: 'warning', info: 'info' }

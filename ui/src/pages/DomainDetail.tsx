@@ -3,6 +3,7 @@ import { ArrowLeft, BarChart3, Globe, History, Minus, Plus, RefreshCw } from 'lu
 import { useMemo } from 'react'
 import { Link, useParams } from 'react-router'
 
+import { SPFCard } from '../components/SPFTree'
 import { RatesChart, type ChartMarker } from '../components/StatsCharts'
 import {
   Badge,
@@ -18,7 +19,7 @@ import {
   type Tone,
 } from '../components/ui'
 import { api, qs } from '../lib/api'
-import { daysAgo, fmtDate, fmtDateTime, fmtNumber, fmtPercent, fmtRelative, policyTone, ratio } from '../lib/format'
+import { daysAgo, fmtDate, fmtDateTime, fmtNumber, fmtPercent, fmtRelative, policyTone, ratio, severityTone } from '../lib/format'
 import { useDomains, useOrg } from '../lib/hooks'
 import type { DNSChange, DNSCheck, DNSRecordCheck, Domain, TimeseriesPoint } from '../lib/types'
 
@@ -156,6 +157,7 @@ function DomainView({ domain: d }: { domain: Domain }) {
             </div>
           )}
         </Card>
+        <SPFCard domainId={d.id} />
         <Card>
           <CardHeader title="Change history" description="DNS record changes found by the periodic checks" />
           {history.isPending ? (
@@ -247,8 +249,6 @@ function DiffLine({ text, kind }: { text: string; kind?: 'added' | 'removed' }) 
     </div>
   )
 }
-
-const severityTone: Record<string, Tone> = { error: 'critical', warning: 'warning', info: 'info' }
 
 function RecordSection({ title, name, rec }: { title: string; name: string; rec: DNSRecordCheck }) {
   return (
