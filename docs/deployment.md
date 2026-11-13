@@ -151,6 +151,16 @@ docker compose exec postgres pg_dump -U postgres -Fc rualens > rualens.dump
 docker compose exec postgres pg_dump -U postgres -Fc zitadel > zitadel.dump
 ```
 
+## Sign-in with Google, Microsoft or another provider
+
+The bundled Zitadel can offer "Sign in with ..." buttons on its login page. `bootstrap` creates the providers from the `RUALENS_IDP_*` variables and keeps them in sync: after changing them, run `docker compose up -d bootstrap`. Users are created on their first sign-in, and an existing user with the same email is linked to the provider. Register `<AUTH_PUBLIC_URL>/idps/callback` as redirect URI at each provider.
+
+- **Google**: in the [Google Cloud console](https://console.cloud.google.com/apis/credentials), create an OAuth client of type **Web application** and set `RUALENS_IDP_GOOGLE_CLIENT_ID` and `RUALENS_IDP_GOOGLE_CLIENT_SECRET`.
+- **Microsoft (Entra ID)**: create an app registration with a **Web** redirect URI and a client secret, and set `RUALENS_IDP_ENTRA_CLIENT_ID` and `RUALENS_IDP_ENTRA_CLIENT_SECRET`. Set `RUALENS_IDP_ENTRA_TENANT_ID` to admit only your tenant; when empty, any work or school account can sign in.
+- **Any OIDC provider** (Keycloak, Okta, Authentik, ...): create a confidential client and set `RUALENS_IDP_OIDC_ISSUER`, `RUALENS_IDP_OIDC_CLIENT_ID`, `RUALENS_IDP_OIDC_CLIENT_SECRET` and the button label `RUALENS_IDP_OIDC_NAME`.
+
+With `RUALENS_IDP_ONLY=true` the username and password form is hidden, so everyone signs in through a provider; keep a provider account for the administrator first. Removing a provider's variables takes it off the login page but keeps it in Zitadel, so linked accounts survive if it comes back. Providers added by hand in the Zitadel console are left alone.
+
 ## Using another OIDC provider
 
 The core works with any OIDC provider that issues JWT access tokens: Entra ID, Keycloak, Authentik, Okta and others. The Compose stack then runs without Zitadel:
@@ -170,7 +180,7 @@ The override disables the Zitadel services and the auth site of the proxy; `AUTH
 
 The user's email and name are read from the access token and, when the provider accepts that token there, from its userinfo endpoint. Invitations are matched on verified emails only.
 
-Google cannot be used directly: its access tokens are opaque, so RuaLens cannot check that they were issued for it, and a browser app cannot keep the client secret Google requires. Add Google as an identity provider of the bundled Zitadel instead.
+Google cannot be used directly: its access tokens are opaque, so RuaLens cannot check that they were issued for it, and a browser app cannot keep the client secret Google requires. Add Google as an identity provider of the bundled Zitadel instead (see above).
 
 ### Entra ID
 
@@ -216,6 +226,13 @@ Entra ID does not send `email_verified`. With `RUALENS_OIDC_TRUST_EMAIL=true` th
 | `RUALENS_OIDC_AUDIENCES` | – | Comma-separated extra accepted audiences |
 | `RUALENS_OIDC_SCOPES` | `openid profile email` | Scopes requested by the web UI |
 | `RUALENS_OIDC_TRUST_EMAIL` | `false` | Treat emails as verified when the provider does not send `email_verified` (Entra ID) |
+| `RUALENS_IDP_GOOGLE_CLIENT_ID` / `RUALENS_IDP_GOOGLE_CLIENT_SECRET` | – | Google sign-in on the bundled Zitadel login page (read by `bootstrap-zitadel`) |
+| `RUALENS_IDP_ENTRA_CLIENT_ID` / `RUALENS_IDP_ENTRA_CLIENT_SECRET` | – | Microsoft sign-in on the bundled Zitadel login page |
+| `RUALENS_IDP_ENTRA_TENANT_ID` | – | Tenant admitted by Microsoft sign-in; any organization when empty |
+| `RUALENS_IDP_OIDC_ISSUER` / `RUALENS_IDP_OIDC_CLIENT_ID` / `RUALENS_IDP_OIDC_CLIENT_SECRET` | – | Another OIDC provider on the bundled Zitadel login page |
+| `RUALENS_IDP_OIDC_NAME` | `Single sign-on` | Button label of that provider |
+| `RUALENS_IDP_OIDC_SCOPES` | `openid profile email` | Scopes requested from that provider |
+| `RUALENS_IDP_ONLY` | `false` | Hide the username and password form when a provider is set |
 | `RUALENS_ALLOW_ORG_CREATION` | `true` | Whether any user can create organizations |
 | `RUALENS_SMTP_HOST` | – | SMTP server; email is disabled when empty |
 | `RUALENS_SMTP_PORT` | `587` / `465` / `25` | SMTP port; the default depends on `RUALENS_SMTP_TLS` |
