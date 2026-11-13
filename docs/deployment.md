@@ -142,5 +142,6 @@ The core works with any OIDC provider that issues JWT access tokens: Keycloak, A
 | `RUALENS_WORKER_CONCURRENCY` | `10` | Concurrent jobs per worker |
 | `RUALENS_SCHEDULER_INTERVAL` | `30s` | How often due sources are checked |
 | `RUALENS_ALERT_INTERVAL` | `1h` | How often each organization's alert rules are evaluated (at least `1m`) |
+| `RUALENS_DNS_CHECK_INTERVAL` | `6h` | How often the DMARC and SPF records of each domain are checked for changes (at least `10m`) |
 | `RUALENS_MAX_UPLOAD_MB` | `25` | Maximum upload request size |
 | `RUALENS_LOG_LEVEL` / `RUALENS_LOG_FORMAT` | `info` / `json` | Logging (`text` for human-readable logs) |
