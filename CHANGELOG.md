@@ -10,8 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Microsoft 365 connector: sources read a user or shared mailbox through Microsoft Graph, authorized with OAuth (`RUALENS_MICROSOFT_*`), with incremental sync and an optional folder to move processed messages to.
 - Sources page: an "Add source" menu offers Microsoft 365 when it is configured, with sign-in through Microsoft, and sources whose authorization expired or was revoked show a "Reconnect" button.
-- Mailbox sources can mark messages with reports as read (`mark_read`) and delete messages without any report (`delete_non_reports`). Messages with a report that cannot be read are always kept.
-- Source dialogs: "After processing" options to mark reports as read and delete messages without reports; the Sources list shows the active options.
+- Mailbox sources can mark every processed message as read (`mark_read`), so the mailbox shows what was handled, and delete messages without any report (`delete_non_reports`). Messages with a report that cannot be read are always kept.
+- Source dialogs: "After processing" options to mark processed messages as read and delete messages without reports; the Sources list shows the active options.
 
 ### Changed
 

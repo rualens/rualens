@@ -130,24 +130,26 @@ func TestIMAPMessageHandling(t *testing.T) {
 		t.Errorf("inbox = %v, done = %v, seen = %v", inbox, done, seen)
 	}
 
-	// Reports are marked as read, then moved; messages without reports are
-	// deleted, malformed reports kept.
+	// Messages are marked as read and reports moved; messages without
+	// reports are deleted, malformed reports kept.
 	addr = imapTestServer(t, "r1", "n1", "x1", "r2", "n2")
 	fetchIMAP(t, addr, map[string]any{"move_to": "Done", "mark_read": true, "delete_non_reports": true})
 	inbox, seen = folderState(t, addr, "INBOX")
 	done, doneSeen := folderState(t, addr, "Done")
-	if !slices.Equal(inbox, []string{"x1"}) || len(seen) != 0 {
+	if !slices.Equal(inbox, []string{"x1"}) || !slices.Equal(seen, []string{"x1"}) {
 		t.Errorf("inbox = %v, seen = %v", inbox, seen)
 	}
 	if !slices.Equal(done, []string{"r1", "r2"}) || !slices.Equal(doneSeen, []string{"r1", "r2"}) {
 		t.Errorf("done = %v, seen = %v", done, doneSeen)
 	}
 
-	// Without a target folder, reports are only marked as read.
-	addr = imapTestServer(t, "r1", "n1")
-	fetchIMAP(t, addr, map[string]any{"mark_read": true})
+	// Every processed message is marked as read; only reports are moved.
+	addr = imapTestServer(t, "r1", "n1", "x1")
+	fetchIMAP(t, addr, map[string]any{"mark_read": true, "move_to": "Done"})
 	inbox, seen = folderState(t, addr, "INBOX")
-	if !slices.Equal(inbox, []string{"n1", "r1"}) || !slices.Equal(seen, []string{"r1"}) {
-		t.Errorf("inbox = %v, seen = %v", inbox, seen)
+	done, doneSeen = folderState(t, addr, "Done")
+	if !slices.Equal(inbox, []string{"n1", "x1"}) || !slices.Equal(seen, []string{"n1", "x1"}) ||
+		!slices.Equal(done, []string{"r1"}) || !slices.Equal(doneSeen, []string{"r1"}) {
+		t.Errorf("inbox = %v (seen %v), done = %v (seen %v)", inbox, seen, done, doneSeen)
 	}
 }

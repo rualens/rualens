@@ -31,7 +31,7 @@ type IMAPConfig struct {
 	Folder string `json:"folder,omitempty"`
 	// MoveTo, when set, is the folder messages with reports are moved to.
 	MoveTo string `json:"move_to,omitempty"`
-	// MarkRead marks messages with reports as read.
+	// MarkRead marks every processed message as read.
 	MarkRead bool `json:"mark_read,omitempty"`
 	// DeleteNonReports deletes messages without any report.
 	DeleteNonReports bool `json:"delete_non_reports,omitempty"`
@@ -247,15 +247,16 @@ func (c *imapConnector) Fetch(ctx context.Context, rawState json.RawMessage, han
 			byUID[m.UID] = m.FindBodySection(section)
 		}
 
-		var reports, others []imap.UID
+		var handled, reports, others []imap.UID
 		for _, uid := range batch {
 			data, ok := byUID[uid]
 			if ok {
 				res, err := handle(ctx, Message{ID: strconv.FormatUint(uint64(uid), 10), Data: data})
 				if err != nil {
-					_ = c.apply(client, reports, others)
+					_ = c.apply(client, handled, reports, others)
 					return save(), err
 				}
+				handled = append(handled, uid)
 				switch res {
 				case ResultReport:
 					reports = append(reports, uid)
@@ -266,7 +267,7 @@ func (c *imapConnector) Fetch(ctx context.Context, rawState json.RawMessage, han
 			// Messages deleted concurrently are skipped as well.
 			state.LastUID = uint32(uid)
 		}
-		if err := c.apply(client, reports, others); err != nil {
+		if err := c.apply(client, handled, reports, others); err != nil {
 			return save(), err
 		}
 	}
@@ -274,12 +275,12 @@ func (c *imapConnector) Fetch(ctx context.Context, rawState json.RawMessage, han
 	return save(), nil
 }
 
-// apply marks and moves the messages with reports, and deletes the messages
-// without, as configured.
-func (c *imapConnector) apply(client *imapclient.Client, reports, others []imap.UID) error {
-	if len(reports) > 0 && c.cfg.MarkRead {
+// apply marks the handled messages as read, moves the messages with reports
+// and deletes the messages without, as configured.
+func (c *imapConnector) apply(client *imapclient.Client, handled, reports, others []imap.UID) error {
+	if len(handled) > 0 && c.cfg.MarkRead {
 		store := &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagSeen}}
-		if err := client.Store(imap.UIDSetNum(reports...), store, nil).Close(); err != nil {
+		if err := client.Store(imap.UIDSetNum(handled...), store, nil).Close(); err != nil {
 			return fmt.Errorf("mark messages as read: %w", err)
 		}
 	}

@@ -44,7 +44,7 @@ type GraphConfig struct {
 	// MoveTo, when set, is the folder messages with reports are moved to. It
 	// is created when missing.
 	MoveTo string `json:"move_to,omitempty"`
-	// MarkRead marks messages with reports as read.
+	// MarkRead marks every processed message as read.
 	MarkRead bool `json:"mark_read,omitempty"`
 	// DeleteNonReports moves messages without any report to Deleted Items.
 	DeleteNonReports bool `json:"delete_non_reports,omitempty"`
@@ -450,20 +450,21 @@ func (c *graphConnector) process(ctx context.Context, id, moveTo string, handle 
 	if err != nil {
 		return err
 	}
+	deleting := res == ResultNoReport && c.cfg.DeleteNonReports
+	// Mark first: a moved message gets a new id.
+	if c.cfg.MarkRead && !deleting {
+		if err := c.do(ctx, http.MethodPatch, msgURL, map[string]bool{"isRead": true}, nil); err != nil {
+			return fmt.Errorf("mark message as read: %w", err)
+		}
+	}
 	switch {
 	case res == ResultReport:
-		// Mark first: a moved message gets a new id.
-		if c.cfg.MarkRead {
-			if err := c.do(ctx, http.MethodPatch, msgURL, map[string]bool{"isRead": true}, nil); err != nil {
-				return fmt.Errorf("mark message as read: %w", err)
-			}
-		}
 		if moveTo != "" {
 			if err := c.do(ctx, http.MethodPost, msgURL+"/move", map[string]string{"destinationId": moveTo}, nil); err != nil {
 				return fmt.Errorf("move message: %w", err)
 			}
 		}
-	case res == ResultNoReport && c.cfg.DeleteNonReports:
+	case deleting:
 		err := c.do(ctx, http.MethodDelete, msgURL, nil, nil)
 		if err != nil && !(errors.As(err, &ge) && ge.Status == http.StatusNotFound) {
 			return fmt.Errorf("delete message: %w", err)

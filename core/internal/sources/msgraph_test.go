@@ -312,7 +312,8 @@ func TestGraphMessageHandling(t *testing.T) {
 	g = newFakeGraph(t)
 	g.add("inbox-id", "r1", "n1", "x1", "r2")
 	collect(t, g.connector(t, `{"mark_read":true,"delete_non_reports":true}`), nil)
-	if len(g.moved) != 0 || !slices.Equal(g.read, []string{"r1", "r2"}) || !slices.Equal(g.deleted, []string{"n1"}) {
+	// Every processed message is marked as read, except deleted ones.
+	if len(g.moved) != 0 || !slices.Equal(g.read, []string{"r1", "x1", "r2"}) || !slices.Equal(g.deleted, []string{"n1"}) {
 		t.Errorf("moved = %v, read = %v, deleted = %v", g.moved, g.read, g.deleted)
 	}
 	if _, ok := g.messages["x1"]; !ok {
