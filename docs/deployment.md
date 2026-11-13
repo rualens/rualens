@@ -97,6 +97,15 @@ docker compose exec worker rualens send-test-email you@example.com
 
 `RUALENS_SMTP_TLS=none` is meant for local relays and test servers such as Mailpit; credentials are only sent over TLS or to localhost.
 
+## Mailbox connectors
+
+Besides IMAP, sources can read Gmail and Microsoft 365 mailboxes through their APIs. These connectors sign in with OAuth, so the instance needs an OAuth app registered with each provider you want to offer:
+
+- set the client id and secret variables listed in the [configuration reference](#configuration-reference);
+- register `<RUALENS_PUBLIC_URL>/api/v1/oauth/callback` as the redirect URI of the app.
+
+A provider appears in the "Add source" options only when its app is configured. When a provider revokes the authorization (password change, consent withdrawn, token expired), the source shows an error and must be reconnected from the Sources page.
+
 ## Backups
 
 All state is in PostgreSQL (the `rualens` and `zitadel` databases). Back up both, together with `.env`: the encryption key and the Zitadel master key cannot be recovered.
@@ -137,6 +146,9 @@ The core works with any OIDC provider that issues JWT access tokens: Keycloak, A
 | `RUALENS_SMTP_USERNAME` / `RUALENS_SMTP_PASSWORD` | – | SMTP credentials (PLAIN auth); no authentication when empty |
 | `RUALENS_SMTP_FROM` | – | Sender address, optionally with a name, e.g. `RuaLens <dmarc@example.com>`; required with `RUALENS_SMTP_HOST` |
 | `RUALENS_SMTP_TLS` | `starttls` | `starttls`, `tls` (implicit TLS) or `none` |
+| `RUALENS_GOOGLE_CLIENT_ID` / `RUALENS_GOOGLE_CLIENT_SECRET` | – | OAuth client for Gmail sources; Gmail is unavailable when empty |
+| `RUALENS_MICROSOFT_CLIENT_ID` / `RUALENS_MICROSOFT_CLIENT_SECRET` | – | OAuth client for Microsoft 365 sources; Microsoft 365 is unavailable when empty |
+| `RUALENS_MICROSOFT_TENANT` | `common` | Tenant id or domain of the Microsoft 365 app, or `common`, `organizations` |
 | `RUALENS_WEBHOOK_ALLOW_PRIVATE` | `false` | Allow webhooks to private, loopback and link-local addresses; see [webhooks.md](webhooks.md) |
 | `RUALENS_GEOIP_COUNTRY_DB` / `RUALENS_GEOIP_ASN_DB` | – | Paths to MaxMind DB files |
 | `RUALENS_WORKER_CONCURRENCY` | `10` | Concurrent jobs per worker |

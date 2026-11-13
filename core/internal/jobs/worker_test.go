@@ -93,7 +93,7 @@ func TestDeliverWebhook(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	w := NewWorker(pool, box, nil, nil, nil, notify.NewWebhookSender(true), nil, nil)
+	w := NewWorker(pool, box, nil, nil, nil, notify.NewWebhookSender(true), nil, nil, nil)
 	body, err := notify.NewEvent(notify.EventTest, notify.EventOrg{ID: orgID, Name: "test"}, nil)
 	if err != nil {
 		t.Fatal(err)

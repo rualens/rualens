@@ -21,6 +21,7 @@ import (
 	"github.com/rualens/rualens/core/internal/crypto"
 	"github.com/rualens/rualens/core/internal/db"
 	"github.com/rualens/rualens/core/internal/notify"
+	"github.com/rualens/rualens/core/internal/sources"
 )
 
 // testDB connects to RUALENS_TEST_DATABASE_URL and applies migrations. Tests
@@ -83,7 +84,8 @@ func testServer(t *testing.T, pool *pgxpool.Pool, cfg *config.Config, opts ...fu
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(cfg, pool, nil, box, nil, nil, nil, notify.NewWebhookSender(true), alerts.NewRegistry())
+	s := New(cfg, pool, nil, box, nil, nil, nil, notify.NewWebhookSender(true), alerts.NewRegistry(),
+		sources.NewRegistry(sources.OAuthOptions{}))
 	for _, opt := range opts {
 		opt(s)
 	}

@@ -104,7 +104,22 @@ export interface Source {
   last_success_at: string | null
   last_status: 'pending' | 'ok' | 'error'
   last_error: string
+  // Set when the provider rejected the OAuth authorization.
+  needs_reconnect: boolean
   created_at: string
+}
+
+// Starts the OAuth authorization of a new source, or of an existing one when
+// source_id is set (the other fields are then ignored).
+export interface OAuthStartInput {
+  source_id?: string
+  name?: string
+  config?: Record<string, unknown>
+  poll_interval_seconds?: number
+}
+
+export interface OAuthStartResult {
+  authorization_url: string
 }
 
 export interface EmailChannelConfig {

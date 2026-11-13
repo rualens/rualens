@@ -24,6 +24,7 @@ import (
 	"github.com/rualens/rualens/core/internal/ingest"
 	"github.com/rualens/rualens/core/internal/jobs"
 	"github.com/rualens/rualens/core/internal/notify"
+	"github.com/rualens/rualens/core/internal/sources"
 	"github.com/rualens/rualens/core/internal/version"
 )
 
@@ -39,8 +40,9 @@ type Server struct {
 	renderer *notify.Renderer
 	webhooks *notify.WebhookSender
 	// emails queues outgoing email; tests replace it.
-	emails emailQueue
-	alerts *alerts.Registry
+	emails  emailQueue
+	alerts  *alerts.Registry
+	sources *sources.Registry
 }
 
 type emailQueue interface {
@@ -48,9 +50,9 @@ type emailQueue interface {
 }
 
 func New(cfg *config.Config, db *pgxpool.Pool, a *auth.Authenticator, box *crypto.Box, jc *jobs.Client, in *ingest.Ingestor,
-	m *notify.Mailer, wh *notify.WebhookSender, ar *alerts.Registry) *Server {
+	m *notify.Mailer, wh *notify.WebhookSender, ar *alerts.Registry, reg *sources.Registry) *Server {
 	s := &Server{cfg: cfg, db: db, auth: a, box: box, jobs: jc, ingestor: in, mailer: m,
-		renderer: notify.NewRenderer(cfg.PublicURL), webhooks: wh, alerts: ar}
+		renderer: notify.NewRenderer(cfg.PublicURL), webhooks: wh, alerts: ar, sources: reg}
 	if jc != nil {
 		s.emails = jc
 	}
@@ -73,6 +75,8 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/config", s.handle(s.publicConfig))
+		// The provider redirects the browser here, without an access token.
+		r.Get("/oauth/callback", s.oauthCallback)
 
 		r.Group(func(r chi.Router) {
 			r.Use(authn)
@@ -101,6 +105,7 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 
 				r.Get("/sources", s.handle(s.listSources))
 				r.With(requireRole(roleAdmin)).Post("/sources", s.handle(s.createSource))
+				r.With(requireRole(roleAdmin)).Post("/sources/oauth/{kind}", s.handle(s.startOAuth))
 				r.With(requireRole(roleAdmin)).Patch("/sources/{sourceID}", s.handle(s.updateSource))
 				r.With(requireRole(roleAdmin)).Delete("/sources/{sourceID}", s.handle(s.deleteSource))
 				r.With(requireRole(roleAdmin)).Post("/sources/{sourceID}/test", s.handle(s.testSource))
@@ -179,7 +184,7 @@ func (s *Server) publicConfig(w http.ResponseWriter, r *http.Request) error {
 		"features": map[string]any{
 			"org_creation": s.cfg.AllowOrgCreation,
 			"email":        s.cfg.SMTP.Enabled(),
-			"source_kinds": []string{"imap"},
+			"source_kinds": s.sources.Kinds(),
 		},
 	})
 }

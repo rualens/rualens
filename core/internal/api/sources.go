@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/rualens/rualens/core/internal/jobs"
 	"github.com/rualens/rualens/core/internal/sources"
 )
 
@@ -28,17 +29,18 @@ type source struct {
 	LastSuccessAt       *time.Time      `json:"last_success_at"`
 	LastStatus          string          `json:"last_status"`
 	LastError           string          `json:"last_error"`
+	NeedsReconnect      bool            `json:"needs_reconnect"`
 	CreatedAt           time.Time       `json:"created_at"`
 }
 
 const sourceColumns = `id, name, kind, config, secret IS NOT NULL, enabled, poll_interval_seconds,
-	next_poll_at, running_since IS NOT NULL, last_run_at, last_success_at, last_status, last_error, created_at`
+	next_poll_at, running_since IS NOT NULL, last_run_at, last_success_at, last_status, last_error, needs_reconnect, created_at`
 
 func scanSource(row pgx.Row) (source, error) {
 	var src source
 	err := row.Scan(&src.ID, &src.Name, &src.Kind, &src.Config, &src.HasSecret, &src.Enabled,
 		&src.PollIntervalSeconds, &src.NextPollAt, &src.Running, &src.LastRunAt, &src.LastSuccessAt, &src.LastStatus,
-		&src.LastError, &src.CreatedAt)
+		&src.LastError, &src.NeedsReconnect, &src.CreatedAt)
 	return src, err
 }
 
@@ -93,10 +95,13 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) error {
 	if err := in.validateCommon(); err != nil {
 		return err
 	}
+	if sources.IsOAuth(in.Kind) {
+		return badRequest("%s sources are connected with POST /sources/oauth/%s", in.Kind, in.Kind)
+	}
 	if len(in.Secret) == 0 {
 		in.Secret = json.RawMessage("{}")
 	}
-	if err := sources.Validate(in.Kind, in.Config, in.Secret); err != nil {
+	if err := s.sources.Validate(in.Kind, in.Config, in.Secret); err != nil {
 		return badRequest("%v", err)
 	}
 	enabled, interval := true, 900
@@ -154,14 +159,17 @@ func (s *Server) updateSource(w http.ResponseWriter, r *http.Request) error {
 		cfg = in.Config
 	}
 	var secret []byte
+	if len(in.Secret) > 0 && sources.IsOAuth(cur.Kind) {
+		return badRequest("reconnect the source to change its credentials")
+	}
 	if len(in.Secret) > 0 {
-		if err := sources.Validate(cur.Kind, cfg, in.Secret); err != nil {
+		if err := s.sources.Validate(cur.Kind, cfg, in.Secret); err != nil {
 			return badRequest("%v", err)
 		}
 		if secret, err = s.box.Seal(in.Secret, id[:]); err != nil {
 			return err
 		}
-	} else if err := sources.Validate(cur.Kind, cfg, nil); err != nil {
+	} else if err := s.sources.Validate(cur.Kind, cfg, nil); err != nil {
 		return badRequest("%v", err)
 	}
 
@@ -232,11 +240,21 @@ func (s *Server) testSource(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	result := map[string]any{"ok": true}
-	conn, err := sources.New(kind, cfg, secret)
+	conn, err := s.sources.New(kind, cfg, secret)
 	if err == nil {
 		tctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		err = conn.Test(tctx)
 		cancel()
+		sealed, sealErr := jobs.SealUpdatedSecret(s.box, id, conn)
+		if sealErr != nil {
+			return sealErr
+		}
+		if _, dbErr := s.db.Exec(ctx, `
+			UPDATE sources SET secret = CASE WHEN $2::bytea IS NOT NULL AND secret = $3 THEN $2 ELSE secret END,
+				needs_reconnect = $4
+			WHERE id = $1`, id, sealed, encrypted, errors.Is(err, sources.ErrReconnect)); dbErr != nil {
+			return dbErr
+		}
 	}
 	if err != nil {
 		result = map[string]any{"ok": false, "error": err.Error()}

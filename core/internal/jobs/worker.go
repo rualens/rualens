@@ -39,12 +39,14 @@ type Worker struct {
 	alerts   *alerts.Engine
 	digests  *digest.Mailer
 	resolver dnscheck.Resolver
+	sources  *sources.Registry
 }
 
 func NewWorker(db *pgxpool.Pool, box *crypto.Box, ingestor *ingest.Ingestor, enricher *enrich.Enricher,
-	mailer *notify.Mailer, webhooks *notify.WebhookSender, alerts *alerts.Engine, digests *digest.Mailer) *Worker {
+	mailer *notify.Mailer, webhooks *notify.WebhookSender, alerts *alerts.Engine, digests *digest.Mailer,
+	reg *sources.Registry) *Worker {
 	return &Worker{db: db, box: box, ingestor: ingestor, enricher: enricher, mailer: mailer, webhooks: webhooks,
-		alerts: alerts, digests: digests, resolver: net.DefaultResolver}
+		alerts: alerts, digests: digests, resolver: net.DefaultResolver, sources: reg}
 }
 
 // Run processes tasks until ctx is cancelled.
@@ -241,7 +243,7 @@ func (w *Worker) FetchSource(ctx context.Context, sourceID uuid.UUID) error {
 
 	log := slog.With("source", sourceID, "org", src.orgID, "kind", src.kind)
 	stats := map[string]int{}
-	newState, runErr := w.fetch(ctx, sourceID, src, func(ctx context.Context, msg sources.Message) error {
+	newState, newSecret, runErr := w.fetch(ctx, sourceID, src, func(ctx context.Context, msg sources.Message) error {
 		outcomes, err := w.ingestor.Ingest(ctx, src.orgID, &sourceID, "message "+msg.ID, msg.Data)
 		if err != nil {
 			return err
@@ -263,11 +265,16 @@ func (w *Worker) FetchSource(ctx context.Context, sourceID uuid.UUID) error {
 	// Use a fresh context: progress must be saved even when ctx was cancelled.
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
+	// A rotated secret replaces the one the fetch started with, unless the
+	// source was reconnected meanwhile.
 	if _, err := w.db.Exec(saveCtx, `
 		UPDATE sources SET running_since = NULL, last_run_at = now(), last_status = $2, last_error = $3,
 			last_success_at = CASE WHEN $2 = 'ok' THEN now() ELSE last_success_at END,
-			state = COALESCE($4, state)
-		WHERE id = $1`, sourceID, status, lastErr, newState); err != nil {
+			state = COALESCE($4, state),
+			secret = CASE WHEN $5::bytea IS NOT NULL AND secret = $6 THEN $5 ELSE secret END,
+			needs_reconnect = $7
+		WHERE id = $1`, sourceID, status, lastErr, newState, newSecret, src.secret,
+		errors.Is(runErr, sources.ErrReconnect)); err != nil {
 		return fmt.Errorf("jobs: save source state: %w", err)
 	}
 	// Connector errors (bad credentials, unreachable host) are reported on the
@@ -275,19 +282,44 @@ func (w *Worker) FetchSource(ctx context.Context, sourceID uuid.UUID) error {
 	return nil
 }
 
-func (w *Worker) fetch(ctx context.Context, sourceID uuid.UUID, src sourceRow, handle sources.Handler) (json.RawMessage, error) {
+// fetch runs the connector and returns the new state and, when the
+// connector rotated its credentials, the new sealed secret.
+func (w *Worker) fetch(ctx context.Context, sourceID uuid.UUID, src sourceRow, handle sources.Handler) (json.RawMessage, []byte, error) {
 	var secret []byte
 	if len(src.secret) > 0 {
 		var err error
 		if secret, err = w.box.Open(src.secret, sourceID[:]); err != nil {
-			return nil, fmt.Errorf("decrypt credentials: %w", err)
+			return nil, nil, fmt.Errorf("decrypt credentials: %w", err)
 		}
 	}
-	conn, err := sources.New(src.kind, src.config, secret)
+	conn, err := w.sources.New(src.kind, src.config, secret)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return conn.Fetch(ctx, src.state, handle)
+	state, err := conn.Fetch(ctx, src.state, handle)
+	sealed, sealErr := SealUpdatedSecret(w.box, sourceID, conn)
+	if sealErr != nil && err == nil {
+		err = sealErr
+	}
+	return state, sealed, err
+}
+
+// SealUpdatedSecret returns the sealed secret a connector rotated while it
+// ran, or nil when it did not.
+func SealUpdatedSecret(box *crypto.Box, sourceID uuid.UUID, conn sources.Connector) ([]byte, error) {
+	u, ok := conn.(sources.SecretUpdater)
+	if !ok {
+		return nil, nil
+	}
+	secret := u.UpdatedSecret()
+	if secret == nil {
+		return nil, nil
+	}
+	sealed, err := box.Seal(secret, sourceID[:])
+	if err != nil {
+		return nil, fmt.Errorf("seal credentials: %w", err)
+	}
+	return sealed, nil
 }
 
 // asynqLogger routes asynq logs to slog.

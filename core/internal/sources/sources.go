@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 )
 
 // Message is a raw RFC 5322 message retrieved from a source.
@@ -35,25 +36,61 @@ const (
 	KindMSGraph = "msgraph"
 )
 
+// SecretUpdater is implemented by connectors whose credentials change while
+// they run, such as OAuth connectors that receive rotated refresh tokens.
+type SecretUpdater interface {
+	// UpdatedSecret returns the secret to store, or nil when it is unchanged.
+	UpdatedSecret() json.RawMessage
+}
+
+// Registry builds connectors. OAuth kinds are available only when their
+// client is configured and their connector is implemented.
+type Registry struct {
+	oauth       map[string]*OAuthProvider
+	redirectURL string
+	// client sends token requests and connector API calls.
+	client *http.Client
+}
+
+// Kinds returns the source kinds that can be created.
+func (r *Registry) Kinds() []string {
+	kinds := []string{KindIMAP}
+	for _, k := range []string{KindGmail, KindMSGraph} {
+		if r.oauth[k] != nil {
+			kinds = append(kinds, k)
+		}
+	}
+	return kinds
+}
+
 // New builds a connector from its stored configuration and decrypted secret.
-func New(kind string, config, secret json.RawMessage) (Connector, error) {
+func (r *Registry) New(kind string, config, secret json.RawMessage) (Connector, error) {
 	switch kind {
 	case KindIMAP:
 		return newIMAP(config, secret)
 	case KindGmail, KindMSGraph:
-		return nil, fmt.Errorf("sources: %s connector is not available yet", kind)
+		p := r.oauth[kind]
+		if p == nil {
+			return nil, fmt.Errorf("sources: the %s connector is not configured on this instance", kind)
+		}
+		return r.newOAuth(p, config, secret)
 	}
 	return nil, fmt.Errorf("sources: unknown kind %q", kind)
 }
 
 // Validate checks a configuration before it is stored. secret may be nil
-// when updating a source without changing its credentials.
-func Validate(kind string, config, secret json.RawMessage) error {
+// when updating a source without changing its credentials; OAuth sources
+// never take a secret from the caller.
+func (r *Registry) Validate(kind string, config, secret json.RawMessage) error {
 	switch kind {
 	case KindIMAP:
 		return validateIMAP(config, secret)
 	case KindGmail, KindMSGraph:
-		return fmt.Errorf("the %s connector is not available yet", kind)
+		p := r.oauth[kind]
+		if p == nil {
+			return fmt.Errorf("the %s connector is not configured on this instance", kind)
+		}
+		return p.Validate(config)
 	}
 	return fmt.Errorf("unknown source kind %q", kind)
 }
