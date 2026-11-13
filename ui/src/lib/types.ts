@@ -143,6 +143,29 @@ export interface ChannelTestResult {
   error?: string
 }
 
+export interface AlertRule {
+  type: string
+  enabled: boolean
+  // Type-specific thresholds.
+  params: Record<string, unknown>
+  channel_ids: string[]
+  updated_at: string
+}
+
+export type AlertState = 'open' | 'resolved'
+
+export interface Alert {
+  id: string
+  type: string
+  // What the alert is about within its type (domain id, source id, IP…).
+  subject: string
+  summary: string
+  details: Record<string, unknown>
+  state: AlertState
+  opened_at: string
+  resolved_at: string | null
+}
+
 export interface Page<T> {
   items: T[]
   total: number
