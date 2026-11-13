@@ -38,6 +38,9 @@ type Options struct {
 	ManagedIdPs map[string]string
 	// IdPOnly disables username and password login when IdPs are set.
 	IdPOnly bool
+	// KnownUsers are RuaLens users recorded under another issuer URL, as
+	// subject to email; Result.ConfirmedUsers lists those of this instance.
+	KnownUsers map[string]string
 }
 
 // Result identifies the provisioned application and identity providers. When
@@ -48,6 +51,9 @@ type Result struct {
 	ClientID  string
 	// IdPs are the ids of the configured identity providers by kind.
 	IdPs map[string]string
+	// ConfirmedUsers are the subjects of KnownUsers that are users of this
+	// instance with the same email.
+	ConfirmedUsers []string
 }
 
 // Bootstrap idempotently creates (or updates) the RuaLens project and its
@@ -73,8 +79,12 @@ func Bootstrap(ctx context.Context, o Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	confirmed, err := c.confirmUsers(ctx, o.KnownUsers)
+	if err != nil {
+		return Result{}, err
+	}
 	idps, err := c.ensureIdPs(ctx, o.IdPs, o.ManagedIdPs, o.IdPOnly)
-	return Result{ProjectID: projectID, ClientID: clientID, IdPs: idps}, err
+	return Result{ProjectID: projectID, ClientID: clientID, IdPs: idps, ConfirmedUsers: confirmed}, err
 }
 
 func waitForPAT(ctx context.Context, path string) (string, error) {

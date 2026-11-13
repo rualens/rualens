@@ -22,6 +22,8 @@ type fakeAdmin struct {
 	offered map[string]bool
 	policy  map[string]any
 	creates int
+	// users maps Zitadel user ids to emails.
+	users map[string]string
 }
 
 func newFakeAdmin(t *testing.T) (*fakeAdmin, *client) {
@@ -30,6 +32,7 @@ func newFakeAdmin(t *testing.T) (*fakeAdmin, *client) {
 		paths:   map[string]string{},
 		offered: map[string]bool{},
 		policy:  map[string]any{"allowUsernamePassword": true, "allowRegister": true, "forceMfa": false},
+		users:   map[string]string{},
 	}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
@@ -72,6 +75,14 @@ func (f *fakeAdmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		delete(f.offered, id)
 		_, _ = w.Write([]byte("{}"))
+	case strings.HasPrefix(p, "/v2/users/") && r.Method == http.MethodGet:
+		email, ok := f.users[strings.TrimPrefix(p, "/v2/users/")]
+		if !ok {
+			fail(http.StatusNotFound, "User not found")
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"user": map[string]any{"human": map[string]any{
+			"email": map[string]any{"email": email}}}})
 	case strings.HasPrefix(p, "/admin/v1/idps/templates/") && r.Method == http.MethodGet:
 		if _, ok := f.idps[strings.TrimPrefix(p, "/admin/v1/idps/templates/")]; !ok {
 			fail(http.StatusNotFound, "not found")
@@ -203,5 +214,23 @@ func TestEnsureIdPsReturnsCreatedOnError(t *testing.T) {
 	}
 	if got[IdPGoogle] != ids[IdPGoogle] {
 		t.Errorf("got = %v", got)
+	}
+}
+
+func TestConfirmUsers(t *testing.T) {
+	f, c := newFakeAdmin(t)
+	f.users["1"] = "Admin@Example.com"
+	f.users["2"] = "someone@example.com"
+	got, err := c.confirmUsers(context.Background(), map[string]string{
+		"1":   "admin@example.com", // same user, email case differs
+		"2":   "other@example.com", // same id, another person
+		"3":   "ghost@example.com", // not in this instance
+		"a/b": "x@example.com",     // never sent as a path
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != "1" {
+		t.Errorf("confirmed = %v", got)
 	}
 }

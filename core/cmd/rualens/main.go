@@ -302,6 +302,12 @@ func bootstrapZitadel(ctx context.Context, cfg *config.Config, pool *pgxpool.Poo
 			return fmt.Errorf("settings %s: %w", settings.KeyZitadelIdPs, err)
 		}
 	}
+	// Users recorded under an earlier issuer URL of this instance are moved
+	// to the current one, or they would sign in as new users.
+	known, err := auth.UsersOfOtherIssuers(ctx, pool, cfg.OIDC.Issuer)
+	if err != nil {
+		return err
+	}
 	res, err := zitadel.Bootstrap(ctx, zitadel.Options{
 		Issuer:      cfg.OIDC.Issuer,
 		Client:      httpClient,
@@ -311,6 +317,7 @@ func bootstrapZitadel(ctx context.Context, cfg *config.Config, pool *pgxpool.Poo
 		IdPs:        zitadelIdPs(cfg.IdPs),
 		ManagedIdPs: managed,
 		IdPOnly:     cfg.IdPs.Only,
+		KnownUsers:  known,
 	})
 	// Providers no longer configured stay managed, so a later run can offer
 	// them again without creating duplicates. They are recorded even on
@@ -323,6 +330,9 @@ func bootstrapZitadel(ctx context.Context, cfg *config.Config, pool *pgxpool.Poo
 		return errors.Join(err, serr)
 	}
 	if err != nil {
+		return err
+	}
+	if err := auth.MoveToIssuer(ctx, pool, cfg.OIDC.Issuer, res.ConfirmedUsers); err != nil {
 		return err
 	}
 	if err := st.Set(ctx, settings.KeyOIDCClientID, res.ClientID); err != nil {
