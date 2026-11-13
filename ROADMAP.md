@@ -20,7 +20,7 @@ This is the high-level direction of RuaLens. Individual tasks and bugs are track
 ## v0.3 — Integrations
 
 - [ ] Gmail API connector (OAuth)
-- [ ] Microsoft 365 connector via Microsoft Graph (OAuth)
+- [x] Microsoft 365 connector via Microsoft Graph (OAuth)
 - [ ] Sign-in with external identity providers (Entra ID, Keycloak, Google, generic OIDC), directly or through the bundled Zitadel
 - [ ] Role mapping from identity provider groups
 
