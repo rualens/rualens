@@ -53,11 +53,13 @@ Thresholds are set on the organization's rule for each type (`PATCH /api/v1/orgs
 | `new_failing_sender` | An IP sent mail failing both DKIM and SPF alignment on the last complete UTC day, and sent nothing for the organization in the lookback period before. Resolves once that day leaves the window. | IP | `min_messages` (10), `lookback_days` (30) |
 | `pass_rate_drop` | A domain's DMARC pass rate on the last complete UTC day is lower than its rate over the 7 days before by at least `drop_points`, and both periods have at least `min_messages`. With less volume, as while the day's reports are still arriving, an open alert stays open unchanged. | Domain id | `drop_points` (10), `min_messages` (100) |
 | `missing_reports` | The latest aggregate report of a domain covers a period that ended more than `days` ago. Domains that never received a report are ignored. Resolves when a newer report arrives. | Domain id | `days` (3) |
+| `source_failure` | An enabled report source's last fetch failed and it has not fetched successfully for `hours` (counted from its creation if it never did). Resolves after the next successful fetch. | Source id | `hours` (24) |
 
 `details` by type:
 
 - `new_failing_sender`: `ip`, `day`, `messages` (failing messages that day), `domains`, and `ptr`, `asn`, `as_org`, `country` when known.
 - `missing_reports`: `domain_id`, `domain`, `last_report_end` (end of the period covered by the latest report).
+- `source_failure`: `source_id`, `name`, `kind`, `last_error`, `last_run_at`, `last_success_at` (`null` if it never succeeded).
 - `pass_rate_drop`: `domain_id`, `domain`, `day`, `messages`, `pass_rate`, `baseline_messages`, `baseline_rate` (rates in percent, the baseline weighted by volume).
 
 ## Headers
