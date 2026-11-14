@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Migrations are serialized with a PostgreSQL advisory lock, so the api, worker and scheduler starting together with `RUALENS_AUTO_MIGRATE` no longer fail applying the same migration twice.
+
 ## [0.4.0] - 2026-11-14
 
 ### Added
