@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-14
+
 ### Added
 
 - Data retention: each organization can limit how long it keeps aggregate reports, failure reports, original payloads and daily statistics (`/settings/retention`, owners only), and a daily job deletes what has expired. `RUALENS_RETENTION_*` set the defaults for new organizations; data is kept forever unless a limit is set.
@@ -111,7 +113,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Docker Compose stack with Caddy, PostgreSQL, Valkey and Zitadel.
 - Fixed top bar with organization breadcrumb switcher, search (Cmd/Ctrl+K) over pages, domains and reporters, and a user menu with theme (system, light, dark), language and sign out.
 
-[Unreleased]: https://github.com/rualens/rualens/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/rualens/rualens/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/rualens/rualens/releases/tag/v0.5.0
 [0.4.0]: https://github.com/rualens/rualens/releases/tag/v0.4.0
 [0.3.0]: https://github.com/rualens/rualens/releases/tag/v0.3.0
 [0.2.0]: https://github.com/rualens/rualens/releases/tag/v0.2.0
