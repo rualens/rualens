@@ -17,6 +17,8 @@ import ReportsPage from './pages/Reports'
 import SendersPage from './pages/Senders'
 import SettingsPage from './pages/Settings'
 import SourcesPage from './pages/Sources'
+import TLSPage from './pages/TLS'
+import TLSReportDetailPage from './pages/TLSReportDetail'
 import UploadPage from './pages/Upload'
 import WelcomePage from './pages/Welcome'
 
@@ -55,6 +57,8 @@ export default function App() {
         <Route path="reports/:reportId" element={<ReportDetailPage />} />
         <Route path="forensic" element={<ForensicPage />} />
         <Route path="forensic/:reportId" element={<ForensicDetailPage />} />
+        <Route path="tls" element={<TLSPage />} />
+        <Route path="tls/:reportId" element={<TLSReportDetailPage />} />
         <Route path="domains" element={<DomainsPage />} />
         <Route path="domains/:domainId" element={<DomainDetailPage />} />
         <Route path="senders" element={<SendersPage />} />

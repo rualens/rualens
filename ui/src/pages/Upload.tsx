@@ -33,7 +33,7 @@ export default function UploadPage() {
     <>
       <PageHeader
         title="Upload reports"
-        description="Import report files you already have: XML, .gz, .zip or whole .eml messages."
+        description="Import report files you already have: DMARC XML, TLS report JSON, .gz, .zip or whole .eml messages."
       />
       <div
         onDragOver={(e) => {
@@ -61,7 +61,7 @@ export default function UploadPage() {
           ref={input}
           type="file"
           multiple
-          accept=".xml,.gz,.zip,.eml,application/xml,application/gzip,application/zip,message/rfc822"
+          accept=".xml,.json,.gz,.zip,.eml,application/xml,application/json,application/gzip,application/zip,message/rfc822"
           className="hidden"
           onChange={(e) => {
             send(e.target.files)
@@ -104,13 +104,16 @@ export default function UploadPage() {
                         {r.kind === 'aggregate' &&
                           r.messages !== undefined &&
                           ` · ${fmtNumber(r.messages)} ${r.messages === 1 ? 'message' : 'messages'}`}
+                        {r.kind === 'tls' &&
+                          r.messages !== undefined &&
+                          ` · ${fmtNumber(r.messages)} ${r.messages === 1 ? 'session' : 'sessions'}`}
                       </div>
                     )}
                     {r.error && <div className="text-critical-ink">{r.error}</div>}
                   </Td>
                   <Td>
-                    {r.status === 'imported' && r.kind === 'aggregate' && r.report_id ? (
-                      <Link to={`/o/${orgId}/reports/${r.report_id}`}>
+                    {r.status === 'imported' && (r.kind === 'aggregate' || r.kind === 'tls') && r.report_id ? (
+                      <Link to={`/o/${orgId}/${r.kind === 'tls' ? 'tls' : 'reports'}/${r.report_id}`}>
                         <Badge tone="good">imported</Badge>
                       </Link>
                     ) : (

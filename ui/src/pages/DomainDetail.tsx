@@ -6,6 +6,7 @@ import { Link, useParams } from 'react-router'
 import { BIMICard, DKIMCard, MTASTSCard } from '../components/DNSCards'
 import { Findings } from '../components/Findings'
 import { RolloutCard } from '../components/RolloutCard'
+import { TLSCard } from '../components/TLSCard'
 import { SPFCard } from '../components/SPFTree'
 import { RatesChart, type ChartMarker } from '../components/StatsCharts'
 import {
@@ -167,6 +168,7 @@ function DomainView({ domain: d }: { domain: Domain }) {
             <DKIMCard domainId={d.id} domain={dns.data.domain} keys={dns.data.dkim} />
             <div className="grid gap-5 lg:grid-cols-2">
               {dns.data.mta_sts && <MTASTSCard domain={dns.data.domain} check={dns.data.mta_sts} />}
+              <TLSCard domainId={d.id} domain={dns.data.domain} check={dns.data.mta_sts} />
               {dns.data.bimi && <BIMICard domain={dns.data.domain} check={dns.data.bimi} />}
             </div>
           </>

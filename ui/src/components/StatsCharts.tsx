@@ -102,3 +102,35 @@ function markLine(t: ChartTheme, days: string[], markers: ChartMarker[]) {
     data: [...byDay].map(([day, labels]) => ({ xAxis: shortDay(day), name: [...new Set(labels)].join(', ') })),
   }
 }
+
+export interface TLSPoint {
+  day: string
+  successful: number
+  failed: number
+}
+
+/** TLSRateChart shows the daily share of TLS sessions that succeeded. */
+export function TLSRateChart({ data }: { data: TLSPoint[] }) {
+  const t = useChartTheme()
+  const option = useMemo<EChartsCoreOption>(() => {
+    const days = data.map((p) => p.day)
+    // Days without reports are gaps, not 0%.
+    const rates = data.map((p) =>
+      p.successful + p.failed ? Math.round(ratio(p.successful, p.successful + p.failed) * 1000) / 10 : null,
+    )
+    const lowest = Math.min(100, ...rates.filter((r): r is number => r !== null))
+    const base = axes(t, days, true)
+    return {
+      ...baseOption(t),
+      ...base,
+      // Rates near 100% would draw a flat line on a full axis.
+      yAxis: { ...(base.yAxis as object), min: Math.max(0, Math.floor((lowest - 5) / 10) * 10) },
+      color: t.series,
+      tooltip: { ...(baseOption(t).tooltip as object), valueFormatter: (v: number | null) => (v == null ? '–' : `${v}%`) },
+      series: [
+        { type: 'line', name: 'TLS success', data: rates, showSymbol: false, symbolSize: 8, connectNulls: false, lineStyle: { width: 2 } },
+      ],
+    }
+  }, [data, t])
+  return <Chart option={option} label="Line chart of the daily share of successful TLS sessions" />
+}

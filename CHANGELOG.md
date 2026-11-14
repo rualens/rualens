@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Audit log of the changes made in each organization, by users and API tokens, at `/audit-log` for admins; kept a year by default (`RUALENS_RETENTION_AUDIT_DAYS`).
 - Settings: admins and owners browse the audit log (Settings → Audit log), filtered by actor, action and dates, with each event's details; owners set how long it is kept.
 - SMTP TLS reports (RFC 8460) are ingested from uploads and every source: `/tls-reports` lists them with their policies and failure details, `/stats/tls` gives the success rate over time and failures by result type and MX host, and a new `tls_failures` alert rule fires when too many TLS sessions to a domain fail. Retention applies to them like aggregate reports.
+- TLS reports page: TLS success rate over time, failures by result and MX host, and the reports with their policies and failure details. Domain pages show a TLS card next to the MTA-STS check, with a hint when the TLS-RPT record does not send reports to a connected mailbox; the upload page accepts TLS report JSON; the TLS failures alert rule can be set in the settings.
 
 ### Fixed
 

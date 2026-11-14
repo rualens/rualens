@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
 import { useOrg } from './hooks'
 import { orgPath } from './nav'
-import type { Alert, MissingReportsDetails, Page, PassRateDropDetails, RolloutReadyDetails } from './types'
+import type { Alert, MissingReportsDetails, Page, PassRateDropDetails, RolloutReadyDetails, TLSFailureDetails } from './types'
 
 /** Human names of the alert types, in display order. */
 export const alertTypes: Record<string, string> = {
@@ -13,6 +13,7 @@ export const alertTypes: Record<string, string> = {
   source_failure: 'Source failure',
   dns_change: 'DNS record change',
   rollout_ready: 'Ready for the next policy step',
+  tls_failures: 'TLS failures',
 }
 
 export const alertTypeLabel = (type: string) => alertTypes[type] ?? type
@@ -25,6 +26,7 @@ export const alertDescriptions: Record<string, string> = {
   source_failure: 'A report source keeps failing, e.g. because of expired credentials.',
   dns_change: 'The DMARC or SPF record of a domain changes, appears or disappears.',
   rollout_ready: 'A domain meets the criteria for the next step of its DMARC policy rollout.',
+  tls_failures: 'Too many senders could not deliver mail to a domain over TLS on the last complete day, according to TLS reports.',
 }
 
 export interface AlertParam {
@@ -48,6 +50,10 @@ export const alertParams: Record<string, AlertParam[]> = {
   source_failure: [{ key: 'hours', label: 'Hours without a successful fetch', min: 1, max: 720 }],
   dns_change: [{ key: 'hours', label: 'Hours an alert stays open after a change', min: 1, max: 168 }],
   rollout_ready: [],
+  tls_failures: [
+    { key: 'failure_percent', label: 'Failed sessions (percent)', min: 1, max: 100 },
+    { key: 'min_sessions', label: 'Minimum sessions in the day', min: 1, max: 100_000_000 },
+  ],
 }
 
 /** alertLink returns the view an alert is about: a domain, a source or the report explorer. */
@@ -65,6 +71,8 @@ export function alertLink(orgId: string, a: Alert): string {
       return orgPath(orgId, 'domains')
     case 'rollout_ready':
       return orgPath(orgId, `domains/${(a.details as unknown as RolloutReadyDetails).domain_id}`)
+    case 'tls_failures':
+      return `${orgPath(orgId, 'tls')}?days=7&domain=${(a.details as unknown as TLSFailureDetails).domain_id}`
   }
   return orgPath(orgId, 'alerts')
 }
