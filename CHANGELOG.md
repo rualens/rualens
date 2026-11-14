@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - API tokens: admins and owners create tokens (`/api-tokens`) that call the API of their organization with a viewer or admin role, optionally until an expiry date; they cannot manage people, tokens or the organization. See `docs/api-tokens.md`.
 - Settings: owners set data retention and failure report redaction in the new Data retention and Privacy sections, which show the oldest data kept and the progress of redacting stored reports; failure report pages mark redacted reports and masked fields, and reports whose original was deleted say so.
 - Export CSV buttons on the aggregate reports, senders and failure reports pages download the current selection, with its filters.
+- Settings: admins and owners list, create and revoke API tokens; a new token is shown once with a copy button.
 
 ### Fixed
 

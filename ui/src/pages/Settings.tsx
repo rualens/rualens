@@ -3,6 +3,7 @@ import { Send, Trash2, Users, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 
+import { APITokens } from '../components/APITokens'
 import { DataSettings } from '../components/DataSettings'
 import { AlertRules, NotificationChannels } from '../components/NotificationSettings'
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, Field, Input, PageHeader, Select, Spinner, Table, Td, Th } from '../components/ui'
@@ -20,6 +21,7 @@ export default function SettingsPage() {
         {canAdmin && <OrgName />}
         <Members />
         <GroupMappings />
+        {canAdmin && <APITokens />}
         <NotificationChannels />
         <AlertRules />
         <DataSettings />
