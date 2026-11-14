@@ -29,9 +29,13 @@ export default function ReportDetailPage() {
         title={`${r.domain} · ${r.reporter_org}`}
         description={`${fmtDateTimeUTC(r.date_begin)} – ${fmtDateTimeUTC(r.date_end)}`}
         actions={
-          <Button onClick={() => void api.download(`${base}/reports/${r.id}/raw`, 'report.xml')}>
-            <Download className="size-4" /> Original XML
-          </Button>
+          r.raw_available ? (
+            <Button onClick={() => void api.download(`${base}/reports/${r.id}/raw`, 'report.xml')}>
+              <Download className="size-4" /> Original XML
+            </Button>
+          ) : (
+            <span className="text-xs text-ink-3">Original XML deleted by the data retention settings</span>
+          )
         }
       />
       <div className="mb-5 grid gap-5 lg:grid-cols-2">

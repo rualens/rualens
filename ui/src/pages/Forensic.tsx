@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { FileWarning } from 'lucide-react'
+import { EyeOff, FileWarning } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 
 import { Filters } from '../components/Filters'
@@ -66,9 +66,15 @@ export default function ForensicPage() {
                       <div className="truncate text-xs" title={r.original_from}>
                         {r.original_from || r.original_mail_from || '–'}
                       </div>
-                      <div className="truncate text-xs text-ink-3" title={r.original_subject}>
-                        {r.original_subject}
-                      </div>
+                      {r.redacted ? (
+                        <div className="flex items-center gap-1 text-xs text-ink-3">
+                          <EyeOff className="size-3.5" aria-hidden /> Redacted
+                        </div>
+                      ) : (
+                        <div className="truncate text-xs text-ink-3" title={r.original_subject}>
+                          {r.original_subject}
+                        </div>
+                      )}
                     </Td>
                     <Td>{r.auth_failure ? <Badge tone="critical">{r.auth_failure}</Badge> : '–'}</Td>
                     <Td className="text-ink-2">{r.delivery_result || '–'}</Td>

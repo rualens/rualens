@@ -3,6 +3,7 @@ import { Send, Trash2, Users, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 
+import { DataSettings } from '../components/DataSettings'
 import { AlertRules, NotificationChannels } from '../components/NotificationSettings'
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, Field, Input, PageHeader, Select, Spinner, Table, Td, Th } from '../components/ui'
 import { api } from '../lib/api'
@@ -21,6 +22,7 @@ export default function SettingsPage() {
         <GroupMappings />
         <NotificationChannels />
         <AlertRules />
+        <DataSettings />
         {isOwner && <DangerZone />}
         {!isOwner && <LeaveOrg />}
       </div>

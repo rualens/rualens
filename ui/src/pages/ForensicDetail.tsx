@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, EyeOff } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 
 import { Card, CardHeader, DescItem, ErrorBox, PageHeader, Spinner } from '../components/ui'
@@ -25,6 +26,13 @@ export default function ForensicDetailPage() {
         <ArrowLeft className="size-4" /> Failure reports
       </Link>
       <PageHeader title={r.original_subject || 'Failure report'} description={`Reported by ${r.reporter || 'unknown'}`} />
+      {r.redacted && (
+        <p className="mb-5 flex items-start gap-2 rounded-md border border-line bg-surface px-4 py-3 text-sm text-ink-2">
+          <EyeOff className="mt-0.5 size-4 shrink-0 text-ink-3" aria-hidden />
+          Personal data was redacted: the part before the @ of each address is masked, and the subject, body and
+          headers other than authentication and routing ones were not stored.
+        </p>
+      )}
       <div className="grid gap-5 lg:grid-cols-2">
         <Card>
           <CardHeader title="Failure" />
@@ -53,9 +61,20 @@ export default function ForensicDetailPage() {
                 </div>
               )}
             </DescItem>
-            <DescItem label="Header from">{r.original_from || '–'}</DescItem>
-            <DescItem label="Envelope from">{r.original_mail_from || '–'}</DescItem>
-            <DescItem label="Envelope to">{r.original_rcpt_to || '–'}</DescItem>
+            <DescItem label="Header from">
+              <Masked on={r.redacted}>{r.original_from || '–'}</Masked>
+            </DescItem>
+            <DescItem label="Envelope from">
+              <Masked on={r.redacted}>{r.original_mail_from || '–'}</Masked>
+            </DescItem>
+            <DescItem label="Envelope to">
+              <Masked on={r.redacted}>{r.original_rcpt_to || '–'}</Masked>
+            </DescItem>
+            {r.redacted && (
+              <DescItem label="Subject">
+                <span className="text-ink-3">Removed</span>
+              </DescItem>
+            )}
             <DescItem label="Domain">{r.domain || '–'}</DescItem>
           </dl>
         </Card>
@@ -68,10 +87,23 @@ export default function ForensicDetailPage() {
       )}
       {r.original_headers && (
         <Card className="mt-5">
-          <CardHeader title="Original headers" />
+          <CardHeader
+            title="Original headers"
+            description={r.redacted ? 'Only From and the authentication and routing headers were kept.' : undefined}
+          />
           <pre className="max-h-[480px] overflow-auto px-4 py-3 font-mono text-xs text-ink-2">{r.original_headers}</pre>
         </Card>
       )}
+    </>
+  )
+}
+
+/** Masked marks a value whose address was masked by redaction. */
+function Masked({ on, children }: { on: boolean; children: ReactNode }) {
+  return (
+    <>
+      {children}
+      {on && <span className="ml-1.5 text-xs text-ink-3">(masked)</span>}
     </>
   )
 }
