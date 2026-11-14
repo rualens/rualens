@@ -104,7 +104,7 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 			r.With(requireUser).Post("/invitations/{invitationID}/decline", s.handle(s.declineInvitation))
 
 			r.Route("/orgs/{orgID}", func(r chi.Router) {
-				r.Use(s.orgAccess)
+				r.Use(s.orgAccess, s.audited)
 				r.Get("/", s.handle(s.getOrg))
 				r.With(requireUser, requireRole(roleAdmin)).Patch("/", s.handle(s.updateOrg))
 				r.With(requireUser, requireRole(roleOwner)).Delete("/", s.handle(s.deleteOrg))
@@ -124,6 +124,7 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.With(requireUser, requireRole(roleOwner)).Post("/group-mappings", s.handle(s.createGroupMapping))
 				r.With(requireUser, requireRole(roleOwner)).Patch("/group-mappings/{mappingID}", s.handle(s.updateGroupMapping))
 				r.With(requireUser, requireRole(roleOwner)).Delete("/group-mappings/{mappingID}", s.handle(s.deleteGroupMapping))
+				r.With(requireRole(roleAdmin)).Get("/audit-log", s.handle(s.listAuditLog))
 				r.With(requireUser, requireRole(roleAdmin)).Get("/api-tokens", s.handle(s.listAPITokens))
 				r.With(requireUser, requireRole(roleAdmin)).Post("/api-tokens", s.handle(s.createAPIToken))
 				r.With(requireUser, requireRole(roleAdmin)).Delete("/api-tokens/{tokenID}", s.handle(s.revokeAPIToken))

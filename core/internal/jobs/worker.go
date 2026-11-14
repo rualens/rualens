@@ -213,7 +213,8 @@ func (w *Worker) handlePurgeRetention(ctx context.Context, t *asynq.Task) error 
 	}
 	if res != (retention.Result{}) {
 		slog.Info("purged expired data", "org", p.OrgID, "aggregate_reports", res.AggregateReports,
-			"forensic_reports", res.ForensicReports, "raw_payloads", res.RawPayloads, "stats_rows", res.StatsRows)
+			"forensic_reports", res.ForensicReports, "raw_payloads", res.RawPayloads, "stats_rows", res.StatsRows,
+			"audit_events", res.AuditEvents)
 	}
 	return nil
 }

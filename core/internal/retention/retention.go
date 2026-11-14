@@ -39,6 +39,8 @@ type Settings struct {
 	RawDays *int `json:"raw_days"`
 	// StatsDays covers the daily_stats rollup behind charts and trends.
 	StatsDays *int `json:"stats_days"`
+	// AuditDays covers the audit log.
+	AuditDays *int `json:"audit_days"`
 }
 
 // Validate checks every setting against its bounds.
@@ -52,6 +54,7 @@ func (s Settings) Validate() error {
 		{"forensic_days", s.ForensicDays, MinDays},
 		{"raw_days", s.RawDays, MinRawDays},
 		{"stats_days", s.StatsDays, MinDays},
+		{"audit_days", s.AuditDays, MinDays},
 	} {
 		if f.v != nil && (*f.v < f.min || *f.v > MaxDays) {
 			return fmt.Errorf("%s must be between %d and %d days, or null to keep forever", f.name, f.min, MaxDays)
@@ -67,6 +70,7 @@ type Oldest struct {
 	Forensic  *time.Time `json:"forensic"`
 	Raw       *time.Time `json:"raw"`
 	Stats     *time.Time `json:"stats"`
+	Audit     *time.Time `json:"audit"`
 }
 
 // Status is an organization's settings and the oldest data it still has.
@@ -82,8 +86,10 @@ var ErrNotFound = errors.New("retention: organization not found")
 func Load(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID) (Settings, error) {
 	var s Settings
 	err := db.QueryRow(ctx, `
-		SELECT retention_aggregate_days, retention_forensic_days, retention_raw_days, retention_stats_days
-		FROM organizations WHERE id = $1`, orgID).Scan(&s.AggregateDays, &s.ForensicDays, &s.RawDays, &s.StatsDays)
+		SELECT retention_aggregate_days, retention_forensic_days, retention_raw_days, retention_stats_days,
+			retention_audit_days
+		FROM organizations WHERE id = $1`, orgID).Scan(&s.AggregateDays, &s.ForensicDays, &s.RawDays, &s.StatsDays,
+		&s.AuditDays)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return s, ErrNotFound
 	}
@@ -102,8 +108,9 @@ func LoadStatus(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID) (Status,
 			(SELECT min(coalesce(arrival_date, created_at)) FROM forensic_reports WHERE org_id = $1),
 			least((SELECT min(date_end) FROM aggregate_reports WHERE org_id = $1 AND raw IS NOT NULL),
 				(SELECT min(coalesce(arrival_date, created_at)) FROM forensic_reports WHERE org_id = $1 AND raw IS NOT NULL)),
-			(SELECT min(day)::timestamptz FROM daily_stats WHERE org_id = $1)`, orgID).
-		Scan(&st.Oldest.Aggregate, &st.Oldest.Forensic, &st.Oldest.Raw, &st.Oldest.Stats)
+			(SELECT min(day)::timestamptz FROM daily_stats WHERE org_id = $1),
+			(SELECT min(created_at) FROM audit_events WHERE org_id = $1)`, orgID).
+		Scan(&st.Oldest.Aggregate, &st.Oldest.Forensic, &st.Oldest.Raw, &st.Oldest.Stats, &st.Oldest.Audit)
 	return st, err
 }
 
@@ -115,8 +122,8 @@ func Save(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, s Settings) er
 	}
 	tag, err := db.Exec(ctx, `
 		UPDATE organizations SET retention_aggregate_days = $2, retention_forensic_days = $3,
-			retention_raw_days = $4, retention_stats_days = $5, retention_next_at = now()
-		WHERE id = $1`, orgID, s.AggregateDays, s.ForensicDays, s.RawDays, s.StatsDays)
+			retention_raw_days = $4, retention_stats_days = $5, retention_audit_days = $6, retention_next_at = now()
+		WHERE id = $1`, orgID, s.AggregateDays, s.ForensicDays, s.RawDays, s.StatsDays, s.AuditDays)
 	if err == nil && tag.RowsAffected() == 0 {
 		err = ErrNotFound
 	}
@@ -129,6 +136,7 @@ type Result struct {
 	ForensicReports  int64
 	RawPayloads      int64
 	StatsRows        int64
+	AuditEvents      int64
 }
 
 // Purge deletes the data of an organization older than its settings allow,
@@ -165,6 +173,10 @@ func Purge(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID) (Result, erro
 			DELETE FROM daily_stats WHERE ctid IN (
 				SELECT ctid FROM daily_stats
 				WHERE org_id = $1 AND day < (now() AT TIME ZONE 'UTC')::date - $2::integer LIMIT $3)`},
+		{s.AuditDays, &res.AuditEvents, `
+			DELETE FROM audit_events WHERE id IN (
+				SELECT id FROM audit_events
+				WHERE org_id = $1 AND created_at < now() - make_interval(days => $2) LIMIT $3)`},
 	} {
 		if p.days == nil {
 			continue

@@ -64,9 +64,15 @@ Dashboards read only from `daily_stats`, which has one row per organization, dom
 
 ## Data retention
 
-Each organization sets how long it keeps aggregate reports (by the end of the period they cover), failure reports (by arrival), original payloads and `daily_stats` rows; unset keeps data forever. The original payload can go before the parsed report, which then keeps a NULL `raw`, and `/reports/{reportID}/raw` answers 410 Gone. Dropping reports leaves `daily_stats` untouched, so charts and trends keep their history unless the rollup has its own limit.
+Each organization sets how long it keeps aggregate reports (by the end of the period they cover), failure reports (by arrival), original payloads, `daily_stats` rows and audit events; unset keeps data forever. The original payload can go before the parsed report, which then keeps a NULL `raw`, and `/reports/{reportID}/raw` answers 410 Gone. Dropping reports leaves `daily_stats` untouched, so charts and trends keep their history unless the rollup has its own limit.
 
 The scheduler claims organizations with any limit set once a day through `retention_next_at` and queues a `retention:purge` task. The worker deletes expired rows in batches of 1000, so a purge never holds long locks. Saving the settings makes the next purge due at once.
+
+## Audit log
+
+`audit_events` records who changed what in each organization: the actor (a user, or an API token and its name), the action such as `domain.create`, the target, the client IP and details. The `audited` middleware wraps every org-scoped route: after a mutating request succeeds, it records the action that `auditActions` maps to the route, so a new route without an action fails `TestAuditCoverage`. The target is the id of a created object or the last URL parameter, and the details hold the URL parameters and the JSON body. `audit.Sanitize` redacts values whose key names a password, secret, token or credential, and reduces URLs to their scheme and host, since webhook URLs often carry a secret. Creating an organization, accepting or declining an invitation and connecting an OAuth source record their events in their own handlers.
+
+Events are written after the change succeeds, not in its transaction; a failure to record one is logged. Admins and owners read the log at `/audit-log`. Events are kept a year by default (`RUALENS_RETENTION_AUDIT_DAYS`), purged with the other data.
 
 ## Failure report redaction
 

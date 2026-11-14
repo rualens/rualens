@@ -58,7 +58,7 @@ func testDB(t *testing.T) *pgxpool.Pool {
 // seedOrg creates an organization with a domain and data of every kind and
 // age: aggregate reports ending 40, 20 and 5 days ago, failure reports that
 // arrived 40 and 20 days ago or have no arrival date, and 2500 daily_stats
-// rows 61 days old plus one 60 days old.
+// rows 61 days old plus one 60 days old, and audit events 40 and 20 days old.
 func seedOrg(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
 	t.Helper()
 	ctx := context.Background()
@@ -84,6 +84,8 @@ func seedOrg(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
 		`INSERT INTO daily_stats (org_id, domain_id, day, source_ip, disposition, dkim_aligned, spf_aligned, messages)
 			SELECT $1, d.id, (now() AT TIME ZONE 'UTC')::date - 60, '10.0.0.1', 'none', true, true, 1
 			FROM domains d WHERE d.org_id = $1`,
+		`INSERT INTO audit_events (org_id, action, target_type, created_at)
+			SELECT $1, 'domain.create', 'domain', now() - make_interval(days => n) FROM unnest(ARRAY[40, 20]) n`,
 	} {
 		if _, err := pool.Exec(ctx, q, orgID); err != nil {
 			t.Fatal(err)
@@ -92,7 +94,7 @@ func seedOrg(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
 	return orgID
 }
 
-type counts struct{ aggregate, forensic, aggregateRaw, forensicRaw, stats int }
+type counts struct{ aggregate, forensic, aggregateRaw, forensicRaw, stats, audit int }
 
 func count(t *testing.T, pool *pgxpool.Pool, orgID uuid.UUID) counts {
 	t.Helper()
@@ -102,8 +104,9 @@ func count(t *testing.T, pool *pgxpool.Pool, orgID uuid.UUID) counts {
 			(SELECT count(*) FROM forensic_reports WHERE org_id = $1),
 			(SELECT count(*) FROM aggregate_reports WHERE org_id = $1 AND raw IS NOT NULL),
 			(SELECT count(*) FROM forensic_reports WHERE org_id = $1 AND raw IS NOT NULL),
-			(SELECT count(*) FROM daily_stats WHERE org_id = $1)`, orgID).
-		Scan(&c.aggregate, &c.forensic, &c.aggregateRaw, &c.forensicRaw, &c.stats); err != nil {
+			(SELECT count(*) FROM daily_stats WHERE org_id = $1),
+			(SELECT count(*) FROM audit_events WHERE org_id = $1)`, orgID).
+		Scan(&c.aggregate, &c.forensic, &c.aggregateRaw, &c.forensicRaw, &c.stats, &c.audit); err != nil {
 		t.Fatal(err)
 	}
 	return c
@@ -115,12 +118,13 @@ func TestPurge(t *testing.T) {
 	orgID := seedOrg(t, pool)
 	other := seedOrg(t, pool)
 
-	// Nothing is purged without settings.
+	// Nothing is purged without settings, but for the audit log, kept a year
+	// by default.
 	if res, err := Purge(ctx, pool, orgID); err != nil || res != (Result{}) {
 		t.Fatalf("Purge without settings = %+v, %v", res, err)
 	}
 
-	s := Settings{AggregateDays: days(30), ForensicDays: days(30), RawDays: days(10), StatsDays: days(60)}
+	s := Settings{AggregateDays: days(30), ForensicDays: days(30), RawDays: days(10), StatsDays: days(60), AuditDays: days(30)}
 	if err := Save(ctx, pool, orgID, s); err != nil {
 		t.Fatal(err)
 	}
@@ -131,16 +135,17 @@ func TestPurge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (Result{AggregateReports: 1, ForensicReports: 1, RawPayloads: 2, StatsRows: 2500}); res != want {
+	if want := (Result{AggregateReports: 1, ForensicReports: 1, RawPayloads: 2, StatsRows: 2500, AuditEvents: 1}); res != want {
 		t.Errorf("Purge = %+v, want %+v", res, want)
 	}
 	// Left: aggregate reports from 20 and 5 days ago, only the latest with its
 	// payload; failure reports from 20 days ago without payload and the one
-	// without arrival date (created now) with it; the 60-day-old stats row.
-	if got, want := count(t, pool, orgID), (counts{2, 2, 1, 1, 1}); got != want {
+	// without arrival date (created now) with it; the 60-day-old stats row;
+	// the 20-day-old audit event.
+	if got, want := count(t, pool, orgID), (counts{2, 2, 1, 1, 1, 1}); got != want {
 		t.Errorf("after purge = %+v, want %+v", got, want)
 	}
-	if got, want := count(t, pool, other), (counts{3, 3, 3, 3, 2501}); got != want {
+	if got, want := count(t, pool, other), (counts{3, 3, 3, 3, 2501, 2}); got != want {
 		t.Errorf("other org = %+v, want %+v", got, want)
 	}
 
@@ -155,7 +160,8 @@ func TestPurge(t *testing.T) {
 	}
 	if st.Oldest.Aggregate == nil || time.Since(*st.Oldest.Aggregate) < 19*24*time.Hour ||
 		st.Oldest.Raw == nil || time.Since(*st.Oldest.Raw) > 6*24*time.Hour ||
-		st.Oldest.Stats == nil || time.Since(*st.Oldest.Stats) < 59*24*time.Hour {
+		st.Oldest.Stats == nil || time.Since(*st.Oldest.Stats) < 59*24*time.Hour ||
+		st.Oldest.Audit == nil || time.Since(*st.Oldest.Audit) > 21*24*time.Hour {
 		t.Errorf("oldest = %+v", st.Oldest)
 	}
 }

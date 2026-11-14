@@ -644,6 +644,7 @@ export interface RetentionSettings {
   forensic_days: number | null
   raw_days: number | null
   stats_days: number | null
+  audit_days: number | null
 }
 
 export interface RetentionStatus extends RetentionSettings {
@@ -653,7 +654,28 @@ export interface RetentionStatus extends RetentionSettings {
     forensic: string | null
     raw: string | null
     stats: string | null
+    audit: string | null
   }
+}
+
+export interface AuditEvent {
+  id: number
+  actor_user_id: string | null
+  actor_token_id: string | null
+  /** The user's email or the token's name when the event was recorded. */
+  actor_name: string
+  action: string
+  target_type: string
+  target_id: string
+  details: Record<string, unknown>
+  ip: string | null
+  created_at: string
+}
+
+export interface AuditPage {
+  items: AuditEvent[]
+  /** Fetches the next, older page; empty at the end. */
+  next_cursor: string
 }
 
 export interface PrivacySettings {

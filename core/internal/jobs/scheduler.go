@@ -113,7 +113,7 @@ func (s *Scheduler) tick(ctx context.Context) error {
 			SELECT id FROM organizations
 			WHERE retention_next_at <= now()
 				AND num_nonnulls(retention_aggregate_days, retention_forensic_days,
-					retention_raw_days, retention_stats_days) > 0
+					retention_raw_days, retention_stats_days, retention_audit_days) > 0
 			ORDER BY retention_next_at
 			LIMIT 200
 			FOR UPDATE SKIP LOCKED)

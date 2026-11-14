@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/oauth2"
 
+	"github.com/rualens/rualens/core/internal/audit"
 	"github.com/rualens/rualens/core/internal/auth"
 	"github.com/rualens/rualens/core/internal/sources"
 )
@@ -165,6 +166,17 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slog.Info("oauth source authorized", "org", f.orgID, "source", id, "kind", f.kind, "reconnect", f.sourceID != nil)
+	// The callback carries no session: the actor is the user who started the
+	// flow.
+	actor := audit.Actor{UserID: &f.userID}
+	if err := s.db.QueryRow(ctx, `SELECT email FROM users WHERE id = $1`, f.userID).Scan(&actor.Name); err != nil {
+		slog.Warn("oauth callback: load user", "err", err)
+	}
+	action := "source.create"
+	if f.sourceID != nil {
+		action = "source.reconnect"
+	}
+	s.recordAudit(ctx, f.orgID, actor, action, id.String(), map[string]any{"kind": f.kind, "name": f.name}, clientIP(r))
 	s.oauthRedirect(w, r, &f.orgID, id.String(), "")
 }
 

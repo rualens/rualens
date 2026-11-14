@@ -89,8 +89,13 @@ func TestLoadRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.AggregateDays == nil || *s.AggregateDays != 365 || s.RawDays != nil || s.ForensicDays != nil {
+	if s.AggregateDays == nil || *s.AggregateDays != 365 || s.RawDays != nil || s.ForensicDays != nil ||
+		s.AuditDays == nil || *s.AuditDays != 365 {
 		t.Errorf("loadRetention = %+v", s)
+	}
+	t.Setenv("RUALENS_RETENTION_AUDIT_DAYS", "0")
+	if s, err := loadRetention(); err != nil || s.AuditDays != nil {
+		t.Errorf("RUALENS_RETENTION_AUDIT_DAYS=0: %+v, %v", s, err)
 	}
 	for _, v := range []string{"10", "forever"} {
 		t.Setenv("RUALENS_RETENTION_STATS_DAYS", v)

@@ -287,4 +287,5 @@ Organization owners can grant roles to the groups of the identity provider under
 | `RUALENS_RETENTION_FORENSIC_DAYS` | – | Days new organizations keep failure reports (at least `30`) |
 | `RUALENS_RETENTION_RAW_DAYS` | – | Days new organizations keep the original report payloads (at least `1`); the parsed reports stay |
 | `RUALENS_RETENTION_STATS_DAYS` | – | Days new organizations keep the daily statistics behind charts and trends (at least `30`) |
+| `RUALENS_RETENTION_AUDIT_DAYS` | `365` | Days new organizations keep the audit log (at least `30`; `0` keeps it forever) |
 | `RUALENS_LOG_LEVEL` / `RUALENS_LOG_FORMAT` | `info` / `json` | Logging (`text` for human-readable logs) |

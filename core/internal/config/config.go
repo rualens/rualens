@@ -220,6 +220,10 @@ func loadRetention() (retention.Settings, error) {
 	days := func(key string) (*int, error) {
 		v := os.Getenv(key)
 		if v == "" {
+			// The audit log is kept a year unless set otherwise.
+			if key == "RUALENS_RETENTION_AUDIT_DAYS" {
+				return new(365), nil
+			}
 			return nil, nil
 		}
 		n, err := strconv.Atoi(v)
@@ -243,6 +247,7 @@ func loadRetention() (retention.Settings, error) {
 		{"RUALENS_RETENTION_FORENSIC_DAYS", &s.ForensicDays},
 		{"RUALENS_RETENTION_RAW_DAYS", &s.RawDays},
 		{"RUALENS_RETENTION_STATS_DAYS", &s.StatsDays},
+		{"RUALENS_RETENTION_AUDIT_DAYS", &s.AuditDays},
 	} {
 		if *f.v, err = days(f.key); err != nil {
 			return s, err

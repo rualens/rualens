@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/rualens/rualens/core/internal/audit"
 	"github.com/rualens/rualens/core/internal/auth"
 	"github.com/rualens/rualens/core/internal/membership"
 )
@@ -94,14 +95,18 @@ func (s *Server) createOrg(w http.ResponseWriter, r *http.Request) error {
 		ret := s.cfg.Retention
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO organizations (name, retention_aggregate_days, retention_forensic_days,
-				retention_raw_days, retention_stats_days)
-			VALUES ($1, $2, $3, $4, $5) RETURNING id, name`,
-			in.Name, ret.AggregateDays, ret.ForensicDays, ret.RawDays, ret.StatsDays).
+				retention_raw_days, retention_stats_days, retention_audit_days)
+			VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, name`,
+			in.Name, ret.AggregateDays, ret.ForensicDays, ret.RawDays, ret.StatsDays, ret.AuditDays).
 			Scan(&org.ID, &org.Name); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'owner')`,
 			org.ID, auth.UserFrom(ctx).ID); err != nil {
+			return err
+		}
+		if err := audit.Record(ctx, tx, org.ID, requestActor(ctx), "org.create", org.ID.String(),
+			map[string]any{"request": map[string]any{"name": in.Name}}, clientIP(r)); err != nil {
 			return err
 		}
 		return s.alerts.EnsureRules(ctx, tx, org.ID)
@@ -350,12 +355,19 @@ func (s *Server) resolveInvitation(w http.ResponseWriter, r *http.Request, accep
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNotFound
 		}
-		if err != nil || !accept {
+		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, $3)
-			ON CONFLICT (org_id, user_id) DO NOTHING`, orgID, u.ID, roleName)
-		return err
+		action := "invitation.decline"
+		if accept {
+			action = "member.join"
+			if _, err := tx.Exec(ctx, `INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, $3)
+				ON CONFLICT (org_id, user_id) DO NOTHING`, orgID, u.ID, roleName); err != nil {
+				return err
+			}
+		}
+		return audit.Record(ctx, tx, orgID, requestActor(ctx), action, id.String(),
+			map[string]any{"role": roleName}, clientIP(r))
 	})
 	if err != nil {
 		return err

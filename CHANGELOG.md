@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Settings: owners set data retention and failure report redaction in the new Data retention and Privacy sections, which show the oldest data kept and the progress of redacting stored reports; failure report pages mark redacted reports and masked fields, and reports whose original was deleted say so.
 - Export CSV buttons on the aggregate reports, senders and failure reports pages download the current selection, with its filters.
 - Settings: admins and owners list, create and revoke API tokens; a new token is shown once with a copy button.
+- Audit log of the changes made in each organization, by users and API tokens, at `/audit-log` for admins; kept a year by default (`RUALENS_RETENTION_AUDIT_DAYS`).
 
 ### Fixed
 
