@@ -26,14 +26,14 @@ This is the high-level direction of RuaLens. Individual tasks and bugs are track
 
 ## v0.4 — Path to p=reject
 
-- [ ] Sender inventory with known provider detection and approved senders
-- [ ] Plain-language explanations of failures with suggested DNS fixes
-- [ ] Failure classification into spoofing, forwarding and misconfiguration
-- [ ] SPF analysis with lookup count and include tree
-- [ ] DNS record change history
-- [ ] DKIM, MTA-STS and BIMI checks
-- [ ] External report destination (`_report._dmarc`) checks
-- [ ] Guided policy rollout from none to quarantine to reject
+- [x] Sender inventory with known provider detection and approved senders
+- [x] Plain-language explanations of failures with suggested DNS fixes
+- [x] Failure classification into spoofing, forwarding and misconfiguration
+- [x] SPF analysis with lookup count and include tree
+- [x] DNS record change history
+- [x] DKIM, MTA-STS and BIMI checks
+- [x] External report destination (`_report._dmarc`) checks
+- [x] Guided policy rollout from none to quarantine to reject
 
 ## v0.5 — Operations
 
