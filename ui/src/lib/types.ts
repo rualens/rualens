@@ -344,6 +344,46 @@ export interface DNSChangeDetails {
   changed_at: string
 }
 
+export interface RolloutStep {
+  policy: 'none' | 'quarantine' | 'reject'
+  pct: number
+}
+
+export interface DNSRecordSuggestion {
+  type: string
+  name: string
+  value: string
+}
+
+export interface RolloutReadyDetails {
+  domain_id: string
+  domain: string
+  step: number
+  next: RolloutStep
+  record: DNSRecordSuggestion | null
+}
+
+// Where a domain stands in the policy rollout, from /domains/{id}/rollout.
+export interface RolloutStatus {
+  domain: string
+  records: string[]
+  steps: RolloutStep[]
+  // Index in steps; -1 without a valid DMARC record.
+  step: number
+  since: string | null
+  days_at_step: number
+  done: boolean
+  // Totals of the last 30 days.
+  messages: number
+  approved_messages: number
+  approved_compliant: number
+  legit_failures: number
+  ready: boolean
+  blockers: { code: string; message: string }[]
+  next: RolloutStep | null
+  next_record: DNSRecordSuggestion | null
+}
+
 // A change of a tracked DNS record of a domain, from /dns/history.
 export interface DNSChange {
   id: number

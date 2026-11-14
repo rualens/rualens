@@ -118,3 +118,59 @@ func FailuresByIP(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filt
 	}
 	return total, byIP, nil
 }
+
+// Totals sums up a period's mail by approval: how much approved senders
+// send and how much of it passes, and the failures of the other senders by
+// cause.
+type Totals struct {
+	Messages          int64
+	Compliant         int64
+	ApprovedMessages  int64
+	ApprovedCompliant int64
+	// Unapproved are the failures of unapproved senders.
+	Unapproved Failures
+}
+
+// TotalsFor returns the totals of the organization's mail in a period.
+func TotalsFor(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter) (Totals, error) {
+	var t Totals
+	approvals, err := Approvals(ctx, db, orgID)
+	if err != nil {
+		return t, err
+	}
+	rows, err := db.Query(ctx, `
+		SELECT st.domain_id, st.source_ip, coalesce(i.provider, ''), st.messages, st.compliant,
+			st.override, st.auth, st.noauth
+		FROM (
+			SELECT domain_id, source_ip, sum(messages),
+				coalesce(sum(messages) FILTER (WHERE dkim_aligned OR spf_aligned), 0), `+failSplitSQL+`
+			FROM daily_stats
+			WHERE org_id = $1 AND day BETWEEN $2 AND $3 AND ($4::uuid IS NULL OR domain_id = $4)
+			GROUP BY domain_id, source_ip) st (domain_id, source_ip, messages, compliant, override, auth, noauth)
+		LEFT JOIN ip_info i ON i.ip = st.source_ip`, orgID, f.From, f.To, f.DomainID)
+	if err != nil {
+		return t, fmt.Errorf("senders: totals: %w", err)
+	}
+	var (
+		domainID            uuid.UUID
+		ip                  netip.Addr
+		provider            string
+		messages, compliant int64
+		s                   failSplit
+	)
+	_, err = pgx.ForEachRow(rows, []any{&domainID, &ip, &provider, &messages, &compliant, &s.Override, &s.Auth, &s.NoAuth}, func() error {
+		t.Messages += messages
+		t.Compliant += compliant
+		if approvedBy(approvals, domainID, provider, ip) {
+			t.ApprovedMessages += messages
+			t.ApprovedCompliant += compliant
+		} else {
+			t.Unapproved.add(classify(s, false, provider))
+		}
+		return nil
+	})
+	if err != nil {
+		return t, fmt.Errorf("senders: totals: %w", err)
+	}
+	return t, nil
+}
