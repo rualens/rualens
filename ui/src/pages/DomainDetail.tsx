@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router'
 
 import { BIMICard, DKIMCard, MTASTSCard } from '../components/DNSCards'
 import { Findings } from '../components/Findings'
+import { RolloutCard } from '../components/RolloutCard'
 import { SPFCard } from '../components/SPFTree'
 import { RatesChart, type ChartMarker } from '../components/StatsCharts'
 import {
@@ -159,6 +160,7 @@ function DomainView({ domain: d }: { domain: Domain }) {
             </div>
           )}
         </Card>
+        <RolloutCard domainId={d.id} liveRecords={dns.data?.dmarc.records} />
         <SPFCard domainId={d.id} />
         {dns.data && (
           <>
