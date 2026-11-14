@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Export CSV buttons on the aggregate reports, senders and failure reports pages download the current selection, with its filters.
 - Settings: admins and owners list, create and revoke API tokens; a new token is shown once with a copy button.
 - Audit log of the changes made in each organization, by users and API tokens, at `/audit-log` for admins; kept a year by default (`RUALENS_RETENTION_AUDIT_DAYS`).
+- Settings: admins and owners browse the audit log (Settings → Audit log), filtered by actor, action and dates, with each event's details; owners set how long it is kept.
 
 ### Fixed
 

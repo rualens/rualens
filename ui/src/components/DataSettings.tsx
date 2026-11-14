@@ -29,6 +29,7 @@ const kinds: { key: RetentionKey; oldest: keyof RetentionStatus['oldest']; label
     label: 'Daily statistics',
     help: 'Behind the dashboard, charts and trends, which keep their history when reports are deleted.',
   },
+  { key: 'audit_days', oldest: 'audit', label: 'Audit log', help: 'Who changed what in this organization.' },
 ]
 
 /** DataSettings holds the retention and privacy settings; owners edit them, others see them. */

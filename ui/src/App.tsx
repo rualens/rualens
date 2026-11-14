@@ -6,6 +6,7 @@ import { Layout } from './components/Layout'
 import { ErrorBox, Spinner } from './components/ui'
 import { useMe } from './lib/hooks'
 import AlertsPage from './pages/Alerts'
+import AuditLogPage from './pages/AuditLog'
 import DashboardPage from './pages/Dashboard'
 import DomainDetailPage from './pages/DomainDetail'
 import DomainsPage from './pages/Domains'
@@ -60,6 +61,7 @@ export default function App() {
         <Route path="sources" element={<SourcesPage />} />
         <Route path="upload" element={<UploadPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="settings/audit-log" element={<AuditLogPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

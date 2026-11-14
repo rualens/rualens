@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Send, Trash2, Users, XCircle } from 'lucide-react'
+import { History, Send, Trash2, Users, XCircle } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 
 import { APITokens } from '../components/APITokens'
 import { DataSettings } from '../components/DataSettings'
@@ -13,10 +13,22 @@ import { useConfig, useMe, useOrg } from '../lib/hooks'
 import type { GroupMapping, GroupMappingInput, Invitation, Member, Role } from '../lib/types'
 
 export default function SettingsPage() {
-  const { org, canAdmin, isOwner } = useOrg()
+  const { orgId, org, canAdmin, isOwner } = useOrg()
   return (
     <>
-      <PageHeader title="Settings" description={org?.name} />
+      <PageHeader
+        title="Settings"
+        description={org?.name}
+        actions={
+          canAdmin && (
+            <Link to={`/o/${orgId}/settings/audit-log`}>
+              <Button>
+                <History className="size-4" aria-hidden /> Audit log
+              </Button>
+            </Link>
+          )
+        }
+      />
       <div className="space-y-5">
         {canAdmin && <OrgName />}
         <Members />
