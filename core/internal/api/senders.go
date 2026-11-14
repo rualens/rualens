@@ -23,7 +23,27 @@ func (s *Server) listSenders(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if wantsCSV(r) {
+		exportSenders(w, r, f, inv)
+		return nil
+	}
 	return writeJSON(w, http.StatusOK, inv)
+}
+
+// exportSenders writes the sender inventory, one row per sender.
+func exportSenders(w http.ResponseWriter, r *http.Request, f filters, inv []senders.Sender) {
+	out := newCSVFile(w, r, "senders", f, "name", "kind", "provider", "approved", "messages", "dmarc_pass_rate",
+		"dkim_aligned_rate", "spf_aligned_rate", "compliant", "dkim_aligned", "spf_aligned",
+		"failures_misconfiguration", "failures_forwarding", "failures_spoofing", "failures_unknown",
+		"ip_count", "first_seen", "last_seen")
+	for _, x := range inv {
+		out.row(x.Name, x.Kind, x.Provider, csvBool(x.IsApproved), csvInt(x.Messages),
+			csvRate(x.Compliant, x.Messages), csvRate(x.DKIMAligned, x.Messages), csvRate(x.SPFAligned, x.Messages),
+			csvInt(x.Compliant), csvInt(x.DKIMAligned), csvInt(x.SPFAligned),
+			csvInt(x.Failures.Misconfiguration), csvInt(x.Failures.Forwarding), csvInt(x.Failures.Spoofing),
+			csvInt(x.Failures.Unknown), csvInt(int64(x.IPCount)), csvTime(&x.FirstSeen), csvTime(&x.LastSeen))
+	}
+	out.close(nil)
 }
 
 func (s *Server) listApprovedSenders(w http.ResponseWriter, r *http.Request) error {

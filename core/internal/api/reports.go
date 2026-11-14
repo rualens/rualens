@@ -105,6 +105,9 @@ func (s *Server) listReports(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	reporter := r.URL.Query().Get("reporter")
+	if wantsCSV(r) {
+		return s.exportRecords(w, r, f, reporter)
+	}
 	total := 0
 	items, err := collect(ctx, s, func(row pgx.Rows) (reportSummary, error) {
 		var x reportSummary
@@ -123,6 +126,60 @@ func (s *Server) listReports(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return writeJSON(w, http.StatusOK, page[reportSummary]{Items: items, Total: total})
+}
+
+// exportRecords streams the records of the reports listReports selects,
+// one row per record.
+func (s *Server) exportRecords(w http.ResponseWriter, r *http.Request, f filters, reporter string) error {
+	rows, err := s.db.Query(r.Context(), `
+		SELECT r.reporter_org, r.report_id, r.date_begin, r.date_end, d.name, r.policy_p,
+			host(rec.source_ip), coalesce(i.ptr, ''), coalesce(i.asn::text, ''), coalesce(i.as_org, ''),
+			coalesce(i.country, ''), rec.count, rec.disposition, rec.dkim_aligned, rec.spf_aligned,
+			rec.header_from, rec.envelope_from, rec.envelope_to,
+			coalesce((SELECT string_agg(concat_ws(':', e->>'domain', nullif(e->>'selector', ''), e->>'result'), ' ')
+				FROM jsonb_array_elements(rec.dkim_results) e), ''),
+			coalesce((SELECT string_agg(concat_ws(':', e->>'domain', nullif(e->>'scope', ''), e->>'result'), ' ')
+				FROM jsonb_array_elements(rec.spf_results) e), ''),
+			coalesce((SELECT string_agg(concat_ws(': ', e->>'type', nullif(e->>'comment', '')), '; ')
+				FROM jsonb_array_elements(rec.reasons) e), '')
+		FROM aggregate_reports r
+		JOIN domains d ON d.id = r.domain_id
+		JOIN aggregate_records rec ON rec.report_id = r.id
+		LEFT JOIN ip_info i ON i.ip = rec.source_ip
+		WHERE r.org_id = $1 AND ($2::uuid IS NULL OR r.domain_id = $2)
+		  AND r.date_begin >= $3 AND r.date_begin < $4::date + 1
+		  AND ($5 = '' OR r.reporter_org ILIKE '%' || $5 || '%')
+		ORDER BY r.date_begin DESC, r.id, rec.count DESC`,
+		orgFrom(r.Context()).ID, f.DomainID, f.From, f.To, reporter)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	out := newCSVFile(w, r, "records", f, "reporter", "report_id", "date_begin", "date_end", "domain", "policy",
+		"source_ip", "ptr", "asn", "as_org", "country", "count", "disposition", "dkim_aligned", "spf_aligned",
+		"header_from", "envelope_from", "envelope_to", "dkim_results", "spf_results", "overrides")
+	for err == nil && rows.Next() {
+		var (
+			reporterOrg, reportID, domain, policy, ip, ptr, asn, asOrg, country, disposition string
+			headerFrom, envelopeFrom, envelopeTo, dkim, spf, reasons                         string
+			begin, end                                                                       time.Time
+			count                                                                            int64
+			dkimAligned, spfAligned                                                          bool
+		)
+		if err = rows.Scan(&reporterOrg, &reportID, &begin, &end, &domain, &policy, &ip, &ptr, &asn, &asOrg,
+			&country, &count, &disposition, &dkimAligned, &spfAligned, &headerFrom, &envelopeFrom, &envelopeTo,
+			&dkim, &spf, &reasons); err != nil {
+			break
+		}
+		out.row(reporterOrg, reportID, csvTime(&begin), csvTime(&end), domain, policy, ip, ptr, asn, asOrg,
+			country, csvInt(count), disposition, csvBool(dkimAligned), csvBool(spfAligned), headerFrom,
+			envelopeFrom, envelopeTo, dkim, spf, reasons)
+	}
+	if err == nil {
+		err = rows.Err()
+	}
+	out.close(err)
+	return nil
 }
 
 type reportRecord struct {
@@ -264,6 +321,9 @@ func (s *Server) listForensic(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
+	if wantsCSV(r) {
+		return s.exportForensic(w, r, f)
+	}
 	total := 0
 	items, err := collect(ctx, s, func(row pgx.Rows) (forensicSummary, error) {
 		var x forensicSummary
@@ -284,6 +344,49 @@ func (s *Server) listForensic(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return writeJSON(w, http.StatusOK, page[forensicSummary]{Items: items, Total: total})
+}
+
+// exportForensic streams the failure reports listForensic selects.
+func (s *Server) exportForensic(w http.ResponseWriter, r *http.Request, f filters) error {
+	rows, err := s.db.Query(r.Context(), `
+		SELECT f.arrival_date, f.created_at, f.reported_domain, f.reporter, f.feedback_type,
+			coalesce(host(f.source_ip), ''), coalesce(i.ptr, ''), f.original_mail_from, f.original_rcpt_to,
+			f.original_from, f.original_subject, f.auth_failure, f.delivery_result, f.dkim_domain,
+			f.dkim_selector, f.spf_dns, f.identity_alignment, f.auth_results, f.redacted::text
+		FROM forensic_reports f LEFT JOIN ip_info i ON i.ip = f.source_ip
+		WHERE f.org_id = $1 AND ($2::uuid IS NULL OR f.domain_id = $2)
+		  AND coalesce(f.arrival_date, f.created_at) >= $3
+		  AND coalesce(f.arrival_date, f.created_at) < $4::date + 1
+		ORDER BY coalesce(f.arrival_date, f.created_at) DESC, f.id`,
+		orgFrom(r.Context()).ID, f.DomainID, f.From, f.To)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	out := newCSVFile(w, r, "failure-reports", f, "arrival_date", "received_at", "domain", "reporter",
+		"feedback_type", "source_ip", "ptr", "original_mail_from", "original_rcpt_to", "original_from",
+		"original_subject", "auth_failure", "delivery_result", "dkim_domain", "dkim_selector", "spf_dns",
+		"identity_alignment", "authentication_results", "redacted")
+	for err == nil && rows.Next() {
+		var (
+			arrival  *time.Time
+			received time.Time
+			cells    = make([]string, 17)
+		)
+		dest := []any{&arrival, &received}
+		for i := range cells {
+			dest = append(dest, &cells[i])
+		}
+		if err = rows.Scan(dest...); err != nil {
+			break
+		}
+		out.row(append([]string{csvTime(arrival), csvTime(&received)}, cells...)...)
+	}
+	if err == nil {
+		err = rows.Err()
+	}
+	out.close(err)
+	return nil
 }
 
 func (s *Server) getForensic(w http.ResponseWriter, r *http.Request) error {

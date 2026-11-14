@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Data retention: each organization can limit how long it keeps aggregate reports, failure reports, original payloads and daily statistics (`/settings/retention`, owners only), and a daily job deletes what has expired. `RUALENS_RETENTION_*` set the defaults for new organizations; data is kept forever unless a limit is set.
 - Failure report redaction: with `forensic_redaction` on (`/settings/privacy`, owners only), failure reports are stored with the local part of addresses masked and without display names, subject, body or headers other than the authentication and routing ones; turning it on also redacts the reports already stored. It is on by default for new organizations, and failure reports carry `redacted`.
+- CSV export: `format=csv` on `/reports` (one row per record), `/senders` and `/forensic` returns the same selection as a CSV download, streamed and without pagination. Cells that a spreadsheet would run as a formula are escaped.
 
 ### Fixed
 
