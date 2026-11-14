@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { BarChart3 } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 
+import { FailureBreakdown } from '../components/FailureBreakdown'
 import { Filters } from '../components/Filters'
 import { RatesChart, VolumeChart } from '../components/StatsCharts'
 import { Button, Card, CardHeader, EmptyState, ErrorBox, PageHeader, RateBar, Spinner, Table, Td, Th } from '../components/ui'
@@ -15,6 +16,7 @@ export default function DashboardPage() {
   const { orgId, base, canAdmin } = useOrg()
   const f = useFilters()
   const q = qs(f.query)
+  const location = useLocation()
 
   const summary = useQuery({
     queryKey: ['stats-summary', orgId, q],
@@ -65,6 +67,7 @@ export default function DashboardPage() {
                 </div>
               </Card>
             </div>
+            <FailureBreakdown failures={summary.data.failures} sendersLink={`/o/${orgId}/senders${location.search}`} />
             <TopSources />
             <DomainBreakdown />
           </div>

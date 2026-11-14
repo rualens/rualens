@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ChevronDown, ChevronRight, Send, ShieldCheck, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, ExternalLink, Send, ShieldCheck, Trash2 } from 'lucide-react'
 import { Fragment, useState } from 'react'
 
+import { SuggestedRecord } from '../components/CopyButton'
 import { Filters } from '../components/Filters'
 import {
   Badge,
@@ -23,9 +24,10 @@ import {
   Th,
 } from '../components/ui'
 import { api, qs } from '../lib/api'
+import { failingTotal, failureClassLabel, failureClassTone, topFailureClass } from '../lib/failures'
 import { fmtDate, fmtNumber, fmtPercent, ratio } from '../lib/format'
 import { useDomains, useFilters, useOrg } from '../lib/hooks'
-import { senderFailing, senderKindLabel } from '../lib/senders'
+import { senderConcerning, senderKindLabel } from '../lib/senders'
 import type { ApprovedSender, ApprovedSenderInput, Sender, SenderIP } from '../lib/types'
 
 /** What an admin is about to approve: a provider, or an IP address or range. */
@@ -50,7 +52,7 @@ export default function SendersPage() {
     setOpen(next)
   }
   const list = senders.data ?? []
-  const failing = list.filter((s) => !s.is_approved && senderFailing(s) > 0).length
+  const failing = list.filter((s) => !s.is_approved && senderConcerning(s) > 0).length
   const providerNames = new Map(list.filter((s) => s.provider).map((s) => [s.provider!, s.name]))
 
   return (
@@ -111,7 +113,10 @@ export default function SendersPage() {
                   {open.has(s.key) && (
                     <tr>
                       <td colSpan={canAdmin ? 6 : 5} className="border-b border-line bg-bg px-4 py-3">
-                        <IPList s={s} onApprove={canAdmin && !s.provider ? setApproving : undefined} />
+                        <div className="space-y-4">
+                          <Explanations s={s} />
+                          <IPList s={s} onApprove={canAdmin && !s.provider ? setApproving : undefined} />
+                        </div>
                       </td>
                     </tr>
                   )}
@@ -129,7 +134,7 @@ export default function SendersPage() {
 
 function SenderStatus({ s }: { s: Sender }) {
   if (s.is_approved) return <Badge tone="good">Approved</Badge>
-  if (senderFailing(s) > 0) return <Badge tone="critical">Unapproved, failing</Badge>
+  if (senderConcerning(s) > 0) return <Badge tone="critical">Unapproved, failing</Badge>
   if (s.approved > 0) return <Badge tone="info">Partly approved</Badge>
   return <Badge tone="neutral">Unapproved</Badge>
 }
@@ -146,7 +151,8 @@ function SenderRow({
   onApprove?: (t: ApproveTarget) => void
 }) {
   const Toggle = open ? ChevronDown : ChevronRight
-  const highlight = !s.is_approved && senderFailing(s) > 0
+  const highlight = !s.is_approved && senderConcerning(s) > 0
+  const top = topFailureClass(s.failures)
   // Providers are approved as a whole; other groups through their IPs.
   const target: ApproveTarget | null = s.provider
     ? { provider: s.provider, label: s.name }
@@ -183,7 +189,16 @@ function SenderRow({
         </button>
       </Td>
       <Td>
-        <SenderStatus s={s} />
+        <div className="flex flex-col items-start gap-1">
+          <SenderStatus s={s} />
+          {top && (
+            <span className="text-xs text-ink-3">
+              {failingTotal(s.failures) > s.failures[top]
+                ? `Mostly ${failureClassLabel[top].toLowerCase()}`
+                : failureClassLabel[top]}
+            </span>
+          )}
+        </div>
       </Td>
       <Td className="tabular text-right">{fmtNumber(s.messages)}</Td>
       <Td>
@@ -203,6 +218,39 @@ function SenderRow({
         </Td>
       )}
     </tr>
+  )
+}
+
+/** Explanations tell what fails for a sender, why, and what to do, with the records to publish. */
+function Explanations({ s }: { s: Sender }) {
+  if (s.explanations.length === 0) return null
+  return (
+    <section className="space-y-2" aria-label={`Why mail from ${s.name} fails`}>
+      <h3 className="text-sm font-semibold">Why it fails</h3>
+      <ul className="space-y-2">
+        {s.explanations.map((e) => (
+          <li key={e.code + (e.params.domain ?? '')} className="space-y-2 rounded-md border border-line bg-surface p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone={failureClassTone[e.class]}>{failureClassLabel[e.class]}</Badge>
+              <span className="tabular text-xs text-ink-3">{fmtNumber(s.failures[e.class])} failing messages</span>
+            </div>
+            <p className="text-sm font-medium">{e.title}</p>
+            <p className="max-w-3xl text-sm text-ink-2">{e.text}</p>
+            {e.link && (
+              <a
+                href={e.link}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+              >
+                Setup guide <ExternalLink className="size-3.5" aria-hidden />
+              </a>
+            )}
+            {e.record && <SuggestedRecord type={e.record.type} name={e.record.name} value={e.record.value} />}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

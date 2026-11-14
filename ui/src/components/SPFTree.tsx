@@ -136,7 +136,7 @@ function TreeNode({ node, depth, counted, limit }: { node: SPFNode; depth: numbe
             {overLimit && <Badge tone="critical">beyond the limit</Badge>}
           </div>
           {node.record && <p className="mt-1 font-mono text-xs break-all text-ink-3">{node.record}</p>}
-          <Findings findings={node.findings} className="mt-1.5" />
+          <Findings findings={node.findings} name={node.term ? undefined : node.domain} className="mt-1.5" />
         </div>
       </div>
       {open && node.children.length > 0 && (

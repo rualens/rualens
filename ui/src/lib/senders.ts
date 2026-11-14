@@ -9,3 +9,6 @@ export const senderKindLabel: Record<Sender['kind'], string> = {
 
 /** senderFailing returns the messages of a sender that failed DMARC. */
 export const senderFailing = (s: Sender) => s.messages - s.compliant
+
+/** senderConcerning returns the failing messages of a sender that need attention: all but forwarded mail. */
+export const senderConcerning = (s: Sender) => senderFailing(s) - s.failures.forwarding

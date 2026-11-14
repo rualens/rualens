@@ -281,7 +281,7 @@ function RecordSection({ title, name, rec }: { title: string; name: string; rec:
           {r}
         </pre>
       ))}
-      <Findings findings={rec.findings} />
+      <Findings findings={rec.findings} name={name} />
     </section>
   )
 }
