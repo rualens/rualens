@@ -13,7 +13,8 @@ import (
 )
 
 // Scheduler enqueues fetches for sources whose poll interval has elapsed,
-// alert evaluations for organizations and DNS checks for domains. Several
+// alert evaluations for organizations, DNS checks for domains and daily
+// purges of expired data. Several
 // schedulers may run concurrently: due rows are claimed with SKIP LOCKED.
 type Scheduler struct {
 	db            *pgxpool.Pool
@@ -104,6 +105,29 @@ func (s *Scheduler) tick(ctx context.Context) error {
 	}
 	if len(domains) > 0 {
 		slog.Debug("scheduled dns checks", "count", len(domains))
+	}
+
+	purges, err := s.claim(ctx, `
+		UPDATE organizations SET retention_next_at = now() + interval '1 day'
+		WHERE id IN (
+			SELECT id FROM organizations
+			WHERE retention_next_at <= now()
+				AND num_nonnulls(retention_aggregate_days, retention_forensic_days,
+					retention_raw_days, retention_stats_days) > 0
+			ORDER BY retention_next_at
+			LIMIT 200
+			FOR UPDATE SKIP LOCKED)
+		RETURNING id`)
+	if err != nil {
+		return err
+	}
+	for _, id := range purges {
+		if err := s.client.EnqueuePurgeRetention(ctx, id); err != nil {
+			return err
+		}
+	}
+	if len(purges) > 0 {
+		slog.Debug("scheduled retention purges", "count", len(purges))
 	}
 	return s.scheduleDigests(ctx)
 }

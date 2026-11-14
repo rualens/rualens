@@ -81,3 +81,21 @@ func TestLoadSMTP(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadRetention(t *testing.T) {
+	t.Setenv("RUALENS_RETENTION_AGGREGATE_DAYS", "365")
+	t.Setenv("RUALENS_RETENTION_RAW_DAYS", "0")
+	s, err := loadRetention()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.AggregateDays == nil || *s.AggregateDays != 365 || s.RawDays != nil || s.ForensicDays != nil {
+		t.Errorf("loadRetention = %+v", s)
+	}
+	for _, v := range []string{"10", "forever"} {
+		t.Setenv("RUALENS_RETENTION_STATS_DAYS", v)
+		if _, err := loadRetention(); err == nil {
+			t.Errorf("RUALENS_RETENTION_STATS_DAYS=%s accepted", v)
+		}
+	}
+}

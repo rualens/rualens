@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rualens/rualens/core/internal/retention"
 )
 
 type Config struct {
@@ -49,6 +51,8 @@ type Config struct {
 	// DNSCheckInterval is how often each domain's DNS records are checked.
 	DNSCheckInterval time.Duration
 	MaxUploadBytes   int64
+	// Retention is the data retention given to new organizations.
+	Retention retention.Settings
 
 	LogLevel  string
 	LogFormat string
@@ -192,6 +196,11 @@ func Load() (*Config, error) {
 		}
 		c.EncryptionKey = b
 	}
+	ret, err := loadRetention()
+	if err != nil {
+		return nil, err
+	}
+	c.Retention = ret
 	if c.AlertInterval < time.Minute {
 		return nil, fmt.Errorf("config: RUALENS_ALERT_INTERVAL must be at least 1m")
 	}
@@ -204,6 +213,45 @@ func Load() (*Config, error) {
 	}
 	c.SMTP = smtp
 	return c, nil
+}
+
+// loadRetention reads the retention defaults; unset or 0 keeps data forever.
+func loadRetention() (retention.Settings, error) {
+	days := func(key string) (*int, error) {
+		v := os.Getenv(key)
+		if v == "" {
+			return nil, nil
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return nil, fmt.Errorf("config: %s must be a number of days", key)
+		}
+		if n == 0 {
+			return nil, nil
+		}
+		return &n, nil
+	}
+	var (
+		s   retention.Settings
+		err error
+	)
+	for _, f := range []struct {
+		key string
+		v   **int
+	}{
+		{"RUALENS_RETENTION_AGGREGATE_DAYS", &s.AggregateDays},
+		{"RUALENS_RETENTION_FORENSIC_DAYS", &s.ForensicDays},
+		{"RUALENS_RETENTION_RAW_DAYS", &s.RawDays},
+		{"RUALENS_RETENTION_STATS_DAYS", &s.StatsDays},
+	} {
+		if *f.v, err = days(f.key); err != nil {
+			return s, err
+		}
+	}
+	if err := s.Validate(); err != nil {
+		return s, fmt.Errorf("config: RUALENS_RETENTION_*: %w", err)
+	}
+	return s, nil
 }
 
 func loadSMTP() (SMTPConfig, error) {

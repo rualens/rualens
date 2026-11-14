@@ -459,6 +459,8 @@ export interface ReportDetail extends ReportSummary {
   policy_fo: string
   errors: string[]
   source_id: string | null
+  /** False once data retention deleted the original report. */
+  raw_available: boolean
   records: ReportRecord[]
 }
 
@@ -632,4 +634,22 @@ export interface ApprovedSenderInput {
   provider?: string
   ip_range?: string
   note?: string
+}
+
+/** Days each kind of data is kept; null keeps it forever. */
+export interface RetentionSettings {
+  aggregate_days: number | null
+  forensic_days: number | null
+  raw_days: number | null
+  stats_days: number | null
+}
+
+export interface RetentionStatus extends RetentionSettings {
+  /** Date of the oldest data of each kind still stored. */
+  oldest: {
+    aggregate: string | null
+    forensic: string | null
+    raw: string | null
+    stats: string | null
+  }
 }

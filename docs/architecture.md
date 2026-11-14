@@ -62,6 +62,12 @@ Dashboards read only from `daily_stats`, which has one row per organization, dom
 - DNS record changes come from `dns_snapshots`: the scheduler queues a check of each domain every `RUALENS_DNS_CHECK_INTERVAL`, and the worker stores each tracked record (listed in `alerts.dnsRecords`; DMARC and SPF, plus records with a name such as DKIM selectors) when it differs from the previous snapshot of the same type and name. `/domains/{domainID}/dns/history` lists the changes. Lookup errors other than a missing record store nothing.
 - Every organization gets a default rule per alert type, disabled. Rules nobody edited are enabled when the organization's first channel is created, and notify that channel. Alerts of a disabled rule resolve without notification. When an evaluator fails, its open alerts are left as they are.
 
+## Data retention
+
+Each organization sets how long it keeps aggregate reports (by the end of the period they cover), failure reports (by arrival), original payloads and `daily_stats` rows; unset keeps data forever. The original payload can go before the parsed report, which then keeps a NULL `raw`, and `/reports/{reportID}/raw` answers 410 Gone. Dropping reports leaves `daily_stats` untouched, so charts and trends keep their history unless the rollup has its own limit.
+
+The scheduler claims organizations with any limit set once a day through `retention_next_at` and queues a `retention:purge` task. The worker deletes expired rows in batches of 1000, so a purge never holds long locks. Saving the settings makes the next purge due at once.
+
 ## Weekly digest
 
 `internal/digest` sends a summary of the previous week (Monday to Sunday, UTC) to the email channels whose config has `"digest": true`: volume, DMARC pass rate and its trend against the week before, the IPs with the most failing messages, and open alerts.

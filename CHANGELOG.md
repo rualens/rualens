@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Data retention: each organization can limit how long it keeps aggregate reports, failure reports, original payloads and daily statistics (`/settings/retention`, owners only), and a daily job deletes what has expired. `RUALENS_RETENTION_*` set the defaults for new organizations; data is kept forever unless a limit is set.
+
 ### Fixed
 
 - Migrations are serialized with a PostgreSQL advisory lock, so the api, worker and scheduler starting together with `RUALENS_AUTO_MIGRATE` no longer fail applying the same migration twice.

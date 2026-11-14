@@ -101,6 +101,9 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.With(requireRole(roleAdmin)).Patch("/", s.handle(s.updateOrg))
 				r.With(requireRole(roleOwner)).Delete("/", s.handle(s.deleteOrg))
 
+				r.Get("/settings/retention", s.handle(s.getRetention))
+				r.With(requireRole(roleOwner)).Patch("/settings/retention", s.handle(s.updateRetention))
+
 				r.Get("/members", s.handle(s.listMembers))
 				r.With(requireRole(roleOwner)).Patch("/members/{userID}", s.handle(s.updateMember))
 				r.Delete("/members/{userID}", s.handle(s.removeMember))

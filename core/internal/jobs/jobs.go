@@ -25,6 +25,7 @@ const (
 	TypeEvaluateAlerts = "alerts:evaluate"
 	TypeCheckDNS       = "dns:check"
 	TypeSendDigest     = "digest:send"
+	TypePurgeRetention = "retention:purge"
 
 	queueDefault = "default"
 	queueLow     = "low"
@@ -168,6 +169,21 @@ func (c *Client) EnqueueEvaluateAlerts(ctx context.Context, orgID uuid.UUID) err
 	)
 	if err != nil && !errors.Is(err, asynq.ErrDuplicateTask) {
 		return fmt.Errorf("jobs: enqueue alert evaluation: %w", err)
+	}
+	return nil
+}
+
+// EnqueuePurgeRetention schedules the deletion of an organization's expired data.
+func (c *Client) EnqueuePurgeRetention(ctx context.Context, orgID uuid.UUID) error {
+	payload, _ := json.Marshal(orgPayload{OrgID: orgID})
+	_, err := c.c.EnqueueContext(ctx, asynq.NewTask(TypePurgeRetention, payload),
+		asynq.Queue(queueLow),
+		asynq.Unique(time.Hour),
+		asynq.MaxRetry(3),
+		asynq.Timeout(30*time.Minute),
+	)
+	if err != nil && !errors.Is(err, asynq.ErrDuplicateTask) {
+		return fmt.Errorf("jobs: enqueue retention purge: %w", err)
 	}
 	return nil
 }

@@ -162,19 +162,20 @@ func (s *Server) getReport(w http.ResponseWriter, r *http.Request) error {
 		PolicyFO      string         `json:"policy_fo"`
 		Errors        []string       `json:"errors"`
 		SourceID      *uuid.UUID     `json:"source_id"`
+		RawAvailable  bool           `json:"raw_available"`
 		Records       []reportRecord `json:"records"`
 	}
 	err = s.db.QueryRow(ctx, `
 		SELECT r.id, d.name, d.id, r.reporter_org, r.report_id, r.date_begin, r.date_end, r.policy_p,
 			r.record_count, r.message_count, r.compliant_count, r.created_at,
 			r.reporter_email, r.reporter_extra, r.policy_domain, r.policy_adkim, r.policy_aspf,
-			r.policy_sp, r.policy_np, r.policy_pct, r.policy_fo, r.errors, r.source_id
+			r.policy_sp, r.policy_np, r.policy_pct, r.policy_fo, r.errors, r.source_id, r.raw IS NOT NULL
 		FROM aggregate_reports r JOIN domains d ON d.id = r.domain_id
 		WHERE r.id = $1 AND r.org_id = $2`, id, orgFrom(ctx).ID).Scan(
 		&rep.ID, &rep.Domain, &rep.DomainID, &rep.ReporterOrg, &rep.ReportID, &rep.DateBegin, &rep.DateEnd,
 		&rep.PolicyP, &rep.RecordCount, &rep.MessageCount, &rep.CompliantCount, &rep.CreatedAt,
 		&rep.ReporterEmail, &rep.ReporterExtra, &rep.PolicyDomain, &rep.PolicyADKIM, &rep.PolicyASPF,
-		&rep.PolicySP, &rep.PolicyNP, &rep.PolicyPct, &rep.PolicyFO, &rep.Errors, &rep.SourceID)
+		&rep.PolicySP, &rep.PolicyNP, &rep.PolicyPct, &rep.PolicyFO, &rep.Errors, &rep.SourceID, &rep.RawAvailable)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errNotFound
 	}
@@ -215,6 +216,10 @@ func (s *Server) getReportRaw(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err != nil {
 		return err
+	}
+	if raw == nil {
+		return &apiError{Status: http.StatusGone, Code: "gone",
+			Message: "the original report was deleted by the data retention settings"}
 	}
 	zr, err := gzip.NewReader(bytes.NewReader(raw))
 	if err != nil {

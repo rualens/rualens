@@ -91,7 +91,12 @@ func (s *Server) createOrg(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	var org orgSummary
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `INSERT INTO organizations (name) VALUES ($1) RETURNING id, name`, in.Name).
+		ret := s.cfg.Retention
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO organizations (name, retention_aggregate_days, retention_forensic_days,
+				retention_raw_days, retention_stats_days)
+			VALUES ($1, $2, $3, $4, $5) RETURNING id, name`,
+			in.Name, ret.AggregateDays, ret.ForensicDays, ret.RawDays, ret.StatsDays).
 			Scan(&org.ID, &org.Name); err != nil {
 			return err
 		}
