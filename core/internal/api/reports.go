@@ -254,6 +254,7 @@ type forensicSummary struct {
 	OriginalSubject  string      `json:"original_subject"`
 	AuthFailure      string      `json:"auth_failure"`
 	DeliveryResult   string      `json:"delivery_result"`
+	Redacted         bool        `json:"redacted"`
 	CreatedAt        time.Time   `json:"created_at"`
 }
 
@@ -268,10 +269,10 @@ func (s *Server) listForensic(w http.ResponseWriter, r *http.Request) error {
 		var x forensicSummary
 		return x, row.Scan(&x.ID, &x.Domain, &x.Reporter, &x.FeedbackType, &x.ArrivalDate, &x.SourceIP,
 			&x.OriginalMailFrom, &x.OriginalFrom, &x.OriginalSubject, &x.AuthFailure, &x.DeliveryResult,
-			&x.CreatedAt, &total)
+			&x.Redacted, &x.CreatedAt, &total)
 	}, `SELECT f.id, f.reported_domain, f.reporter, f.feedback_type, f.arrival_date, f.source_ip,
 			f.original_mail_from, f.original_from, f.original_subject, f.auth_failure, f.delivery_result,
-			f.created_at, count(*) OVER ()
+			f.redacted, f.created_at, count(*) OVER ()
 		FROM forensic_reports f
 		WHERE f.org_id = $1 AND ($2::uuid IS NULL OR f.domain_id = $2)
 		  AND coalesce(f.arrival_date, f.created_at) >= $3
@@ -310,14 +311,14 @@ func (s *Server) getForensic(w http.ResponseWriter, r *http.Request) error {
 	err = s.db.QueryRow(ctx, `
 		SELECT f.id, f.reported_domain, f.reporter, f.feedback_type, f.arrival_date, f.source_ip,
 			f.original_mail_from, f.original_from, f.original_subject, f.auth_failure, f.delivery_result,
-			f.created_at, f.user_agent, f.report_date, f.original_rcpt_to, f.dkim_domain, f.dkim_selector,
+			f.redacted, f.created_at, f.user_agent, f.report_date, f.original_rcpt_to, f.dkim_domain, f.dkim_selector,
 			f.spf_dns, f.identity_alignment, f.auth_results, f.original_headers,
 			coalesce(i.ptr, ''), i.asn, coalesce(i.as_org, ''), coalesce(i.country, '')
 		FROM forensic_reports f LEFT JOIN ip_info i ON i.ip = f.source_ip
 		WHERE f.id = $1 AND f.org_id = $2`, id, orgFrom(ctx).ID).Scan(
 		&rep.ID, &rep.Domain, &rep.Reporter, &rep.FeedbackType, &rep.ArrivalDate, &rep.SourceIP,
 		&rep.OriginalMailFrom, &rep.OriginalFrom, &rep.OriginalSubject, &rep.AuthFailure, &rep.DeliveryResult,
-		&rep.CreatedAt, &rep.UserAgent, &rep.ReportDate, &rep.OriginalRcptTo, &rep.DKIMDomain, &rep.DKIMSelector,
+		&rep.Redacted, &rep.CreatedAt, &rep.UserAgent, &rep.ReportDate, &rep.OriginalRcptTo, &rep.DKIMDomain, &rep.DKIMSelector,
 		&rep.SPFDNS, &rep.IdentityAlignment, &rep.AuthResults, &rep.OriginalHeaders,
 		&rep.PTR, &rep.ASN, &rep.ASOrg, &rep.Country)
 	if errors.Is(err, pgx.ErrNoRows) {

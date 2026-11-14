@@ -68,6 +68,12 @@ Each organization sets how long it keeps aggregate reports (by the end of the pe
 
 The scheduler claims organizations with any limit set once a day through `retention_next_at` and queues a `retention:purge` task. The worker deletes expired rows in batches of 1000, so a purge never holds long locks. Saving the settings makes the next purge due at once.
 
+## Failure report redaction
+
+Failure reports carry the addresses, subject and headers of real messages. With `forensic_redaction` on, the default for new organizations, ingest applies `dmarc.Redact` before storing a report: the local part of every address becomes `redacted`, display names, the subject and the body go, and of the original headers only `From` and the authentication and routing ones (`Authentication-Results`, `ARC-Authentication-Results`, `DKIM-Signature`, `Received-SPF`, `Received`) stay. The stored payload is a new ARF message holding only the redacted fields, which `ParseForensic` reads back. Deduplication still uses the hash of the original.
+
+Ingest reads the setting with a share lock on the organization row, so turning redaction on waits for reports being stored. It then queues a `forensic:redact` task that redacts the reports stored before, in batches. Turning it off applies to new reports only.
+
 ## Weekly digest
 
 `internal/digest` sends a summary of the previous week (Monday to Sunday, UTC) to the email channels whose config has `"digest": true`: volume, DMARC pass rate and its trend against the week before, the IPs with the most failing messages, and open alerts.

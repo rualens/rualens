@@ -42,10 +42,13 @@ type Server struct {
 	renderer *notify.Renderer
 	webhooks *notify.WebhookSender
 	// emails queues outgoing email; tests replace it.
-	emails   emailQueue
-	alerts   *alerts.Registry
-	sources  *sources.Registry
-	settings *settings.Store
+	emails emailQueue
+	// redactions queues the redaction of stored failure reports; tests
+	// replace it.
+	redactions redactionQueue
+	alerts     *alerts.Registry
+	sources    *sources.Registry
+	settings   *settings.Store
 	// fetch retrieves documents domains publish, such as MTA-STS policies;
 	// tests replace it.
 	fetch *http.Client
@@ -55,13 +58,17 @@ type emailQueue interface {
 	EnqueueEmail(ctx context.Context, msg notify.Message) error
 }
 
+type redactionQueue interface {
+	EnqueueRedactForensic(ctx context.Context, orgID uuid.UUID) error
+}
+
 func New(cfg *config.Config, db *pgxpool.Pool, a *auth.Authenticator, box *crypto.Box, jc *jobs.Client, in *ingest.Ingestor,
 	m *notify.Mailer, wh *notify.WebhookSender, ar *alerts.Registry, reg *sources.Registry) *Server {
 	s := &Server{cfg: cfg, db: db, auth: a, box: box, jobs: jc, ingestor: in, mailer: m,
 		renderer: notify.NewRenderer(cfg.PublicURL), webhooks: wh, alerts: ar, sources: reg, settings: settings.New(db),
 		fetch: dnscheck.HTTPClient()}
 	if jc != nil {
-		s.emails = jc
+		s.emails, s.redactions = jc, jc
 	}
 	return s
 }
@@ -103,6 +110,8 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 
 				r.Get("/settings/retention", s.handle(s.getRetention))
 				r.With(requireRole(roleOwner)).Patch("/settings/retention", s.handle(s.updateRetention))
+				r.Get("/settings/privacy", s.handle(s.getPrivacy))
+				r.With(requireRole(roleOwner)).Patch("/settings/privacy", s.handle(s.updatePrivacy))
 
 				r.Get("/members", s.handle(s.listMembers))
 				r.With(requireRole(roleOwner)).Patch("/members/{userID}", s.handle(s.updateMember))

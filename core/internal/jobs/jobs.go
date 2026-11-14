@@ -26,6 +26,7 @@ const (
 	TypeCheckDNS       = "dns:check"
 	TypeSendDigest     = "digest:send"
 	TypePurgeRetention = "retention:purge"
+	TypeRedactForensic = "forensic:redact"
 
 	queueDefault = "default"
 	queueLow     = "low"
@@ -184,6 +185,22 @@ func (c *Client) EnqueuePurgeRetention(ctx context.Context, orgID uuid.UUID) err
 	)
 	if err != nil && !errors.Is(err, asynq.ErrDuplicateTask) {
 		return fmt.Errorf("jobs: enqueue retention purge: %w", err)
+	}
+	return nil
+}
+
+// EnqueueRedactForensic schedules the redaction of the failure reports an
+// organization stored before it turned redaction on.
+func (c *Client) EnqueueRedactForensic(ctx context.Context, orgID uuid.UUID) error {
+	payload, _ := json.Marshal(orgPayload{OrgID: orgID})
+	_, err := c.c.EnqueueContext(ctx, asynq.NewTask(TypeRedactForensic, payload),
+		asynq.Queue(queueLow),
+		asynq.Unique(time.Hour),
+		asynq.MaxRetry(5),
+		asynq.Timeout(30*time.Minute),
+	)
+	if err != nil && !errors.Is(err, asynq.ErrDuplicateTask) {
+		return fmt.Errorf("jobs: enqueue forensic redaction: %w", err)
 	}
 	return nil
 }

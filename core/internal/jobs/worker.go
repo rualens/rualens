@@ -22,6 +22,7 @@ import (
 	"github.com/rualens/rualens/core/internal/enrich"
 	"github.com/rualens/rualens/core/internal/ingest"
 	"github.com/rualens/rualens/core/internal/notify"
+	"github.com/rualens/rualens/core/internal/privacy"
 	"github.com/rualens/rualens/core/internal/retention"
 	"github.com/rualens/rualens/core/internal/sources"
 )
@@ -71,6 +72,7 @@ func (w *Worker) Run(ctx context.Context, opt asynq.RedisConnOpt, concurrency in
 	mux.HandleFunc(TypeCheckDNS, w.handleCheckDNS)
 	mux.HandleFunc(TypeSendDigest, w.handleSendDigest)
 	mux.HandleFunc(TypePurgeRetention, w.handlePurgeRetention)
+	mux.HandleFunc(TypeRedactForensic, w.handleRedactForensic)
 
 	if err := srv.Start(mux); err != nil {
 		return fmt.Errorf("jobs: start worker: %w", err)
@@ -214,6 +216,18 @@ func (w *Worker) handlePurgeRetention(ctx context.Context, t *asynq.Task) error 
 			"forensic_reports", res.ForensicReports, "raw_payloads", res.RawPayloads, "stats_rows", res.StatsRows)
 	}
 	return nil
+}
+
+func (w *Worker) handleRedactForensic(ctx context.Context, t *asynq.Task) error {
+	var p orgPayload
+	if err := json.Unmarshal(t.Payload(), &p); err != nil {
+		return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
+	}
+	n, err := privacy.RedactStored(ctx, w.db, p.OrgID)
+	if n > 0 {
+		slog.Info("redacted stored failure reports", "org", p.OrgID, "count", n)
+	}
+	return err
 }
 
 func (w *Worker) handleSendDigest(ctx context.Context, t *asynq.Task) error {

@@ -194,10 +194,7 @@ func (in *Ingestor) ingestForensic(ctx context.Context, orgID uuid.UUID, sourceI
 	}
 	o.Domain, o.Reporter, o.Messages = rep.ReportedDomain, rep.ReporterFrom, 1
 
-	raw, err := gzipBytes(p.Data)
-	if err != nil {
-		return o, err
-	}
+	// The hash of the original deduplicates redacted reports too.
 	sum := sha256.Sum256(p.Data)
 	var sourceIP *netip.Addr
 	if rep.SourceIP.IsValid() {
@@ -205,6 +202,22 @@ func (in *Ingestor) ingestForensic(ctx context.Context, orgID uuid.UUID, sourceI
 	}
 
 	err = pgx.BeginFunc(ctx, in.db, func(tx pgx.Tx) error {
+		// The share lock makes a change of the setting wait for this report,
+		// so the backfill that follows it sees the report.
+		var redact bool
+		if err := tx.QueryRow(ctx, `SELECT forensic_redaction FROM organizations WHERE id = $1 FOR SHARE`, orgID).
+			Scan(&redact); err != nil {
+			return fmt.Errorf("read redaction setting: %w", err)
+		}
+		data := p.Data
+		if redact {
+			dmarc.Redact(rep)
+			data = dmarc.RedactedMessage(rep)
+		}
+		raw, err := gzipBytes(data)
+		if err != nil {
+			return err
+		}
 		var domainID *uuid.UUID
 		if rep.ReportedDomain != "" {
 			id, err := upsertDomain(ctx, tx, orgID, rep.ReportedDomain)
@@ -214,19 +227,19 @@ func (in *Ingestor) ingestForensic(ctx context.Context, orgID uuid.UUID, sourceI
 			domainID = &id
 		}
 		var id uuid.UUID
-		err := tx.QueryRow(ctx, `
+		err = tx.QueryRow(ctx, `
 			INSERT INTO forensic_reports (
 				org_id, domain_id, source_id, sha256, feedback_type, user_agent, reporter, arrival_date,
 				report_date, source_ip, reported_domain, original_mail_from, original_rcpt_to,
 				original_from, original_subject, auth_failure, delivery_result, dkim_domain,
-				dkim_selector, spf_dns, identity_alignment, auth_results, original_headers, raw)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
+				dkim_selector, spf_dns, identity_alignment, auth_results, original_headers, raw, redacted)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
 			ON CONFLICT (org_id, sha256) DO NOTHING
 			RETURNING id`,
 			orgID, domainID, sourceID, sum[:], rep.FeedbackType, rep.UserAgent, rep.ReporterFrom, rep.ArrivalDate,
 			rep.ReportDate, sourceIP, rep.ReportedDomain, rep.OriginalMailFrom, rep.OriginalRcptTo,
 			rep.OriginalFrom, rep.OriginalSubject, rep.AuthFailure, rep.DeliveryResult, rep.DKIMDomain,
-			rep.DKIMSelector, rep.SPFDNS, rep.IdentityAlignment, rep.AuthResults, rep.OriginalHeaders, raw,
+			rep.DKIMSelector, rep.SPFDNS, rep.IdentityAlignment, rep.AuthResults, rep.OriginalHeaders, raw, redact,
 		).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			o.Status = StatusDuplicate

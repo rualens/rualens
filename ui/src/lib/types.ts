@@ -476,6 +476,8 @@ export interface ForensicSummary {
   original_subject: string
   auth_failure: string
   delivery_result: string
+  /** Stored without personal data: masked addresses, no subject or body. */
+  redacted: boolean
   created_at: string
 }
 
@@ -652,4 +654,13 @@ export interface RetentionStatus extends RetentionSettings {
     raw: string | null
     stats: string | null
   }
+}
+
+export interface PrivacySettings {
+  forensic_redaction: boolean
+}
+
+export interface PrivacyStatus extends PrivacySettings {
+  /** Failure reports stored before redaction was turned on and not yet redacted. */
+  unredacted_reports: number
 }
