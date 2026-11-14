@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { EyeOff, FileWarning } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 
+import { ExportCSV } from '../components/ExportCSV'
 import { Filters } from '../components/Filters'
 import { Badge, Card, EmptyState, ErrorBox, PageHeader, Pagination, Spinner, Table, Td, Th } from '../components/ui'
 import { api, qs } from '../lib/api'
@@ -28,7 +29,12 @@ export default function ForensicPage() {
       <PageHeader
         title="Failure reports"
         description="Per-message reports of DMARC failures (ruf). Few receivers send them."
-        actions={<Filters />}
+        actions={
+          <>
+            <Filters />
+            <ExportCSV path={`${base}/forensic`} query={qs(f.query)} name="failure-reports" />
+          </>
+        }
       />
       {reports.error && <ErrorBox error={reports.error} />}
       <Card>

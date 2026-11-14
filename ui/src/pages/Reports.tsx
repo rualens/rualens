@@ -3,6 +3,7 @@ import { ScrollText } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
+import { ExportCSV } from '../components/ExportCSV'
 import { Filters } from '../components/Filters'
 import { Badge, Card, EmptyState, ErrorBox, Input, PageHeader, Pagination, RateBar, Spinner, Table, Td, Th } from '../components/ui'
 import { api, qs } from '../lib/api'
@@ -60,6 +61,11 @@ export default function ReportsPage() {
               />
             </form>
             <Filters />
+            <ExportCSV
+              path={`${base}/reports`}
+              query={qs({ ...f.query, reporter: params.get('reporter') })}
+              name="records"
+            />
           </>
         }
       />

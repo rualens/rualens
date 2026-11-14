@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, ExternalLink, Send, ShieldCheck, Trash2 } fr
 import { Fragment, useState } from 'react'
 
 import { SuggestedRecord } from '../components/CopyButton'
+import { ExportCSV } from '../components/ExportCSV'
 import { Filters } from '../components/Filters'
 import {
   Badge,
@@ -63,6 +64,7 @@ export default function SendersPage() {
         actions={
           <>
             <Filters />
+            <ExportCSV path={`${base}/senders`} query={q} name="senders" />
             {canAdmin && (
               <Button onClick={() => setManaging(true)}>
                 <ShieldCheck className="size-4" /> Approved senders
