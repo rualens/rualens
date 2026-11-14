@@ -187,3 +187,38 @@ func TestSave(t *testing.T) {
 		t.Errorf("Save on unknown org = %v, want ErrNotFound", err)
 	}
 }
+
+func TestPurgeTLS(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	orgID := seedOrg(t, pool)
+	// TLS reports that ended 40, 20 and 5 days ago, with a rollup row each.
+	for _, q := range []string{
+		`INSERT INTO tls_reports (org_id, domain_id, reporter_org, report_id, date_begin, date_end, successful, failed, raw)
+			SELECT $1, d.id, 'rep', 't' || n, now() - make_interval(days => n + 1), now() - make_interval(days => n), 1, 0, '\x00'
+			FROM domains d, unnest(ARRAY[40, 20, 5]) n WHERE d.org_id = $1`,
+		`INSERT INTO tls_daily_stats (org_id, domain_id, day, policy_type, result, receiving_mx, sessions)
+			SELECT $1, d.id, (now() AT TIME ZONE 'UTC')::date - n - 1, 'sts', 'success', '', 1
+			FROM domains d, unnest(ARRAY[40, 20, 5]) n WHERE d.org_id = $1`,
+	} {
+		if _, err := pool.Exec(ctx, q, orgID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Save(ctx, pool, orgID, Settings{AggregateDays: days(30), RawDays: days(10), StatsDays: days(30)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Purge(ctx, pool, orgID); err != nil {
+		t.Fatal(err)
+	}
+	var reports, raw, stats int
+	if err := pool.QueryRow(ctx, `
+		SELECT (SELECT count(*) FROM tls_reports WHERE org_id = $1),
+			(SELECT count(*) FROM tls_reports WHERE org_id = $1 AND raw IS NOT NULL),
+			(SELECT count(*) FROM tls_daily_stats WHERE org_id = $1)`, orgID).Scan(&reports, &raw, &stats); err != nil {
+		t.Fatal(err)
+	}
+	if reports != 2 || raw != 1 || stats != 2 {
+		t.Errorf("after purge: %d reports, %d with payload, %d rollup rows; want 2, 1, 2", reports, raw, stats)
+	}
+}

@@ -23,7 +23,7 @@ The `core` binary runs in one of several modes, so each part can be scaled on it
 1. **Fetch.** The worker takes a lease on the source (`sources.running_since`), so a source is never processed twice at the same time, and decrypts its credentials.
 2. **Collect.** The IMAP connector reads messages with a UID above the last processed one (`sources.state`), and optionally moves them to another folder. If UIDVALIDITY changes, it starts over; duplicates are discarded later.
 3. **Extract.** `dmarc.Extract` walks the MIME structure and any gzip and zip archives (with size and nesting limits) and returns aggregate XML documents, ARF failure reports and SMTP TLS reports (RFC 8460 JSON, usually `application/tlsrpt+gzip`).
-4. **Parse.** Aggregate reports are normalized: lower-cased domains, validated IPs and canonical dispositions. Both the RFC 7489 and the namespaced DMARCbis schemas are accepted. TLS reports are parsed by `dmarc.ParseTLSReport`, which accepts the variants big senders produce (a single MX host as a string, counts as strings); they are not stored yet.
+4. **Parse.** Aggregate reports are normalized: lower-cased domains, validated IPs and canonical dispositions. Both the RFC 7489 and the namespaced DMARCbis schemas are accepted. TLS reports are parsed by `dmarc.ParseTLSReport`, which accepts the variants big senders produce (a single MX host as a string, counts as strings).
 5. **Store.** In a single transaction:
    - the domain is upserted;
    - the report is inserted, and de-duplicated on `(org, reporter, report_id, policy domain)`;
@@ -52,6 +52,12 @@ settings (application key/value)
 
 Dashboards read only from `daily_stats`, which has one row per organization, domain, day (UTC), source IP, disposition, alignment result, whether DKIM and SPF passed for any domain, and the policy override reason. The last two tell apart the likely causes of failures: misconfiguration, forwarding or spoofing. Because it does not grow with the number of reporters or reports, queries stay fast as volume grows. The full records remain available for drill-down.
 
+## TLS reports
+
+SMTP TLS reports (RFC 8460) tell whether senders could deliver mail to a domain's MX hosts over TLS. Ingest stores each report in `tls_reports`, with its policies (`tls_policies`) and failure details (`tls_failures`), deduplicated on `(org, reporter, report_id)`. The report belongs to the domain of its first MTA-STS or no-policy-found policy, created if needed as for DMARC reports.
+
+In the same transaction, `tls_daily_stats` is incremented by day, domain, policy type, result and receiving MX host: successes as `success`, failures by result type, and failures the reporter counted without details as `unspecified`. `/stats/tls` reads only that rollup; `/tls-reports` lists and shows the reports themselves.
+
 ## Alerts
 
 `internal/alerts` runs one evaluator per alert type. Each evaluator returns the subjects currently firing for an organization (a domain, a source, an IP…) given the thresholds of the organization's rule.
@@ -64,7 +70,7 @@ Dashboards read only from `daily_stats`, which has one row per organization, dom
 
 ## Data retention
 
-Each organization sets how long it keeps aggregate reports (by the end of the period they cover), failure reports (by arrival), original payloads, `daily_stats` rows and audit events; unset keeps data forever. The original payload can go before the parsed report, which then keeps a NULL `raw`, and `/reports/{reportID}/raw` answers 410 Gone. Dropping reports leaves `daily_stats` untouched, so charts and trends keep their history unless the rollup has its own limit.
+Each organization sets how long it keeps aggregate and TLS reports (by the end of the period they cover), failure reports (by arrival), original payloads, the `daily_stats` and `tls_daily_stats` rollups and audit events; unset keeps data forever. The original payload can go before the parsed report, which then keeps a NULL `raw`, and `/reports/{reportID}/raw` answers 410 Gone. Dropping reports leaves `daily_stats` untouched, so charts and trends keep their history unless the rollup has its own limit.
 
 The scheduler claims organizations with any limit set once a day through `retention_next_at` and queues a `retention:purge` task. The worker deletes expired rows in batches of 1000, so a purge never holds long locks. Saving the settings makes the next purge due at once.
 

@@ -497,6 +497,79 @@ export interface ForensicDetail extends ForensicSummary {
   country: string
 }
 
+export type TLSPolicyType = 'sts' | 'tlsa' | 'no-policy-found'
+
+export interface TLSReportSummary {
+  id: string
+  domain: string
+  domain_id: string
+  reporter_org: string
+  report_id: string
+  date_begin: string
+  date_end: string
+  successful: number
+  failed: number
+  policy_types: TLSPolicyType[]
+  created_at: string
+}
+
+export interface TLSFailure {
+  /** e.g. certificate-expired, starttls-not-supported, validation-failure. */
+  result_type: string
+  sending_mta_ip: string | null
+  receiving_mx: string
+  receiving_helo: string
+  receiving_ip: string | null
+  sessions: number
+  reason_code: string
+  additional_info: string
+}
+
+export interface TLSPolicy {
+  type: TLSPolicyType
+  domain: string
+  strings: string[]
+  mx_hosts: string[]
+  successful: number
+  failed: number
+  failures: TLSFailure[]
+}
+
+export interface TLSReportDetail extends TLSReportSummary {
+  contact_info: string
+  source_id: string | null
+  raw_available: boolean
+  policies: TLSPolicy[]
+}
+
+export interface TLSCount {
+  key: string
+  sessions: number
+}
+
+export interface TLSStats {
+  successful: number
+  failed: number
+  reports: number
+  timeseries: { day: string; successful: number; failed: number }[]
+  /** Failed sessions by result type; "unspecified" counts failures reported without details. */
+  by_result: TLSCount[]
+  /** Failed sessions by receiving MX host. */
+  by_mx: TLSCount[]
+  /** All sessions by policy type. */
+  by_policy: TLSCount[]
+}
+
+export interface TLSFailureDetails {
+  domain_id: string
+  domain: string
+  day: string
+  sessions: number
+  failed: number
+  failure_rate: number
+  results: { result_type: string; sessions: number }[]
+}
+
 export interface StatsSummary {
   messages: number
   compliant: number

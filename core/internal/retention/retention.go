@@ -30,14 +30,15 @@ const (
 // Settings holds the retention of each kind of data, in days; nil keeps it
 // forever.
 type Settings struct {
-	// AggregateDays covers aggregate reports and their records, by the end of
-	// the period they cover.
+	// AggregateDays covers aggregate and TLS reports and their records, by
+	// the end of the period they cover.
 	AggregateDays *int `json:"aggregate_days"`
 	// ForensicDays covers failure reports, by arrival date.
 	ForensicDays *int `json:"forensic_days"`
-	// RawDays covers the original payloads of both kinds of reports.
+	// RawDays covers the original payloads of every kind of report.
 	RawDays *int `json:"raw_days"`
-	// StatsDays covers the daily_stats rollup behind charts and trends.
+	// StatsDays covers the daily_stats and tls_daily_stats rollups behind
+	// charts and trends.
 	StatsDays *int `json:"stats_days"`
 	// AuditDays covers the audit log.
 	AuditDays *int `json:"audit_days"`
@@ -156,6 +157,10 @@ func Purge(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID) (Result, erro
 			DELETE FROM aggregate_reports WHERE id IN (
 				SELECT id FROM aggregate_reports
 				WHERE org_id = $1 AND date_end < now() - make_interval(days => $2) LIMIT $3)`},
+		{s.AggregateDays, &res.AggregateReports, `
+			DELETE FROM tls_reports WHERE id IN (
+				SELECT id FROM tls_reports
+				WHERE org_id = $1 AND date_end < now() - make_interval(days => $2) LIMIT $3)`},
 		{s.ForensicDays, &res.ForensicReports, `
 			DELETE FROM forensic_reports WHERE id IN (
 				SELECT id FROM forensic_reports
@@ -169,6 +174,14 @@ func Purge(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID) (Result, erro
 				SELECT id FROM forensic_reports
 				WHERE org_id = $1 AND coalesce(arrival_date, created_at) < now() - make_interval(days => $2)
 					AND raw IS NOT NULL LIMIT $3)`},
+		{s.RawDays, &res.RawPayloads, `
+			UPDATE tls_reports SET raw = NULL WHERE id IN (
+				SELECT id FROM tls_reports
+				WHERE org_id = $1 AND date_end < now() - make_interval(days => $2) AND raw IS NOT NULL LIMIT $3)`},
+		{s.StatsDays, &res.StatsRows, `
+			DELETE FROM tls_daily_stats WHERE ctid IN (
+				SELECT ctid FROM tls_daily_stats
+				WHERE org_id = $1 AND day < (now() AT TIME ZONE 'UTC')::date - $2::integer LIMIT $3)`},
 		{s.StatsDays, &res.StatsRows, `
 			DELETE FROM daily_stats WHERE ctid IN (
 				SELECT ctid FROM daily_stats

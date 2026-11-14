@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Settings: admins and owners list, create and revoke API tokens; a new token is shown once with a copy button.
 - Audit log of the changes made in each organization, by users and API tokens, at `/audit-log` for admins; kept a year by default (`RUALENS_RETENTION_AUDIT_DAYS`).
 - Settings: admins and owners browse the audit log (Settings → Audit log), filtered by actor, action and dates, with each event's details; owners set how long it is kept.
+- SMTP TLS reports (RFC 8460) are ingested from uploads and every source: `/tls-reports` lists them with their policies and failure details, `/stats/tls` gives the success rate over time and failures by result type and MX host, and a new `tls_failures` alert rule fires when too many TLS sessions to a domain fail. Retention applies to them like aggregate reports.
 
 ### Fixed
 

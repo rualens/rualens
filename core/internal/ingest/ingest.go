@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -75,8 +76,7 @@ func (in *Ingestor) Ingest(ctx context.Context, orgID uuid.UUID, sourceID *uuid.
 		case dmarc.KindForensic:
 			o, err = in.ingestForensic(ctx, orgID, sourceID, p)
 		case dmarc.KindTLS:
-			// Left in place by connectors until TLS reports are stored.
-			o = Outcome{Kind: "tls", Name: p.Name, Status: StatusInvalid, Error: "TLS reports are not supported yet"}
+			o, err = in.ingestTLS(ctx, orgID, sourceID, p)
 		}
 		if err != nil {
 			return outcomes, err
@@ -261,6 +261,120 @@ func (in *Ingestor) ingestForensic(ctx context.Context, orgID uuid.UUID, sourceI
 		o.IPs = []netip.Addr{*sourceIP}
 	}
 	return o, nil
+}
+
+// TLS rollup results besides failure result types.
+const (
+	TLSResultSuccess     = "success"
+	TLSResultUnspecified = "unspecified"
+)
+
+func (in *Ingestor) ingestTLS(ctx context.Context, orgID uuid.UUID, sourceID *uuid.UUID, p dmarc.Payload) (Outcome, error) {
+	o := Outcome{Kind: "tls", Name: p.Name}
+	rep, err := dmarc.ParseTLSReport(bytes.NewReader(p.Data))
+	if err == nil && rep.Domain() == "" {
+		err = errors.New("dmarc: TLS report has no policies")
+	}
+	if err != nil {
+		o.Status, o.Error = StatusInvalid, err.Error()
+		return o, nil
+	}
+	o.Domain, o.Reporter, o.Messages = rep.Domain(), rep.OrgName, rep.Sessions()
+
+	raw, err := gzipBytes(p.Data)
+	if err != nil {
+		return o, err
+	}
+	err = pgx.BeginFunc(ctx, in.db, func(tx pgx.Tx) error {
+		domainID, err := upsertDomain(ctx, tx, orgID, rep.Domain())
+		if err != nil {
+			return err
+		}
+		var successful, failed int64
+		for _, pol := range rep.Policies {
+			successful += pol.Successful
+			failed += pol.Failed
+		}
+		var reportID uuid.UUID
+		err = tx.QueryRow(ctx, `
+			INSERT INTO tls_reports (org_id, domain_id, source_id, reporter_org, contact_info, report_id,
+				date_begin, date_end, successful, failed, raw)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+			ON CONFLICT (org_id, reporter_org, report_id) DO NOTHING
+			RETURNING id`,
+			orgID, domainID, sourceID, rep.OrgName, rep.ContactInfo, rep.ReportID,
+			rep.Begin, rep.End, successful, failed, raw).Scan(&reportID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			o.Status = StatusDuplicate
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("insert TLS report: %w", err)
+		}
+
+		type statKey struct{ policyType, result, mx string }
+		stats := map[statKey]int64{}
+		var failures [][]any
+		for _, pol := range rep.Policies {
+			var policyID int64
+			if err := tx.QueryRow(ctx, `
+				INSERT INTO tls_policies (report_id, policy_type, policy_domain, policy_strings, mx_hosts, successful, failed)
+				VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+				reportID, pol.Type, pol.Domain, nonNil(pol.Strings), nonNil(pol.MXHosts), pol.Successful, pol.Failed,
+			).Scan(&policyID); err != nil {
+				return fmt.Errorf("insert TLS policy: %w", err)
+			}
+			if pol.Successful > 0 {
+				stats[statKey{pol.Type, TLSResultSuccess, ""}] += pol.Successful
+			}
+			var detailed int64
+			for _, f := range pol.Failures {
+				failures = append(failures, []any{policyID, f.ResultType, optionalAddr(f.SendingMTAIP), f.ReceivingMX,
+					f.ReceivingHELO, optionalAddr(f.ReceivingIP), f.Count, f.ReasonCode, f.AdditionalInfo})
+				if f.Count > 0 {
+					stats[statKey{pol.Type, f.ResultType, f.ReceivingMX}] += f.Count
+					detailed += f.Count
+				}
+			}
+			// Failures the reporter counted without describing them.
+			if pol.Failed > detailed {
+				stats[statKey{pol.Type, TLSResultUnspecified, ""}] += pol.Failed - detailed
+			}
+		}
+		if _, err := tx.CopyFrom(ctx, pgx.Identifier{"tls_failures"},
+			[]string{"policy_id", "result_type", "sending_mta_ip", "receiving_mx", "receiving_helo", "receiving_ip",
+				"sessions", "reason_code", "additional_info"},
+			pgx.CopyFromRows(failures)); err != nil {
+			return fmt.Errorf("copy TLS failures: %w", err)
+		}
+
+		// Reports are de-duplicated above, so adding to the rollup is exact.
+		day := rep.Begin.UTC().Format(time.DateOnly)
+		for k, n := range stats {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO tls_daily_stats (org_id, domain_id, day, policy_type, result, receiving_mx, sessions)
+				VALUES ($1, $2, $3, $4, $5, $6, $7)
+				ON CONFLICT (org_id, domain_id, day, policy_type, result, receiving_mx)
+				DO UPDATE SET sessions = tls_daily_stats.sessions + EXCLUDED.sessions`,
+				orgID, domainID, day, k.policyType, k.result, k.mx, n); err != nil {
+				return fmt.Errorf("update TLS daily stats: %w", err)
+			}
+		}
+		o.Status, o.ReportID = StatusImported, reportID
+		return nil
+	})
+	if err != nil {
+		return o, fmt.Errorf("ingest: TLS report %q: %w", rep.ReportID, err)
+	}
+	return o, nil
+}
+
+// optionalAddr returns nil for the zero address, stored as NULL.
+func optionalAddr(a netip.Addr) *netip.Addr {
+	if !a.IsValid() {
+		return nil
+	}
+	return &a
 }
 
 func upsertDomain(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, name string) (uuid.UUID, error) {

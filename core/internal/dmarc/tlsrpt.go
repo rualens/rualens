@@ -71,9 +71,15 @@ func (r *TLSReport) Sessions() int64 {
 	return n
 }
 
-// Domain returns the policy domain of the report: reporters send one report
-// per domain, so it is that of the first policy.
+// Domain returns the domain the report was sent for: that of its first
+// MTA-STS or no-policy-found policy. DANE policies name an MX host instead,
+// so a report with only those falls back to the first one.
 func (r *TLSReport) Domain() string {
+	for _, p := range r.Policies {
+		if p.Type != TLSPolicyTLSA {
+			return p.Domain
+		}
+	}
 	if len(r.Policies) == 0 {
 		return ""
 	}
