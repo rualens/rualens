@@ -558,7 +558,7 @@ export interface DomainStat {
 }
 
 export interface IngestOutcome {
-  kind?: 'aggregate' | 'forensic'
+  kind?: 'aggregate' | 'forensic' | 'tls'
   name?: string
   status: 'imported' | 'duplicate' | 'invalid'
   report_id?: string

@@ -35,7 +35,7 @@ func New(db *pgxpool.Pool, enrich IPEnqueuer) *Ingestor {
 
 // Outcome describes what happened to a single extracted report.
 type Outcome struct {
-	Kind     string       `json:"kind"` // aggregate | forensic
+	Kind     string       `json:"kind"` // aggregate | forensic | tls
 	Name     string       `json:"name,omitempty"`
 	Status   string       `json:"status"` // imported | duplicate | invalid
 	ReportID uuid.UUID    `json:"report_id,omitzero"`
@@ -74,6 +74,9 @@ func (in *Ingestor) Ingest(ctx context.Context, orgID uuid.UUID, sourceID *uuid.
 			o, err = in.ingestAggregate(ctx, orgID, sourceID, p)
 		case dmarc.KindForensic:
 			o, err = in.ingestForensic(ctx, orgID, sourceID, p)
+		case dmarc.KindTLS:
+			// Left in place by connectors until TLS reports are stored.
+			o = Outcome{Kind: "tls", Name: p.Name, Status: StatusInvalid, Error: "TLS reports are not supported yet"}
 		}
 		if err != nil {
 			return outcomes, err

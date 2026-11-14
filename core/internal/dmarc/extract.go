@@ -29,6 +29,8 @@ type PayloadKind int
 const (
 	KindAggregate PayloadKind = iota + 1
 	KindForensic
+	// KindTLS is an SMTP TLS report (RFC 8460).
+	KindTLS
 )
 
 // Payload is a single report extracted from an input.
@@ -36,17 +38,17 @@ type Payload struct {
 	Kind PayloadKind
 	// Name is the attachment or archive entry name, if known.
 	Name string
-	// Data holds the aggregate report XML, or the full ARF message for
-	// forensic reports.
+	// Data holds the aggregate report XML, the full ARF message for
+	// forensic reports, or the TLS report JSON.
 	Data []byte
 }
 
 // ErrNoReports is returned when an input does not contain any DMARC report.
 var ErrNoReports = errors.New("dmarc: no reports found")
 
-// Extract finds all DMARC reports contained in data, which may be a raw XML
-// document, a gzip or zip archive, or an RFC 5322 email carrying any of these
-// as attachments (or a failure report).
+// Extract finds all DMARC and TLS reports contained in data, which may be a
+// raw XML or JSON document, a gzip or zip archive, or an RFC 5322 email
+// carrying any of these as attachments (or a failure report).
 func Extract(name string, data []byte) ([]Payload, error) {
 	var out []Payload
 	if err := extract(name, data, 0, &out); err != nil {
@@ -73,6 +75,9 @@ func extract(name string, data []byte, depth int, out *[]Payload) error {
 		return extractZip(name, data, depth, out)
 	case LooksLikeAggregate(data) && !looksLikeEmail(data):
 		*out = append(*out, Payload{Kind: KindAggregate, Name: name, Data: data})
+		return nil
+	case LooksLikeTLSReport(data):
+		*out = append(*out, Payload{Kind: KindTLS, Name: name, Data: data})
 		return nil
 	case looksLikeEmail(data):
 		return extractEmail(data, depth, out)
@@ -159,11 +164,12 @@ func walkEntity(contentType, disposition, cte string, body io.Reader, depth int,
 func isCandidate(mediaType, name string) bool {
 	switch mediaType {
 	case "application/gzip", "application/x-gzip", "application/zip", "application/x-zip-compressed",
-		"application/x-zip", "application/xml", "text/xml", "message/rfc822":
+		"application/x-zip", "application/xml", "text/xml", "message/rfc822",
+		"application/tlsrpt+gzip", "application/tlsrpt+json", "application/json":
 		return true
 	}
 	switch strings.ToLower(path.Ext(name)) {
-	case ".xml", ".gz", ".zip", ".gzip":
+	case ".xml", ".gz", ".zip", ".gzip", ".json":
 		return true
 	}
 	return false

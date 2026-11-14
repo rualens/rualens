@@ -22,8 +22,8 @@ The `core` binary runs in one of several modes, so each part can be scaled on it
 
 1. **Fetch.** The worker takes a lease on the source (`sources.running_since`), so a source is never processed twice at the same time, and decrypts its credentials.
 2. **Collect.** The IMAP connector reads messages with a UID above the last processed one (`sources.state`), and optionally moves them to another folder. If UIDVALIDITY changes, it starts over; duplicates are discarded later.
-3. **Extract.** `dmarc.Extract` walks the MIME structure and any gzip and zip archives (with size and nesting limits) and returns aggregate XML documents and ARF failure reports.
-4. **Parse.** Aggregate reports are normalized: lower-cased domains, validated IPs and canonical dispositions. Both the RFC 7489 and the namespaced DMARCbis schemas are accepted.
+3. **Extract.** `dmarc.Extract` walks the MIME structure and any gzip and zip archives (with size and nesting limits) and returns aggregate XML documents, ARF failure reports and SMTP TLS reports (RFC 8460 JSON, usually `application/tlsrpt+gzip`).
+4. **Parse.** Aggregate reports are normalized: lower-cased domains, validated IPs and canonical dispositions. Both the RFC 7489 and the namespaced DMARCbis schemas are accepted. TLS reports are parsed by `dmarc.ParseTLSReport`, which accepts the variants big senders produce (a single MX host as a string, counts as strings); they are not stored yet.
 5. **Store.** In a single transaction:
    - the domain is upserted;
    - the report is inserted, and de-duplicated on `(org, reporter, report_id, policy domain)`;

@@ -1,0 +1,54 @@
+{
+  "organization-name": "Microsoft Corporation",
+  "date-range": {
+    "start-datetime": "2026-11-10T00:00:00Z",
+    "end-datetime": "2026-11-10T23:59:59Z"
+  },
+  "contact-info": "tlsrpt-noreply@microsoft.com",
+  "report-id": "133766784000000000+example.com",
+  "policies": [
+    {
+      "policy": {
+        "policy-type": "sts",
+        "policy-string": [
+          "version: STSv1",
+          "mode: testing",
+          "mx: mx1.example.com",
+          "max_age: 86400"
+        ],
+        "policy-domain": "example.com",
+        "mx-host": "mx1.example.com"
+      },
+      "summary": {
+        "total-successful-session-count": 87,
+        "total-failure-session-count": 5
+      },
+      "failure-details": [
+        {
+          "result-type": "certificate-expired",
+          "sending-mta-ip": "2a01:111:f400:fe59::703",
+          "receiving-mx-hostname": "mx1.example.com.",
+          "receiving-ip": "192.0.2.25",
+          "failed-session-count": 4,
+          "additional-information": "https://aka.ms/tlsrpt"
+        },
+        {
+          "result-type": "starttls-not-supported",
+          "sending-mta-ip": "40.107.22.10",
+          "receiving-mx-hostname": "mx1.example.com",
+          "failed-session-count": 1
+        }
+      ]
+    },
+    {
+      "policy": {
+        "policy-type": "no-policy-found",
+        "policy-domain": "Mail.Example.com"
+      },
+      "summary": {
+        "total-successful-session-count": 12,
+        "total-failure-session-count": 0
+      }
+    }
+  ]
+}
