@@ -37,12 +37,12 @@ This is the high-level direction of RuaLens. Individual tasks and bugs are track
 
 ## v0.5 — Operations
 
-- [ ] Configurable data retention
-- [ ] Redaction of personal data in failure reports
-- [ ] CSV export
-- [ ] API tokens
-- [ ] Audit log
-- [ ] SMTP TLS reporting (TLS-RPT) ingestion
+- [x] Configurable data retention
+- [x] Redaction of personal data in failure reports
+- [x] CSV export
+- [x] API tokens
+- [x] Audit log
+- [x] SMTP TLS reporting (TLS-RPT) ingestion
 
 ## v0.6 — Polish
 
