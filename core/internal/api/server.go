@@ -27,6 +27,7 @@ import (
 	"github.com/rualens/rualens/core/internal/notify"
 	"github.com/rualens/rualens/core/internal/settings"
 	"github.com/rualens/rualens/core/internal/sources"
+	"github.com/rualens/rualens/core/internal/tokens"
 	"github.com/rualens/rualens/core/internal/version"
 )
 
@@ -97,32 +98,35 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 
 		r.Group(func(r chi.Router) {
 			r.Use(authn)
-			r.Get("/me", s.handle(s.me))
-			r.Post("/orgs", s.handle(s.createOrg))
-			r.Post("/invitations/{invitationID}/accept", s.handle(s.acceptInvitation))
-			r.Post("/invitations/{invitationID}/decline", s.handle(s.declineInvitation))
+			r.With(requireUser).Get("/me", s.handle(s.me))
+			r.With(requireUser).Post("/orgs", s.handle(s.createOrg))
+			r.With(requireUser).Post("/invitations/{invitationID}/accept", s.handle(s.acceptInvitation))
+			r.With(requireUser).Post("/invitations/{invitationID}/decline", s.handle(s.declineInvitation))
 
 			r.Route("/orgs/{orgID}", func(r chi.Router) {
 				r.Use(s.orgAccess)
 				r.Get("/", s.handle(s.getOrg))
-				r.With(requireRole(roleAdmin)).Patch("/", s.handle(s.updateOrg))
-				r.With(requireRole(roleOwner)).Delete("/", s.handle(s.deleteOrg))
+				r.With(requireUser, requireRole(roleAdmin)).Patch("/", s.handle(s.updateOrg))
+				r.With(requireUser, requireRole(roleOwner)).Delete("/", s.handle(s.deleteOrg))
 
 				r.Get("/settings/retention", s.handle(s.getRetention))
-				r.With(requireRole(roleOwner)).Patch("/settings/retention", s.handle(s.updateRetention))
+				r.With(requireUser, requireRole(roleOwner)).Patch("/settings/retention", s.handle(s.updateRetention))
 				r.Get("/settings/privacy", s.handle(s.getPrivacy))
-				r.With(requireRole(roleOwner)).Patch("/settings/privacy", s.handle(s.updatePrivacy))
+				r.With(requireUser, requireRole(roleOwner)).Patch("/settings/privacy", s.handle(s.updatePrivacy))
 
 				r.Get("/members", s.handle(s.listMembers))
-				r.With(requireRole(roleOwner)).Patch("/members/{userID}", s.handle(s.updateMember))
-				r.Delete("/members/{userID}", s.handle(s.removeMember))
-				r.With(requireRole(roleAdmin)).Post("/invitations", s.handle(s.createInvitation))
-				r.With(requireRole(roleAdmin)).Delete("/invitations/{invitationID}", s.handle(s.deleteInvitation))
-				r.With(requireRole(roleAdmin)).Post("/invitations/{invitationID}/resend", s.handle(s.resendInvitation))
+				r.With(requireUser, requireRole(roleOwner)).Patch("/members/{userID}", s.handle(s.updateMember))
+				r.With(requireUser).Delete("/members/{userID}", s.handle(s.removeMember))
+				r.With(requireUser, requireRole(roleAdmin)).Post("/invitations", s.handle(s.createInvitation))
+				r.With(requireUser, requireRole(roleAdmin)).Delete("/invitations/{invitationID}", s.handle(s.deleteInvitation))
+				r.With(requireUser, requireRole(roleAdmin)).Post("/invitations/{invitationID}/resend", s.handle(s.resendInvitation))
 				r.Get("/group-mappings", s.handle(s.listGroupMappings))
-				r.With(requireRole(roleOwner)).Post("/group-mappings", s.handle(s.createGroupMapping))
-				r.With(requireRole(roleOwner)).Patch("/group-mappings/{mappingID}", s.handle(s.updateGroupMapping))
-				r.With(requireRole(roleOwner)).Delete("/group-mappings/{mappingID}", s.handle(s.deleteGroupMapping))
+				r.With(requireUser, requireRole(roleOwner)).Post("/group-mappings", s.handle(s.createGroupMapping))
+				r.With(requireUser, requireRole(roleOwner)).Patch("/group-mappings/{mappingID}", s.handle(s.updateGroupMapping))
+				r.With(requireUser, requireRole(roleOwner)).Delete("/group-mappings/{mappingID}", s.handle(s.deleteGroupMapping))
+				r.With(requireUser, requireRole(roleAdmin)).Get("/api-tokens", s.handle(s.listAPITokens))
+				r.With(requireUser, requireRole(roleAdmin)).Post("/api-tokens", s.handle(s.createAPIToken))
+				r.With(requireUser, requireRole(roleAdmin)).Delete("/api-tokens/{tokenID}", s.handle(s.revokeAPIToken))
 
 				r.Get("/domains", s.handle(s.listDomains))
 				r.With(requireRole(roleAdmin)).Post("/domains", s.handle(s.createDomain))
@@ -141,7 +145,7 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 
 				r.Get("/sources", s.handle(s.listSources))
 				r.With(requireRole(roleAdmin)).Post("/sources", s.handle(s.createSource))
-				r.With(requireRole(roleAdmin)).Post("/sources/oauth/{kind}", s.handle(s.startOAuth))
+				r.With(requireUser, requireRole(roleAdmin)).Post("/sources/oauth/{kind}", s.handle(s.startOAuth))
 				r.With(requireRole(roleAdmin)).Patch("/sources/{sourceID}", s.handle(s.updateSource))
 				r.With(requireRole(roleAdmin)).Delete("/sources/{sourceID}", s.handle(s.deleteSource))
 				r.With(requireRole(roleAdmin)).Post("/sources/{sourceID}/test", s.handle(s.testSource))
@@ -324,6 +328,15 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			writeError(w, r, errUnauthorized)
 			return
 		}
+		if tokens.IsToken(token) {
+			r, err := s.withAPIToken(r, token)
+			if err != nil {
+				writeError(w, r, err)
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
 		u, err := s.auth.Authenticate(r.Context(), token)
 		if err != nil {
 			if errors.Is(err, auth.ErrUnauthenticated) {
@@ -334,6 +347,50 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(auth.WithUser(r.Context(), u)))
+	})
+}
+
+type tokenCtxKey struct{}
+
+// withAPIToken authenticates an API token and returns r carrying it. Requests
+// with a token carry no user.
+func (s *Server) withAPIToken(r *http.Request, value string) (*http.Request, error) {
+	t, err := tokens.Authenticate(r.Context(), s.db, value)
+	if errors.Is(err, tokens.ErrInvalid) {
+		return r, errUnauthorized
+	}
+	if err != nil {
+		return r, err
+	}
+	return r.WithContext(context.WithValue(r.Context(), tokenCtxKey{}, t)), nil
+}
+
+// tokenFrom returns the API token a request was authenticated with, or nil.
+func tokenFrom(ctx context.Context) *tokens.Token {
+	t, _ := ctx.Value(tokenCtxKey{}).(*tokens.Token)
+	return t
+}
+
+// userID returns the ID of the user making a request, or nil for an API token.
+func userID(ctx context.Context) *uuid.UUID {
+	if u := auth.UserFrom(ctx); u != nil {
+		return &u.ID
+	}
+	return nil
+}
+
+var errTokenForbidden = &apiError{Status: http.StatusForbidden, Code: "token_forbidden",
+	Message: "API tokens cannot use this endpoint; sign in instead"}
+
+// requireUser refuses requests made with an API token: tokens cannot manage
+// people, tokens or the organization itself.
+func requireUser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if auth.UserFrom(r.Context()) == nil {
+			writeError(w, r, errTokenForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -377,8 +434,17 @@ func (s *Server) orgAccess(next http.Handler) http.Handler {
 			return
 		}
 		var roleName string
-		err = s.db.QueryRow(r.Context(), `SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2`,
-			orgID, auth.UserFrom(r.Context()).ID).Scan(&roleName)
+		if t := tokenFrom(r.Context()); t != nil {
+			// A token reaches only its own organization.
+			if t.OrgID != orgID {
+				writeError(w, r, errNotFound)
+				return
+			}
+			roleName = t.Role
+		} else {
+			err = s.db.QueryRow(r.Context(), `SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2`,
+				orgID, auth.UserFrom(r.Context()).ID).Scan(&roleName)
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Do not reveal whether the organization exists.
 			writeError(w, r, errNotFound)

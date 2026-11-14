@@ -664,3 +664,21 @@ export interface PrivacyStatus extends PrivacySettings {
   /** Failure reports stored before redaction was turned on and not yet redacted. */
   unredacted_reports: number
 }
+
+export interface APIToken {
+  id: string
+  name: string
+  /** Identifies the token without revealing it: the token starts with rl_<prefix>_. */
+  prefix: string
+  role: 'viewer' | 'admin'
+  created_by: string | null
+  created_by_email: string
+  created_at: string
+  expires_at: string | null
+  last_used_at: string | null
+}
+
+/** A token just created, with its value, which is shown only once. */
+export interface APITokenCreated extends APIToken {
+  token: string
+}

@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/rualens/rualens/core/internal/auth"
 	"github.com/rualens/rualens/core/internal/providers"
 	"github.com/rualens/rualens/core/internal/senders"
 )
@@ -109,7 +108,7 @@ func (s *Server) createApprovedSender(w http.ResponseWriter, r *http.Request) er
 		INSERT INTO approved_senders (org_id, domain_id, provider, ip_range, note, created_by)
 		VALUES ($1, $2::uuid, $3, $4, $5, $6)
 		RETURNING id, domain_id, note, created_at`,
-		org.ID, in.DomainID, provider, a.IPRange, strings.TrimSpace(in.Note), auth.UserFrom(ctx).ID,
+		org.ID, in.DomainID, provider, a.IPRange, strings.TrimSpace(in.Note), userID(ctx),
 	).Scan(&a.ID, &a.DomainID, &a.Note, &a.CreatedAt)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
