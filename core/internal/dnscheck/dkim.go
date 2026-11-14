@@ -38,7 +38,7 @@ func DKIMRecords(ctx context.Context, r Resolver, domain, selector string) ([]st
 // CheckDKIM looks up and evaluates the key of a selector.
 func CheckDKIM(ctx context.Context, r Resolver, domain, selector, source string) DKIMKey {
 	k := DKIMKey{Selector: selector, Source: source, Records: []string{}, Findings: []Finding{}}
-	add := func(s Severity, msg string) { k.Findings = append(k.Findings, Finding{s, msg}) }
+	add := func(s Severity, msg string) { k.Findings = append(k.Findings, Finding{Severity: s, Message: msg}) }
 	name := DKIMName(domain, selector)
 
 	txts, err := DKIMRecords(ctx, r, domain, selector)

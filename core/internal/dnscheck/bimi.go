@@ -47,7 +47,7 @@ func BIMIRecords(ctx context.Context, r Resolver, domain string) ([]string, erro
 // client, and checks the DMARC policy BIMI requires.
 func CheckBIMI(ctx context.Context, r Resolver, client *http.Client, domain string) BIMI {
 	b := BIMI{Records: []string{}, Findings: []Finding{}}
-	add := func(s Severity, msg string) { b.Findings = append(b.Findings, Finding{s, msg}) }
+	add := func(s Severity, msg string) { b.Findings = append(b.Findings, Finding{Severity: s, Message: msg}) }
 
 	txts, err := BIMIRecords(ctx, r, domain)
 	switch {

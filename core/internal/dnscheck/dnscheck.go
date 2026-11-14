@@ -23,6 +23,8 @@ const (
 type Finding struct {
 	Severity Severity `json:"severity"`
 	Message  string   `json:"message"`
+	// Fix is the corrected record, when the fix is mechanical.
+	Fix string `json:"fix,omitempty"`
 }
 
 type Record struct {
@@ -90,7 +92,7 @@ func lookup(ctx context.Context, r Resolver, name, prefix string) ([]string, err
 
 func checkDMARC(ctx context.Context, r Resolver, domain string) Record {
 	rec := Record{Records: []string{}, Findings: []Finding{}}
-	add := func(s Severity, msg string) { rec.Findings = append(rec.Findings, Finding{s, msg}) }
+	add := func(s Severity, msg string) { rec.Findings = append(rec.Findings, Finding{Severity: s, Message: msg}) }
 
 	txts, err := DMARCRecords(ctx, r, domain)
 	if err != nil {
@@ -100,7 +102,8 @@ func checkDMARC(ctx context.Context, r Resolver, domain string) Record {
 	rec.Records = append(rec.Records, txts...)
 	switch {
 	case len(txts) == 0:
-		add(SeverityError, "No DMARC record found at _dmarc."+domain+".")
+		rec.Findings = append(rec.Findings, Finding{Severity: SeverityError,
+			Message: "No DMARC record found at _dmarc." + domain + ".", Fix: FixDMARC("")})
 		return rec
 	case len(txts) > 1:
 		add(SeverityError, "Multiple DMARC records found; receivers will ignore all of them.")
@@ -108,6 +111,10 @@ func checkDMARC(ctx context.Context, r Resolver, domain string) Record {
 	}
 
 	rec.Tags = ParseTags(txts[0])
+	fix := FixDMARC(txts[0])
+	addFix := func(s Severity, msg string) {
+		rec.Findings = append(rec.Findings, Finding{Severity: s, Message: msg, Fix: fix})
+	}
 	switch p := rec.Tags["p"]; p {
 	case "reject":
 	case "quarantine":
@@ -115,9 +122,9 @@ func checkDMARC(ctx context.Context, r Resolver, domain string) Record {
 	case "none":
 		add(SeverityWarning, "Policy is none (monitoring only): spoofed messages are not blocked.")
 	case "":
-		add(SeverityError, "Missing required p= tag.")
+		addFix(SeverityError, "Missing required p= tag.")
 	default:
-		add(SeverityError, "Invalid policy p="+p+".")
+		addFix(SeverityError, "Invalid policy p="+p+".")
 	}
 	if rec.Tags["rua"] == "" {
 		add(SeverityWarning, "No rua= tag: you will not receive aggregate reports.")
@@ -127,14 +134,14 @@ func checkDMARC(ctx context.Context, r Resolver, domain string) Record {
 	}
 	if pct, ok := rec.Tags["pct"]; ok {
 		if n, err := strconv.Atoi(pct); err != nil || n < 0 || n > 100 {
-			add(SeverityError, "Invalid pct="+pct+".")
+			addFix(SeverityError, "Invalid pct="+pct+".")
 		} else if n < 100 {
 			add(SeverityInfo, "pct="+pct+": the policy applies only to part of the failing mail.")
 		}
 	}
 	for _, k := range []string{"adkim", "aspf"} {
 		if v, ok := rec.Tags[k]; ok && v != "r" && v != "s" {
-			add(SeverityError, "Invalid "+k+"="+v+" (expected r or s).")
+			addFix(SeverityError, "Invalid "+k+"="+v+" (expected r or s).")
 		}
 	}
 	return rec
@@ -157,11 +164,11 @@ func checkReportDestinations(ctx context.Context, r Resolver, domain string, tag
 			txts, err := lookup(ctx, r, name, "v=dmarc1")
 			switch {
 			case err != nil:
-				findings = append(findings, Finding{SeverityWarning,
-					"Could not check whether " + host + " accepts reports for this domain: " + err.Error()})
+				findings = append(findings, Finding{Severity: SeverityWarning,
+					Message: "Could not check whether " + host + " accepts reports for this domain: " + err.Error()})
 			case len(txts) == 0:
-				findings = append(findings, Finding{SeverityError,
-					"Reports sent to " + host + " are not delivered: it does not accept reports for this domain. " +
+				findings = append(findings, Finding{Severity: SeverityError,
+					Message: "Reports sent to " + host + " are not delivered: it does not accept reports for this domain. " +
 						host + " must publish a TXT record at " + name + " with the value \"v=DMARC1\"."})
 			}
 		}
@@ -198,7 +205,7 @@ func organizationalDomain(domain string) string {
 
 func checkSPF(ctx context.Context, r SPFResolver, domain string) Record {
 	rec := Record{Records: []string{}, Findings: []Finding{}}
-	add := func(s Severity, msg string) { rec.Findings = append(rec.Findings, Finding{s, msg}) }
+	add := func(s Severity, msg string) { rec.Findings = append(rec.Findings, Finding{Severity: s, Message: msg}) }
 
 	txts, err := SPFRecords(ctx, r, domain)
 	if err != nil {
@@ -240,14 +247,18 @@ func checkSPF(ctx context.Context, r SPFResolver, domain string) Record {
 	if a.Root != nil {
 		nested(*a.Root, true)
 	}
+	fix := spfFix(txts[0])
+	addFix := func(s Severity, msg string) {
+		rec.Findings = append(rec.Findings, Finding{Severity: s, Message: msg, Fix: fix})
+	}
 	switch all {
 	case "+all", "all":
-		add(SeverityError, "+all authorizes every host on the Internet to send mail for this domain.")
+		addFix(SeverityError, "+all authorizes every host on the Internet to send mail for this domain.")
 	case "?all":
-		add(SeverityWarning, "?all (neutral) provides no protection.")
+		addFix(SeverityWarning, "?all (neutral) provides no protection.")
 	case "":
 		if !strings.Contains(txts[0], "redirect=") {
-			add(SeverityWarning, "No all mechanism: unmatched senders default to neutral.")
+			addFix(SeverityWarning, "No all mechanism: unmatched senders default to neutral.")
 		}
 	}
 	return rec

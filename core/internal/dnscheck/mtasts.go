@@ -78,7 +78,7 @@ var stsIDRe = regexp.MustCompile(`^[A-Za-z0-9]{1,32}$`)
 // record. client must not follow redirects (RFC 8461 §3.3).
 func CheckMTASTS(ctx context.Context, r SPFResolver, client *http.Client, domain string) MTASTS {
 	m := MTASTS{Records: []string{}, Findings: []Finding{}, TLSRPT: TLSRPTRecord{Records: []string{}, RUA: []string{}}}
-	add := func(s Severity, msg string) { m.Findings = append(m.Findings, Finding{s, msg}) }
+	add := func(s Severity, msg string) { m.Findings = append(m.Findings, Finding{Severity: s, Message: msg}) }
 
 	txts, err := MTASTSRecords(ctx, r, domain)
 	switch {

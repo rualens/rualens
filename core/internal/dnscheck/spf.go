@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 )
 
@@ -69,12 +70,12 @@ func AnalyzeSPF(ctx context.Context, r SPFResolver, domain string) SPFAnalysis {
 	txts, err := SPFRecords(ctx, r, domain)
 	switch {
 	case err != nil:
-		a.Findings = append(a.Findings, Finding{SeverityError, "DNS lookup failed: " + err.Error()})
+		a.Findings = append(a.Findings, Finding{Severity: SeverityError, Message: "DNS lookup failed: " + err.Error()})
 		return a
 	case len(txts) == 0:
 		return a
 	case len(txts) > 1:
-		a.Findings = append(a.Findings, Finding{SeverityError, "Multiple SPF records found (permerror)."})
+		a.Findings = append(a.Findings, Finding{Severity: SeverityError, Message: "Multiple SPF records found (permerror)."})
 		return a
 	}
 	root := w.walk(ctx, domain, "", txts[0], []string{strings.ToLower(domain)})
@@ -82,18 +83,18 @@ func AnalyzeSPF(ctx context.Context, r SPFResolver, domain string) SPFAnalysis {
 	a.Lookups, a.VoidLookups = root.Total, w.void
 	switch {
 	case a.Lookups > SPFLookupLimit:
-		a.Findings = append(a.Findings, Finding{SeverityError, fmt.Sprintf(
+		a.Findings = append(a.Findings, Finding{Severity: SeverityError, Message: fmt.Sprintf(
 			"%d DNS lookups, over the limit of %d: receivers return permerror and SPF fails for all mail.", a.Lookups, SPFLookupLimit)})
 	case a.Lookups > SPFLookupLimit-2:
-		a.Findings = append(a.Findings, Finding{SeverityWarning, fmt.Sprintf(
+		a.Findings = append(a.Findings, Finding{Severity: SeverityWarning, Message: fmt.Sprintf(
 			"%d DNS lookups, close to the limit of %d: one more include may break SPF.", a.Lookups, SPFLookupLimit)})
 	}
 	if a.VoidLookups > SPFVoidLookupLimit {
-		a.Findings = append(a.Findings, Finding{SeverityError, fmt.Sprintf(
+		a.Findings = append(a.Findings, Finding{Severity: SeverityError, Message: fmt.Sprintf(
 			"%d lookups return no answer, over the limit of %d (permerror).", a.VoidLookups, SPFVoidLookupLimit)})
 	}
 	if w.queries >= spfMaxQueries {
-		a.Findings = append(a.Findings, Finding{SeverityWarning, "The analysis stopped early: the record needs too many DNS queries."})
+		a.Findings = append(a.Findings, Finding{Severity: SeverityWarning, Message: "The analysis stopped early: the record needs too many DNS queries."})
 	}
 	return a
 }
@@ -101,15 +102,35 @@ func AnalyzeSPF(ctx context.Context, r SPFResolver, domain string) SPFAnalysis {
 // walk evaluates one record; path lists the domains from the root to it.
 func (w *spfWalker) walk(ctx context.Context, domain, term, record string, path []string) SPFNode {
 	n := SPFNode{Domain: domain, Term: term, Record: record, Findings: []Finding{}, Children: []SPFNode{}}
-	add := func(s Severity, msg string) { n.Findings = append(n.Findings, Finding{s, msg}) }
+	add := func(s Severity, msg string) { n.Findings = append(n.Findings, Finding{Severity: s, Message: msg}) }
+
+	// The domain's own record gets the corrected record with its findings.
+	fix := ""
+	if term == "" {
+		fix = spfFix(record)
+	}
+	addFix := func(s Severity, msg string) {
+		n.Findings = append(n.Findings, Finding{Severity: s, Message: msg, Fix: fix})
+	}
 
 	terms := strings.Fields(record)[1:]
-	hasAll := false
-	for _, t := range terms {
-		if m := strings.ToLower(strings.TrimLeft(t, "+-~?")); m == "all" {
-			hasAll = true
+	all := slices.IndexFunc(terms, isAll)
+	hasAll := all >= 0
+	if hasAll {
+		if extra := slices.ContainsFunc(terms[all+1:], isAll); extra {
+			addFix(SeverityWarning, "More than one all mechanism; only the first one counts.")
+		}
+		var after []string
+		for _, t := range terms[all+1:] {
+			if !isAll(t) && !strings.HasPrefix(strings.ToLower(t), "redirect=") {
+				after = append(after, t)
+			}
+		}
+		if len(after) > 0 {
+			addFix(SeverityError, "Terms after the all mechanism are ignored: "+strings.Join(after, " ")+".")
 		}
 	}
+	own := map[string]bool{}
 	for _, t := range terms {
 		mech := strings.TrimLeft(t, "+-~?")
 		name, arg, _ := strings.Cut(mech, ":")
@@ -134,7 +155,7 @@ func (w *spfWalker) walk(ctx context.Context, domain, term, record string, path 
 		case "include", "redirect":
 			n.Lookups++
 			if name == "redirect" && hasAll {
-				add(SeverityWarning, "redirect="+arg+" is ignored because the record has an all mechanism.")
+				addFix(SeverityWarning, "redirect="+arg+" is ignored because the record has an all mechanism.")
 				continue
 			}
 			if arg == "" || macro {
@@ -147,9 +168,13 @@ func (w *spfWalker) walk(ctx context.Context, domain, term, record string, path 
 				add(SeverityError, t+" includes a record that includes this one (loop, permerror).")
 				continue
 			}
-			if w.included[target] {
+			switch {
+			case own[target]:
+				addFix(SeverityWarning, target+" is included more than once; each include counts against the limit.")
+			case w.included[target]:
 				add(SeverityWarning, target+" is included more than once; each include counts against the limit.")
 			}
+			own[target] = true
 			w.included[target] = true
 			n.Children = append(n.Children, w.follow(ctx, target, t, append(path[:len(path):len(path)], target)))
 		case "a", "exists":
@@ -227,7 +252,7 @@ func (w *spfWalker) budget() bool {
 }
 
 func leaf(domain, term string, s Severity, msg string) SPFNode {
-	return SPFNode{Domain: domain, Term: term, Findings: []Finding{{s, msg}}, Children: []SPFNode{}}
+	return SPFNode{Domain: domain, Term: term, Findings: []Finding{{Severity: s, Message: msg}}, Children: []SPFNode{}}
 }
 
 func containsFold(list []string, s string) bool {

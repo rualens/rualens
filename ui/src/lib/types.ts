@@ -82,6 +82,8 @@ export interface Domain {
 export interface DNSFinding {
   severity: 'error' | 'warning' | 'info'
   message: string
+  // The corrected record, when the fix is mechanical.
+  fix?: string
 }
 
 // An SPF record and the records it includes, from /spf.

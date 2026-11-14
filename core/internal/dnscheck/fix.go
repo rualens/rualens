@@ -1,0 +1,129 @@
+package dnscheck
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// The fixes below only make changes whose outcome is certain, and keep the
+// rest of the record as published.
+
+// isAll reports whether an SPF term is an all mechanism.
+func isAll(t string) bool { return strings.EqualFold(strings.TrimLeft(t, "+-~?"), "all") }
+
+// FixSPF returns the SPF record with its mechanical problems fixed: +all,
+// ?all and a missing all become ~all, extra all mechanisms are dropped,
+// terms receivers ignore after all are moved before it, a redirect ignored
+// because of all is dropped, and duplicate includes are removed.
+func FixSPF(record string) string {
+	fields := strings.Fields(record)
+	if len(fields) == 0 {
+		return record
+	}
+	terms := fields[1:]
+	all := slices.IndexFunc(terms, isAll)
+	var out []string
+	seen := map[string]bool{}
+	for _, t := range terms {
+		lower := strings.ToLower(t)
+		switch {
+		case isAll(t):
+			continue
+		case strings.HasPrefix(lower, "redirect=") && all >= 0:
+			continue
+		case strings.HasPrefix(strings.TrimLeft(lower, "+-~?"), "include:"):
+			target := strings.TrimSuffix(lower[strings.IndexByte(lower, ':')+1:], ".")
+			if seen[target] {
+				continue
+			}
+			seen[target] = true
+		}
+		out = append(out, t)
+	}
+	switch {
+	case all >= 0:
+		a := terms[all]
+		if q := strings.TrimSuffix(strings.ToLower(a), "all"); q == "" || q == "+" || q == "?" {
+			a = "~all"
+		}
+		out = append(out, a)
+	case !slices.ContainsFunc(out, func(t string) bool { return strings.HasPrefix(strings.ToLower(t), "redirect=") }):
+		out = append(out, "~all")
+	}
+	return strings.Join(append([]string{fields[0]}, out...), " ")
+}
+
+// spfFix returns FixSPF(record), or "" when it changes nothing but spacing.
+func spfFix(record string) string {
+	if f := FixSPF(record); f != strings.Join(strings.Fields(record), " ") {
+		return f
+	}
+	return ""
+}
+
+// FixDMARC returns the DMARC record with its mechanical problems fixed: a
+// missing or invalid p becomes none, and invalid pct, adkim and aspf tags
+// are dropped so their defaults apply. An empty record gives a minimal one.
+func FixDMARC(record string) string {
+	if strings.TrimSpace(record) == "" {
+		return "v=DMARC1; p=none"
+	}
+	type tag struct{ k, v string }
+	var tags []tag
+	hasP := false
+	for _, part := range strings.Split(record, ";") {
+		k, v, ok := strings.Cut(part, "=")
+		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+		if !ok || k == "" {
+			continue
+		}
+		switch lk := strings.ToLower(k); lk {
+		case "p":
+			hasP = true
+			if lv := strings.ToLower(v); lv != "none" && lv != "quarantine" && lv != "reject" {
+				v = "none"
+			}
+		case "pct":
+			if n, err := strconv.Atoi(v); err != nil || n < 0 || n > 100 {
+				continue
+			}
+		case "adkim", "aspf":
+			if lv := strings.ToLower(v); lv != "r" && lv != "s" {
+				continue
+			}
+		}
+		tags = append(tags, tag{k, v})
+	}
+	if !hasP {
+		// p must follow v.
+		at := min(1, len(tags))
+		tags = slices.Insert(tags, at, tag{"p", "none"})
+	}
+	parts := make([]string, len(tags))
+	for i, t := range tags {
+		parts[i] = t.k + "=" + t.v
+	}
+	return strings.Join(parts, "; ")
+}
+
+// AddSPFInclude returns the SPF record with include:host added before its
+// all or redirect term, or a new record when record is empty. It returns
+// record unchanged when the include is already there.
+func AddSPFInclude(record, host string) string {
+	if strings.TrimSpace(record) == "" {
+		return "v=spf1 include:" + host + " ~all"
+	}
+	fields := strings.Fields(record)
+	at := len(fields)
+	for i, t := range fields[1:] {
+		lower := strings.ToLower(t)
+		if strings.TrimSuffix(strings.TrimLeft(lower, "+-~?"), ".") == "include:"+strings.ToLower(host) {
+			return record
+		}
+		if (isAll(t) || strings.HasPrefix(lower, "redirect=")) && at == len(fields) {
+			at = i + 1
+		}
+	}
+	return strings.Join(slices.Insert(fields, at, "include:"+host), " ")
+}
