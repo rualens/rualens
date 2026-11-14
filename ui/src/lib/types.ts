@@ -559,6 +559,22 @@ export interface Sender extends SenderCounts {
   ip_count: number
   // The busiest IPs, at most 50.
   ips: SenderIP[]
+  // What fails, why, and what to do; empty when nothing fails.
+  explanations: Explanation[]
+}
+
+export type FailureClass = keyof FailureClasses
+
+export interface Explanation {
+  class: FailureClass
+  // Identifies the text, with params to fill it, for translations.
+  code: string
+  params: Record<string, string>
+  title: string
+  text: string
+  link?: string
+  // A DNS record to publish, when the fix is mechanical.
+  record?: { type: string; name: string; value: string }
 }
 
 // A provider or IP range the organization approved, for one domain or all (domain_id null).

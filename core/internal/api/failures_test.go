@@ -54,6 +54,11 @@ func TestFailureClasses(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if _, err := pool.Exec(ctx, `INSERT INTO dns_snapshots (domain_id, record_type, name, records)
+		VALUES ($1, 'spf', '', ARRAY['v=spf1 -all'])`, dom); err != nil {
+		t.Fatal(err)
+	}
+
 	base := "/api/v1/orgs/" + orgID.String()
 	var summary struct {
 		Failures senders.Failures `json:"failures"`
@@ -84,8 +89,10 @@ func TestFailureClasses(t *testing.T) {
 		t.Fatalf("senders: %d %s", code, body)
 	}
 	got := map[string]senders.Failures{}
+	explanations := map[string][]senders.Explanation{}
 	for _, s := range list {
 		got[s.Key] = s.Failures
+		explanations[s.Key] = s.Explanations
 	}
 	want := map[string]senders.Failures{
 		"sendgrid":   {Misconfiguration: 40},
@@ -97,5 +104,15 @@ func TestFailureClasses(t *testing.T) {
 		if got[k] != w {
 			t.Errorf("sender %s failures = %+v, want %+v", k, got[k], w)
 		}
+	}
+	// SendGrid signs for its own domain: set up DKIM, and add its include
+	// to the SPF record from the last DNS check.
+	es := explanations["sendgrid"]
+	if len(es) != 2 || es[0].Code != "dkim_setup" || es[1].Code != "spf_include" || es[1].Record == nil ||
+		es[1].Record.Value != "v=spf1 include:sendgrid.net -all" {
+		t.Errorf("sendgrid explanations = %+v", es)
+	}
+	if es := explanations["192.0.2.13"]; len(es) != 2 || es[0].Code != "forwarding" || es[1].Code != "spoofing" {
+		t.Errorf("explanations of 192.0.2.13 = %+v", es)
 	}
 }

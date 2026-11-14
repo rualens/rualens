@@ -101,6 +101,12 @@ type Sender struct {
 	LastSeen   time.Time `json:"last_seen"`
 	IPCount    int       `json:"ip_count"`
 	IPs        []IP      `json:"ips"`
+	// Explanations tell what fails, why, and what to do.
+	Explanations []Explanation `json:"explanations"`
+
+	// misconfigured lists the domains the sender's misconfigured mail was
+	// sent as.
+	misconfigured map[uuid.UUID]bool
 }
 
 // Filter selects the days and domain of the inventory.
@@ -180,6 +186,9 @@ func Inventory(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter)
 			ips[s.Key] = map[netip.Addr]*IP{}
 		}
 		s.add(x.ip.Counts)
+		if x.ip.Failures.Misconfiguration > 0 {
+			s.misconfigured[x.domainID] = true
+		}
 		if x.first.Before(s.FirstSeen) {
 			s.FirstSeen = x.first
 		}
@@ -195,6 +204,16 @@ func Inventory(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter)
 		}
 	}
 
+	var ids []uuid.UUID
+	for _, s := range byKey {
+		for id := range s.misconfigured {
+			ids = append(ids, id)
+		}
+	}
+	domains, err := loadDomains(ctx, db, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Sender, 0, len(byKey))
 	for key, s := range byKey {
 		for _, ip := range ips[key] {
@@ -206,6 +225,7 @@ func Inventory(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter)
 		s.IPCount = len(s.IPs)
 		s.IPs = s.IPs[:min(len(s.IPs), maxIPs)]
 		s.IsApproved = s.Messages > 0 && s.Approved == s.Messages
+		s.Explanations = explain(s, sortedDomains(domains, s.misconfigured))
 		out = append(out, *s)
 	}
 	slices.SortFunc(out, func(a, b Sender) int {
@@ -228,7 +248,7 @@ func groupKey(provider string, ip IP) string {
 }
 
 func newSender(provider string, ip IP) *Sender {
-	s := &Sender{Key: groupKey(provider, ip)}
+	s := &Sender{Key: groupKey(provider, ip), misconfigured: map[uuid.UUID]bool{}}
 	switch {
 	case provider != "":
 		s.Kind, s.Provider, s.Name = KindProvider, provider, provider
