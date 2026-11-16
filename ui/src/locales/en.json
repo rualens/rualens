@@ -1,0 +1,164 @@
+{
+  "alerts": {
+    "openCount": "{count, plural, one {# open alert} other {# open alerts}}"
+  },
+  "auth": {
+    "signInAgain": "Sign in again",
+    "signingIn": "Signing in…"
+  },
+  "charts": {
+    "dkimAligned": "DKIM aligned",
+    "dmarc": "DMARC",
+    "fail": "Fail",
+    "pass": "Pass",
+    "previousPeriod": "Previous period",
+    "rateLabel": "Line chart of the daily {metric} rate",
+    "ratesLabel": "Line chart of daily DMARC, DKIM and SPF pass rates",
+    "spfAligned": "SPF aligned",
+    "tlsLabel": "Line chart of the daily share of successful TLS sessions",
+    "tlsSuccess": "TLS success",
+    "volumeLabel": "Stacked bar chart of daily messages passing and failing DMARC"
+  },
+  "common": {
+    "apply": "Apply",
+    "breadcrumb": "Breadcrumb",
+    "cancel": "Cancel",
+    "close": "Close",
+    "loading": "Loading…",
+    "moreActions": "More actions"
+  },
+  "copy": {
+    "copied": "Copied",
+    "copy": "Copy",
+    "suggestedRecord": "Suggested record"
+  },
+  "errors": {
+    "authNotConfigured": "Authentication is not configured yet. If the stack just started, wait a few seconds and reload.",
+    "config": "Could not load the configuration.",
+    "network": "Could not reach RuaLens. Check your connection and try again.",
+    "prefix": "Error:",
+    "server": "Something went wrong on the server ({status}). Try again in a moment.",
+    "sessionExpired": "Your session expired. Signing in again…",
+    "unavailable": "RuaLens is not available"
+  },
+  "filters": {
+    "allDomains": "All domains",
+    "domainCount": "{count, plural, one {# domain} other {# domains}}",
+    "domainsLabel": "Domains: {value}",
+    "filterDomains": "Filter domains",
+    "nextMonth": "Next month",
+    "noMatchingDomains": "No matching domains",
+    "periodLabel": "Period: {value}",
+    "pickLastDay": "Pick the last day",
+    "previousMonth": "Previous month"
+  },
+  "format": {
+    "never": "never",
+    "points": "{value} pt",
+    "utc": "{time} UTC"
+  },
+  "language": {
+    "browser": "Same as browser",
+    "saveFailed": "The language applies here but could not be saved to your account."
+  },
+  "nav": {
+    "aggregate": "Aggregate reports",
+    "aggregateShort": "Aggregate",
+    "alerts": "Alerts",
+    "dashboard": "Dashboard",
+    "domains": "Domains",
+    "failure": "Failure reports",
+    "failureShort": "Failure",
+    "group": {
+      "inventory": "Inventory",
+      "reports": "Reports",
+      "setup": "Setup"
+    },
+    "senders": "Senders",
+    "settings": "Settings",
+    "sources": "Sources",
+    "tls": "TLS reports",
+    "tlsShort": "TLS"
+  },
+  "orgSwitcher": {
+    "domains": "{count, plural, one {# domain} other {# domains}}",
+    "label": "Organization: {name}",
+    "organizations": "Organizations",
+    "other": "Other organizations…"
+  },
+  "pagination": {
+    "next": "Next",
+    "previous": "Previous",
+    "range": "{from}–{to} of {total}",
+    "rows": "Rows"
+  },
+  "palette": {
+    "actions": "Actions",
+    "addDomain": "Add domain",
+    "addSource": "Add source: {kind}",
+    "darkTheme": "Dark theme",
+    "domains": "Domains",
+    "empty": "No results",
+    "esc": "Esc",
+    "import": "Import reports",
+    "lightTheme": "Light theme",
+    "pages": "Pages",
+    "placeholder": "Search pages, domains, senders or actions…",
+    "reports": "Reports",
+    "reportsFrom": "Reports from “{reporter}”",
+    "senders": "Senders",
+    "systemTheme": "System theme",
+    "theme": "Theme",
+    "title": "Search and commands"
+  },
+  "period": {
+    "last30": "Last 30 days",
+    "last365": "Last 12 months",
+    "last7": "Last 7 days",
+    "last90": "Last 90 days",
+    "lastDays": "Last {days} days",
+    "lastMonth": "Last month",
+    "thisMonth": "This month"
+  },
+  "result": {
+    "fail": "fail",
+    "pass": "pass"
+  },
+  "roles": {
+    "admin": "Admin",
+    "owner": "Owner",
+    "viewer": "Viewer"
+  },
+  "search": {
+    "label": "Search",
+    "placeholder": "Search…"
+  },
+  "sidebar": {
+    "collapse": "Collapse sidebar",
+    "docs": "Documentation",
+    "expand": "Expand sidebar",
+    "label": "Sidebar",
+    "main": "Main",
+    "menu": "Menu",
+    "openMenu": "Open menu",
+    "openMenuAlerts": "{count, plural, one {Open menu, # open alert} other {Open menu, # open alerts}}"
+  },
+  "table": {
+    "filters": "Filters",
+    "reset": "Reset",
+    "showResults": "Show results",
+    "sort": "Sort",
+    "sortBy": "Sort: {label}"
+  },
+  "theme": {
+    "dark": "Dark",
+    "light": "Light",
+    "system": "System"
+  },
+  "userMenu": {
+    "label": "Account",
+    "language": "Language",
+    "signOut": "Sign out",
+    "theme": "Theme"
+  }
+}

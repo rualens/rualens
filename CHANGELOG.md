@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `GET /orgs/{orgID}/senders/{key}` returns a sender with the domains it sent as and the DKIM (with selector) and SPF results receivers reported for its mail, each marked aligned or not.
 - The domain list API returns each domain's DMARC policy at the last DNS check, when that check ran, and its messages per day over the last 30 days.
 - The aggregate reports API sorts by date, domain, reporter, messages, failed messages or pass rate (`sort`), keeps only reports with failures (`failing=true`, also in the CSV export), and tells for each record whether an approved sender covers it.
+- The UI is translatable: its text comes from catalogs under `ui/src/locales`, numbers and dates follow the language, and the user menu picks the language, saved to the account. English is the only language for now; `docs/translations.md` explains how to add one.
 - Users can choose their language: `GET /me` returns `locale` and `PATCH /me` sets it, or clears it with `null` to follow the browser. `RUALENS_DEFAULT_LOCALE` (default `en`) sets the language of emails to users who have not chosen one.
 - Redesigned the welcome page: full screen, with who sent each invitation and when it expires, each organization's role and number of domains, and a new organization opening on its getting started steps.
 - `GET /me` names who sent each pending invitation and when it expires (`invited_by`, `expires_at`), and counts the domains of each organization (`domains`).

@@ -11,35 +11,44 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
+import { msg, type MessageKey } from './i18n'
+
 export interface NavItem {
   /** Path segment under /o/:orgId; empty for the dashboard. */
   to: string
-  label: string
-  /** Shorter label in the sidebar, where the group gives the context. */
-  short?: string
+  /** The catalog key of its name. */
+  label: MessageKey
+  /** Shorter name in the sidebar, where the group gives the context. */
+  short?: MessageKey
   icon: LucideIcon
   /** Sidebar group; items without one sit at the top. */
-  group?: 'Reports' | 'Inventory' | 'Setup'
+  group?: NavGroup
   /** Uses the global period and domain filters, so links to it carry them. */
   filtered?: boolean
   admin?: boolean
 }
 
+export type NavGroup = 'reports' | 'inventory' | 'setup'
+
+/** The sidebar groups, in order, with the catalog keys of their headings. */
+export const navGroups: { key: NavGroup; label: MessageKey }[] = [
+  { key: 'reports', label: msg('nav.group.reports') },
+  { key: 'inventory', label: msg('nav.group.inventory') },
+  { key: 'setup', label: msg('nav.group.setup') },
+]
+
 export const nav: NavItem[] = [
-  { to: '', filtered: true, label: 'Dashboard', icon: LayoutDashboard },
-  { to: 'alerts', label: 'Alerts', icon: Bell },
-  { to: 'reports', filtered: true, label: 'Aggregate reports', short: 'Aggregate', icon: ScrollText, group: 'Reports' },
-  { to: 'forensic', filtered: true, label: 'Failure reports', short: 'Failure', icon: FileWarning, group: 'Reports' },
-  { to: 'tls', filtered: true, label: 'TLS reports', short: 'TLS', icon: LockKeyhole, group: 'Reports' },
-  { to: 'domains', label: 'Domains', icon: Globe, group: 'Inventory' },
-  { to: 'senders', filtered: true, label: 'Senders', icon: Send, group: 'Inventory' },
-  { to: 'sources', label: 'Sources', icon: Inbox, group: 'Setup' },
-  { to: 'settings', label: 'Settings', icon: Settings, group: 'Setup' },
+  { to: '', filtered: true, label: msg('nav.dashboard'), icon: LayoutDashboard },
+  { to: 'alerts', label: msg('nav.alerts'), icon: Bell },
+  { to: 'reports', filtered: true, label: msg('nav.aggregate'), short: msg('nav.aggregateShort'), icon: ScrollText, group: 'reports' },
+  { to: 'forensic', filtered: true, label: msg('nav.failure'), short: msg('nav.failureShort'), icon: FileWarning, group: 'reports' },
+  { to: 'tls', filtered: true, label: msg('nav.tls'), short: msg('nav.tlsShort'), icon: LockKeyhole, group: 'reports' },
+  { to: 'domains', label: msg('nav.domains'), icon: Globe, group: 'inventory' },
+  { to: 'senders', filtered: true, label: msg('nav.senders'), icon: Send, group: 'inventory' },
+  { to: 'sources', label: msg('nav.sources'), icon: Inbox, group: 'setup' },
+  { to: 'settings', label: msg('nav.settings'), icon: Settings, group: 'setup' },
 ]
 
 export const orgPath = (orgId: string, to: string) => `/o/${orgId}${to ? `/${to}` : ''}`
-
-/** Languages the UI is translated into. */
-export const languages = [{ code: 'en', label: 'English' }]
 
 export const docsUrl = 'https://docs.rualens.app'

@@ -3,6 +3,7 @@ import { Command } from 'cmdk'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { CornerDownLeft, Globe, Inbox, Monitor, Moon, Plus, ScrollText, Search, Send, Sun, Upload, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 
 import { api, qs } from '../lib/api'
@@ -32,6 +33,7 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closes
  * the page's own search field when there is one, and opens the palette otherwise.
  */
 export function CommandPalette() {
+  const { t } = useTranslation()
   const { orgId, base, canAdmin } = useOrg()
   const kinds = useConfig().features.source_kinds as Source['kind'][]
   const f = useFilters()
@@ -91,57 +93,67 @@ export function CommandPalette() {
           aria-describedby={undefined}
           className="fixed top-[12vh] left-1/2 z-50 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-lg bg-surface text-ink shadow-pop outline-none max-sm:top-3"
         >
-          <DialogPrimitive.Title className="sr-only">Search and commands</DialogPrimitive.Title>
+          <DialogPrimitive.Title className="sr-only">{t('palette.title')}</DialogPrimitive.Title>
           <Command loop filter={filter} className="flex max-h-[min(70vh,560px)] flex-col">
             <div className="flex items-center gap-2 border-b border-line px-4">
               <Search className="size-4 shrink-0 text-ink-3" aria-hidden />
               <Command.Input
                 value={query}
                 onValueChange={setQuery}
-                placeholder="Search pages, domains, senders or actions…"
+                placeholder={t('palette.placeholder')}
                 className="h-12 min-w-0 flex-1 bg-transparent text-[15px] text-ink placeholder:text-ink-3 focus:outline-none"
               />
-              <kbd className="rounded border border-line-strong px-1.5 font-mono text-[11px] text-ink-3 max-sm:hidden">Esc</kbd>
+              <kbd className="rounded border border-line-strong px-1.5 font-mono text-[11px] text-ink-3 max-sm:hidden">{t('palette.esc')}</kbd>
             </div>
             <Command.List className="min-h-0 flex-1 overflow-y-auto p-1.5 [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-ink-3">
-              <Command.Empty className="px-4 py-8 text-center text-sm text-ink-3">No results</Command.Empty>
-              <Command.Group heading="Pages">
+              <Command.Empty className="px-4 py-8 text-center text-sm text-ink-3">{t('palette.empty')}</Command.Empty>
+              <Command.Group heading={t('palette.pages')}>
                 {nav
-                  .filter((n) => (!n.admin || canAdmin))
+                  .filter((n) => !n.admin || canAdmin)
                   .map((n) => (
-                    <Item key={n.label} icon={n.icon} value={n.label} onSelect={go(orgPath(orgId, n.to))}>
-                      {n.label}
+                    <Item key={n.to} icon={n.icon} value={t(n.label)} onSelect={go(orgPath(orgId, n.to))}>
+                      {t(n.label)}
                     </Item>
                   ))}
               </Command.Group>
               {canAdmin && (
-                <Command.Group heading="Actions">
-                  <Item icon={Upload} value="Import reports" keywords={['upload', 'files']} onSelect={go(withParam(orgPath(orgId, 'reports'), 'import', '1'))}>
-                    Import reports
+                <Command.Group heading={t('palette.actions')}>
+                  <Item
+                    icon={Upload}
+                    value={t('palette.import')}
+                    keywords={['upload', 'files']}
+                    onSelect={go(withParam(orgPath(orgId, 'reports'), 'import', '1'))}
+                  >
+                    {t('palette.import')}
                   </Item>
-                  <Item icon={Plus} value="Add domain" onSelect={go(withParam(orgPath(orgId, 'domains'), 'add', '1'))}>
-                    Add domain
+                  <Item icon={Plus} value={t('palette.addDomain')} onSelect={go(withParam(orgPath(orgId, 'domains'), 'add', '1'))}>
+                    {t('palette.addDomain')}
                   </Item>
                   {kinds.map((k) => (
-                    <Item key={k} icon={Inbox} value={`Add source: ${sourceKindLabels[k]}`} onSelect={go(withParam(orgPath(orgId, 'sources'), 'add', k))}>
-                      Add source: {sourceKindLabels[k]}
+                    <Item
+                      key={k}
+                      icon={Inbox}
+                      value={t('palette.addSource', { kind: sourceKindLabels[k] })}
+                      onSelect={go(withParam(orgPath(orgId, 'sources'), 'add', k))}
+                    >
+                      {t('palette.addSource', { kind: sourceKindLabels[k] })}
                     </Item>
                   ))}
                 </Command.Group>
               )}
-              <Command.Group heading="Theme">
-                <Item icon={Sun} value="Light theme" onSelect={run(() => setThemePref('light'))}>
-                  Light theme
+              <Command.Group heading={t('palette.theme')}>
+                <Item icon={Sun} value={t('palette.lightTheme')} onSelect={run(() => setThemePref('light'))}>
+                  {t('palette.lightTheme')}
                 </Item>
-                <Item icon={Moon} value="Dark theme" onSelect={run(() => setThemePref('dark'))}>
-                  Dark theme
+                <Item icon={Moon} value={t('palette.darkTheme')} onSelect={run(() => setThemePref('dark'))}>
+                  {t('palette.darkTheme')}
                 </Item>
-                <Item icon={Monitor} value="System theme" onSelect={run(() => setThemePref('system'))}>
-                  System theme
+                <Item icon={Monitor} value={t('palette.systemTheme')} onSelect={run(() => setThemePref('system'))}>
+                  {t('palette.systemTheme')}
                 </Item>
               </Command.Group>
               {!!domains.data?.length && (
-                <Command.Group heading="Domains">
+                <Command.Group heading={t('palette.domains')}>
                   {domains.data.map((d) => (
                     <Item key={d.id} icon={Globe} value={d.name} keywords={['domain']} onSelect={go(orgPath(orgId, `domains/${d.id}`))}>
                       {d.name}
@@ -150,7 +162,7 @@ export function CommandPalette() {
                 </Command.Group>
               )}
               {query.trim() && !!senders.data?.length && (
-                <Command.Group heading="Senders">
+                <Command.Group heading={t('palette.senders')}>
                   {senders.data.slice(0, 200).map((s) => (
                     <Item key={s.key} icon={Send} value={`${s.name} · ${s.key}`} onSelect={go(withParam(orgPath(orgId, 'senders'), 'q', s.name))}>
                       {s.name}
@@ -159,14 +171,14 @@ export function CommandPalette() {
                 </Command.Group>
               )}
               {query.trim() && (
-                <Command.Group heading="Reports" forceMount>
+                <Command.Group heading={t('palette.reports')} forceMount>
                   <Item
                     icon={ScrollText}
-                    value={`Reports from ${query}`}
+                    value={t('palette.reportsFrom', { reporter: query })}
                     forceMount
                     onSelect={go(withParam(orgPath(orgId, 'reports'), 'reporter', query.trim()))}
                   >
-                    Reports from “{query.trim()}”
+                    {t('palette.reportsFrom', { reporter: query.trim() })}
                   </Item>
                 </Command.Group>
               )}

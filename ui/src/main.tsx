@@ -8,7 +8,9 @@ import { BrowserRouter } from 'react-router'
 import App from './App'
 import { Toaster } from './components/ui/sonner'
 import { ApiError, fetchConfig, setUserManager } from './lib/api'
+import { errorMessage } from './lib/errors'
 import { ConfigContext } from './lib/hooks'
+import i18n, { initI18n } from './lib/i18n'
 import { initTheme } from './lib/theme'
 import '@fontsource-variable/geist'
 import '@fontsource-variable/geist-mono'
@@ -29,9 +31,10 @@ const queryClient = new QueryClient({
 })
 
 async function start() {
+  await initI18n()
   const config = await fetchConfig()
   if (!config.oidc.issuer || !config.oidc.client_id) {
-    throw new Error('Authentication is not configured yet. If the stack just started, wait a few seconds and reload.')
+    throw new Error(i18n.t('errors.authNotConfigured'))
   }
   const userManager = new UserManager({
     authority: config.oidc.issuer,
@@ -67,11 +70,10 @@ async function start() {
 }
 
 start().catch((err: unknown) => {
-  const message = err instanceof Error ? err.message : String(err)
   root.render(
     <div style={{ maxWidth: 480, margin: '15vh auto', padding: 16, fontFamily: 'system-ui' }}>
-      <h1 style={{ fontSize: 20 }}>RuaLens is not available</h1>
-      <p>{message}</p>
+      <h1 style={{ fontSize: 20 }}>{i18n.isInitialized ? i18n.t('errors.unavailable') : 'RuaLens is not available'}</h1>
+      <p>{errorMessage(err)}</p>
     </div>,
   )
 })

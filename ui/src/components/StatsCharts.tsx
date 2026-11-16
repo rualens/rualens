@@ -1,24 +1,22 @@
 import type { EChartsCoreOption } from 'echarts/core'
 import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { axisStyle, baseOption, fadedArea, useChartTheme, type ChartTheme } from '../lib/chartTheme'
-import { fmtCompact, fmtNumber, ratio } from '../lib/format'
+import { fmtCompact, fmtDay, fmtNumber, fmtRate, ratio } from '../lib/format'
 import type { TimeseriesPoint } from '../lib/types'
 import { dailyRates, metricName, type RateMetric } from '../lib/rates'
 import { Chart } from './Chart'
 
-const shortDay = (day: string) =>
-  new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-
 function axes(t: ChartTheme, days: string[], percent = false): EChartsCoreOption {
   const a = axisStyle(t)
   return {
-    xAxis: { type: 'category', data: days.map(shortDay), axisLine: a.axisLine, axisTick: a.axisTick, axisLabel: a.axisLabel },
+    xAxis: { type: 'category', data: days.map(fmtDay), axisLine: a.axisLine, axisTick: a.axisTick, axisLabel: a.axisLabel },
     yAxis: {
       type: 'value',
       max: percent ? 100 : undefined,
       splitLine: a.splitLine,
-      axisLabel: { ...a.axisLabel, formatter: percent ? '{value}%' : (v: number) => fmtCompact(v) },
+      axisLabel: { ...a.axisLabel, formatter: percent ? (v: number) => fmtRate(v, 0) : (v: number) => fmtCompact(v) },
     },
   }
 }
@@ -27,6 +25,7 @@ function axes(t: ChartTheme, days: string[], percent = false): EChartsCoreOption
 const noLegend = { legend: { show: false }, grid: { left: 4, right: 12, top: 12, bottom: 4, containLabel: true } }
 
 export function VolumeChart({ data, legend = true }: { data: TimeseriesPoint[]; legend?: boolean }) {
+  const { t: tr } = useTranslation()
   const t = useChartTheme()
   const option = useMemo<EChartsCoreOption>(() => {
     const days = data.map((p) => p.day)
@@ -39,12 +38,12 @@ export function VolumeChart({ data, legend = true }: { data: TimeseriesPoint[]; 
       ...(legend ? {} : noLegend),
       tooltip: { ...(baseOption(t).tooltip as object), axisPointer: { type: 'shadow', shadowStyle: { color: t.grid, opacity: 0.5 } }, valueFormatter: (v: number) => fmtNumber(v) },
       series: [
-        { ...bar, name: 'Pass', data: data.map((p) => p.compliant), itemStyle: item(t.bar) },
-        { ...bar, name: 'Fail', data: data.map((p) => p.messages - p.compliant), itemStyle: item(t.critical) },
+        { ...bar, name: tr('charts.pass'), data: data.map((p) => p.compliant), itemStyle: item(t.bar) },
+        { ...bar, name: tr('charts.fail'), data: data.map((p) => p.messages - p.compliant), itemStyle: item(t.critical) },
       ],
     }
-  }, [data, legend, t])
-  return <Chart option={option} label="Stacked bar chart of daily messages passing and failing DMARC" />
+  }, [data, legend, t, tr])
+  return <Chart option={option} label={tr('charts.volumeLabel')} />
 }
 
 /** ChartMarker marks an event, such as a DNS change, on a day of a chart. */
@@ -71,6 +70,7 @@ export function RatesChart({
   previous?: (number | null)[]
   metric?: RateMetric
 }) {
+  const { t: tr } = useTranslation()
   const t = useChartTheme()
   const option = useMemo<EChartsCoreOption>(() => {
     const days = data.map((p) => p.day)
@@ -88,34 +88,29 @@ export function RatesChart({
       ...axes(t, days, true),
       // With one metric, the panel labels the series.
       ...(metric ? noLegend : {}),
-      tooltip: { ...(baseOption(t).tooltip as object), valueFormatter: (v: number | null) => (v == null ? '–' : `${v}%`) },
+      tooltip: { ...(baseOption(t).tooltip as object), valueFormatter: (v: number | null) => (v == null ? '–' : fmtRate(v)) },
       series: [
         ...(previous
-          ? [{ ...line(t.ink3, 1.5), name: 'Previous period', data: previous, lineStyle: { width: 1.5, color: t.ink3, type: [4, 4] } }]
+          ? [{ ...line(t.ink3, 1.5), name: tr('charts.previousPeriod'), data: previous, lineStyle: { width: 1.5, color: t.ink3, type: [4, 4] } }]
           : []),
         // Days without data are gaps, not 0%.
         ...(metric
           ? []
           : [
-              { ...line(t.ink2, 1.5), name: 'DKIM aligned', data: dailyRates(data, 'dkim') },
-              { ...line(t.ink3, 1.5), name: 'SPF aligned', data: dailyRates(data, 'spf') },
+              { ...line(t.ink2, 1.5), name: tr(metricName.dkim), data: dailyRates(data, 'dkim') },
+              { ...line(t.ink3, 1.5), name: tr(metricName.spf), data: dailyRates(data, 'spf') },
             ]),
         {
           ...line(t.brand, 2),
-          name: metricName[metric ?? 'dmarc'],
+          name: tr(metricName[metric ?? 'dmarc']),
           data: dailyRates(data, metric ?? 'dmarc'),
           areaStyle: fadedArea(t.brand),
           markLine: markLine(t, days, markers),
         },
       ],
     }
-  }, [data, markers, previous, metric, t])
-  return (
-    <Chart
-      option={option}
-      label={metric ? `Line chart of the daily ${metricName[metric]} rate` : 'Line chart of daily DMARC, DKIM and SPF pass rates'}
-    />
-  )
+  }, [data, markers, previous, metric, t, tr])
+  return <Chart option={option} label={metric ? tr('charts.rateLabel', { metric: tr(metricName[metric]) }) : tr('charts.ratesLabel')} />
 }
 
 // markLine draws a dashed vertical line on each marked day of the chart,
@@ -131,7 +126,7 @@ function markLine(t: ChartTheme, days: string[], markers: ChartMarker[]) {
     symbol: 'none',
     lineStyle: { color: t.ink3, type: [2, 3], width: 1 },
     label: { color: t.ink2, fontSize: 11, position: 'insideEndTop', formatter: (p: { name: string }) => p.name },
-    data: [...byDay].map(([day, labels]) => ({ xAxis: shortDay(day), name: [...new Set(labels)].join(', ') })),
+    data: [...byDay].map(([day, labels]) => ({ xAxis: fmtDay(day), name: [...new Set(labels)].join(', ') })),
   }
 }
 
@@ -143,6 +138,7 @@ export interface TLSPoint {
 
 /** TLSRateChart shows the daily share of TLS sessions that succeeded. */
 export function TLSRateChart({ data }: { data: TLSPoint[] }) {
+  const { t: tr } = useTranslation()
   const t = useChartTheme()
   const option = useMemo<EChartsCoreOption>(() => {
     const days = data.map((p) => p.day)
@@ -157,11 +153,11 @@ export function TLSRateChart({ data }: { data: TLSPoint[] }) {
       ...base,
       // Rates near 100% would draw a flat line on a full axis.
       yAxis: { ...(base.yAxis as object), min: Math.max(0, Math.floor((lowest - 5) / 10) * 10) },
-      tooltip: { ...(baseOption(t).tooltip as object), valueFormatter: (v: number | null) => (v == null ? '–' : `${v}%`) },
+      tooltip: { ...(baseOption(t).tooltip as object), valueFormatter: (v: number | null) => (v == null ? '–' : fmtRate(v)) },
       series: [
         {
           type: 'line',
-          name: 'TLS success',
+          name: tr('charts.tlsSuccess'),
           data: rates,
           showSymbol: false,
           symbolSize: 7,
@@ -173,6 +169,6 @@ export function TLSRateChart({ data }: { data: TLSPoint[] }) {
         },
       ],
     }
-  }, [data, t])
-  return <Chart option={option} label="Line chart of the daily share of successful TLS sessions" />
+  }, [data, t, tr])
+  return <Chart option={option} label={tr('charts.tlsLabel')} />
 }

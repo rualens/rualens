@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { Menu, Search as SearchIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Navigate, Outlet } from 'react-router'
 
 import { useOpenAlertCount } from '../lib/alerts'
@@ -29,6 +30,7 @@ function storedCollapsed() {
  * top bar whose menu opens the sidebar as a drawer.
  */
 export function Layout() {
+  const { t } = useTranslation()
   const me = useMe()
   const { org } = useOrg()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -60,13 +62,13 @@ export function Layout() {
         collapsed ? 'lg:grid-cols-[68px_minmax(0,1fr)]' : 'lg:grid-cols-[248px_minmax(0,1fr)]',
       )}
     >
-      <aside className="sticky top-3 hidden h-[calc(100dvh-24px)] overflow-hidden rounded-lg bg-surface lg:block" aria-label="Sidebar">
+      <aside className="sticky top-3 hidden h-[calc(100dvh-24px)] overflow-hidden rounded-lg bg-surface lg:block" aria-label={t('sidebar.label')}>
         <SidebarContent collapsed={collapsed} onToggle={toggle} />
       </aside>
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent side="left" aria-describedby={undefined} className="rounded-r-lg">
-          <SheetTitle className="sr-only">Menu</SheetTitle>
+          <SheetTitle className="sr-only">{t('sidebar.menu')}</SheetTitle>
           <SidebarContent />
         </SheetContent>
       </Sheet>
@@ -76,7 +78,7 @@ export function Layout() {
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
-            aria-label={openAlerts.data ? `Open menu, ${openAlerts.data} open alerts` : 'Open menu'}
+            aria-label={openAlerts.data ? t('sidebar.openMenuAlerts', { count: openAlerts.data }) : t('sidebar.openMenu')}
             className="relative grid size-11 place-items-center rounded-md text-ink-2 hover:bg-surface"
           >
             <Menu className="size-5" aria-hidden />
@@ -89,7 +91,7 @@ export function Layout() {
           <button
             type="button"
             onClick={openSearch}
-            aria-label="Search"
+            aria-label={t('search.label')}
             className="grid size-11 place-items-center rounded-md text-ink-2 hover:bg-surface"
           >
             <SearchIcon className="size-5" aria-hidden />

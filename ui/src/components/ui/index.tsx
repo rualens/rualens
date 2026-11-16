@@ -13,9 +13,11 @@ import {
   XCircle,
 } from 'lucide-react'
 import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 
-import { meterTone } from '../../lib/format'
+import { errorMessage } from '../../lib/errors'
+import { fmtDecimal, fmtRate, meterTone } from '../../lib/format'
 import { useOnNavigate } from '../../lib/navigation'
 import { cn } from '../../lib/utils'
 import { ButtonBase } from './button'
@@ -89,6 +91,7 @@ export function PageHeader({
   secondary?: SecondaryAction[]
   breadcrumb?: Crumb[]
 }) {
+  const { t } = useTranslation()
   const { orgId } = useParams()
   const home = `/o/${orgId}`
   const parent = breadcrumb && breadcrumb.length > 1 ? breadcrumb[breadcrumb.length - 2] : undefined
@@ -96,14 +99,14 @@ export function PageHeader({
     <header className="mb-3 flex flex-wrap items-end justify-between gap-x-5 gap-y-3 px-1 pt-1.5">
       <div className="flex min-w-0 flex-col gap-1.5">
         {breadcrumb && breadcrumb.length > 1 && (
-          <nav aria-label="Breadcrumb" className="text-[13px] text-ink-3">
+          <nav aria-label={t('common.breadcrumb')} className="text-[13px] text-ink-3">
             <Link to={parent?.to ?? home} className="inline-flex items-center gap-1.5 hover:text-ink sm:hidden">
               <ArrowLeft className="size-4" aria-hidden />
               {parent?.label}
             </Link>
             <ol className="hidden flex-wrap items-center gap-1 sm:flex">
               <li className="inline-flex">
-                <Link to={home} aria-label="Dashboard" className="inline-flex hover:text-ink">
+                <Link to={home} aria-label={t('nav.dashboard')} className="inline-flex hover:text-ink">
                   <House className="size-3.5" aria-hidden />
                 </Link>
               </li>
@@ -143,7 +146,7 @@ export function PageHeader({
           {!!secondary?.length && (
             <span className="sm:hidden">
               <Dropdown
-                label="More actions"
+                label={t('common.moreActions')}
                 align="end"
                 triggerClassName="size-11 justify-center rounded-md border border-line-strong bg-surface"
                 trigger={<MoreHorizontal className="size-4" aria-hidden />}
@@ -202,10 +205,11 @@ export function Field({ label, hint, children }: { label: ReactNode; hint?: Reac
 }
 
 /** Spinner shows placeholder lines while content loads; the label is for screen readers. */
-export function Spinner({ label = 'Loading…' }: { label?: string }) {
+export function Spinner({ label }: { label?: string }) {
+  const { t } = useTranslation()
   return (
     <div className="flex flex-col gap-2.5 px-5 py-6" role="status">
-      <span className="sr-only">{label}</span>
+      <span className="sr-only">{label ?? t('common.loading')}</span>
       <Skeleton className="h-4 w-2/5" />
       <Skeleton className="h-4 w-4/5" />
       <Skeleton className="h-4 w-3/5" />
@@ -225,13 +229,13 @@ export function EmptyState({ icon, title, children, action }: { icon?: ReactNode
 }
 
 export function ErrorBox({ error }: { error: unknown }) {
-  const message = error instanceof Error ? error.message : String(error)
+  const { t } = useTranslation()
   return (
     <div role="alert" className="flex items-start gap-2 rounded-md bg-critical-soft p-3 text-sm">
       <XCircle className="mt-0.5 size-4 shrink-0 text-critical" aria-hidden />
       <span>
-        <span className="font-medium text-critical-ink">Error: </span>
-        {message}
+        <span className="font-medium text-critical-ink">{t('errors.prefix')} </span>
+        {errorMessage(error)}
       </span>
     </div>
   )
@@ -280,6 +284,7 @@ export function Delta({
   goodWhenUp?: boolean
   neutral?: boolean
 }) {
+  const { t } = useTranslation()
   if (!Number.isFinite(value)) return null
   const flat = Math.abs(value) < 0.05
   const good = flat || neutral ? null : value > 0 === goodWhenUp
@@ -295,8 +300,7 @@ export function Delta({
     >
       {!flat && <Icon className="size-3" aria-hidden />}
       {flat ? '' : value > 0 ? '+' : '−'}
-      {Math.abs(value).toFixed(1)}
-      {unit === 'pt' ? ' pt' : '%'}
+      {unit === 'pt' ? t('format.points', { value: fmtDecimal(Math.abs(value)) }) : fmtRate(Math.abs(value))}
     </span>
   )
 }
@@ -388,7 +392,10 @@ export function Kpi({
   )
 }
 
-/** CountBadge is a small counter, e.g. of open alerts; it sits next to an icon or label that says what it counts. */
+/**
+ * CountBadge is a small counter, e.g. of open alerts; it sits next to an icon or label that says what it counts.
+ * label is its accessible name, such as "3 open alerts".
+ */
 export function CountBadge({ count, label, className }: { count: number; label?: string; className?: string }) {
   return (
     <span
@@ -396,7 +403,7 @@ export function CountBadge({ count, label, className }: { count: number; label?:
         'num inline-grid h-4.5 min-w-4.5 place-items-center rounded-full bg-critical px-1 text-[11px] leading-none font-semibold text-white',
         className,
       )}
-      aria-label={label ? `${count} ${label}` : undefined}
+      aria-label={label}
     >
       {count > 99 ? '99+' : count}
     </span>
@@ -404,7 +411,8 @@ export function CountBadge({ count, label, className }: { count: number; label?:
 }
 
 export function PassFail({ pass, label }: { pass: boolean; label?: string }) {
-  return <Badge tone={pass ? 'good' : 'critical'}>{label ?? (pass ? 'pass' : 'fail')}</Badge>
+  const { t } = useTranslation()
+  return <Badge tone={pass ? 'good' : 'critical'}>{label ?? (pass ? t('result.pass') : t('result.fail'))}</Badge>
 }
 
 export function Table({ children }: { children: ReactNode }) {
@@ -457,16 +465,15 @@ export function Pagination({
   onChange: (offset: number) => void
   onLimitChange?: (limit: number) => void
 }) {
+  const { t } = useTranslation()
   if (total <= (onLimitChange ? pageSizes[0] : limit)) return null
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-3 text-[12.5px] text-ink-3">
-      <span className="num">
-        {offset + 1}–{Math.min(offset + limit, total)} of {total}
-      </span>
+      <span className="num">{t('pagination.range', { from: offset + 1, to: Math.min(offset + limit, total), total })}</span>
       <div className="flex items-center gap-2">
         {onLimitChange && (
           <label className="flex items-center gap-1.5">
-            <span className="max-sm:sr-only">Rows</span>
+            <span className="max-sm:sr-only">{t('pagination.rows')}</span>
             <Select value={limit} onChange={(e) => onLimitChange(Number(e.target.value))} className="h-8">
               {pageSizes.map((n) => (
                 <option key={n} value={n}>
@@ -477,10 +484,10 @@ export function Pagination({
           </label>
         )}
         <Button size="sm" disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - limit))}>
-          Previous
+          {t('pagination.previous')}
         </Button>
         <Button size="sm" disabled={offset + limit >= total} onClick={() => onChange(offset + limit)}>
-          Next
+          {t('pagination.next')}
         </Button>
       </div>
     </div>

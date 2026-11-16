@@ -1,10 +1,12 @@
 import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useAuth } from 'react-oidc-context'
 import { Navigate, Route, Routes, useLocation } from 'react-router'
 
 import { Layout } from './components/Layout'
 import { ErrorBox, Spinner } from './components/ui'
 import { useMe } from './lib/hooks'
+import { matchLanguage, setLanguage } from './lib/i18n'
 import AlertsPage from './pages/Alerts'
 import DashboardPage from './pages/Dashboard'
 import DomainDetailPage from './pages/DomainDetail'
@@ -21,6 +23,7 @@ import TLSReportDetailPage from './pages/TLSReportDetail'
 import WelcomePage from './pages/Welcome'
 
 export default function App() {
+  const { t, i18n } = useTranslation()
   const auth = useAuth()
   const location = useLocation()
   const isCallback = location.pathname === '/auth/callback'
@@ -36,38 +39,53 @@ export default function App() {
       <div className="mx-auto mt-[15vh] max-w-md space-y-3 px-4">
         <ErrorBox error={auth.error} />
         <button className="text-sm text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current" onClick={() => void auth.signinRedirect()}>
-          Sign in again
+          {t('auth.signInAgain')}
         </button>
       </div>
     )
   }
-  if (!auth.isAuthenticated) return <Spinner label="Signing in…" />
+  if (!auth.isAuthenticated) return <Spinner label={t('auth.signingIn')} />
 
   return (
-    <Routes>
-      <Route path="/" element={<Home />} />
-      <Route path="/auth/callback" element={<Callback />} />
-      <Route path="/welcome" element={<WelcomePage />} />
-      <Route path="/o/:orgId" element={<Layout />}>
-        <Route index element={<DashboardPage />} />
-        <Route path="alerts" element={<AlertsPage />} />
-        <Route path="reports" element={<ReportsPage />} />
-        <Route path="reports/:reportId" element={<ReportDetailPage />} />
-        <Route path="forensic" element={<ForensicPage />} />
-        <Route path="forensic/:reportId" element={<ForensicDetailPage />} />
-        <Route path="tls" element={<TLSPage />} />
-        <Route path="tls/:reportId" element={<TLSReportDetailPage />} />
-        <Route path="domains" element={<DomainsPage />} />
-        <Route path="domains/:domainId" element={<DomainDetailPage />} />
-        <Route path="senders" element={<SendersPage />} />
-        <Route path="sources" element={<SourcesPage />} />
-        <Route path="upload" element={<Navigate to="../reports?import=1" relative="path" replace />} />
-        <Route path="settings/audit-log" element={<AuditLogRedirect />} />
-        <Route path="settings/:section?" element={<SettingsPage />} />
-      </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <>
+      <LanguageSync />
+      {/* A new language remounts the pages, so labels made outside render follow it too. */}
+      <Routes key={i18n.language}>
+        <Route path="/" element={<Home />} />
+        <Route path="/auth/callback" element={<Callback />} />
+        <Route path="/welcome" element={<WelcomePage />} />
+        <Route path="/o/:orgId" element={<Layout />}>
+          <Route index element={<DashboardPage />} />
+          <Route path="alerts" element={<AlertsPage />} />
+          <Route path="reports" element={<ReportsPage />} />
+          <Route path="reports/:reportId" element={<ReportDetailPage />} />
+          <Route path="forensic" element={<ForensicPage />} />
+          <Route path="forensic/:reportId" element={<ForensicDetailPage />} />
+          <Route path="tls" element={<TLSPage />} />
+          <Route path="tls/:reportId" element={<TLSReportDetailPage />} />
+          <Route path="domains" element={<DomainsPage />} />
+          <Route path="domains/:domainId" element={<DomainDetailPage />} />
+          <Route path="senders" element={<SendersPage />} />
+          <Route path="sources" element={<SourcesPage />} />
+          <Route path="upload" element={<Navigate to="../reports?import=1" relative="path" replace />} />
+          <Route path="settings/audit-log" element={<AuditLogRedirect />} />
+          <Route path="settings/:section?" element={<SettingsPage />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </>
   )
+}
+
+/** LanguageSync applies the language the user chose, once /me says which. */
+function LanguageSync() {
+  const me = useMe()
+  const { i18n } = useTranslation()
+  const chosen = matchLanguage(me.data?.user.locale)
+  useEffect(() => {
+    if (chosen && chosen !== i18n.language) void setLanguage(chosen)
+  }, [chosen, i18n.language])
+  return null
 }
 
 /** Callback resumes navigation where the login started. */

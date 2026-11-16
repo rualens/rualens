@@ -1,6 +1,7 @@
 import { XIcon } from 'lucide-react'
 import { Dialog as SheetPrimitive } from 'radix-ui'
 import type { ComponentProps } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { cn } from '../../lib/utils'
 
@@ -48,6 +49,7 @@ export function SheetHeader({
   icon?: React.ReactNode
   children?: React.ReactNode
 }) {
+  const { t } = useTranslation()
   return (
     <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
       {icon}
@@ -60,7 +62,7 @@ export function SheetHeader({
         )}
         {children}
       </div>
-      <SheetPrimitive.Close className="grid size-8 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:size-11" aria-label="Close">
+      <SheetPrimitive.Close className="grid size-8 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:size-11" aria-label={t('common.close')}>
         <XIcon className="size-4" />
       </SheetPrimitive.Close>
     </div>

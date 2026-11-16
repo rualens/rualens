@@ -1,9 +1,11 @@
 import { isoDay } from './format'
+import i18n, { localized, msg, type MessageKey } from './i18n'
 
 /** A preset period: the last N days up to today, or a calendar month. */
 export interface PeriodPreset {
   key: string
-  label: string
+  /** The catalog key of its name. */
+  label: MessageKey
   range: () => [string, string]
 }
 
@@ -20,12 +22,12 @@ const monthStart = (offset: number) => {
 }
 
 export const periodPresets: PeriodPreset[] = [
-  { key: '7', label: 'Last 7 days', range: lastDays(7) },
-  { key: '30', label: 'Last 30 days', range: lastDays(30) },
-  { key: '90', label: 'Last 90 days', range: lastDays(90) },
-  { key: 'this-month', label: 'This month', range: () => [isoDay(monthStart(0)), isoDay(today())] },
-  { key: 'last-month', label: 'Last month', range: () => [isoDay(monthStart(-1)), isoDay(addDays(monthStart(0), -1))] },
-  { key: '365', label: 'Last 12 months', range: lastDays(365) },
+  { key: '7', label: msg('period.last7'), range: lastDays(7) },
+  { key: '30', label: msg('period.last30'), range: lastDays(30) },
+  { key: '90', label: msg('period.last90'), range: lastDays(90) },
+  { key: 'this-month', label: msg('period.thisMonth'), range: () => [isoDay(monthStart(0)), isoDay(today())] },
+  { key: 'last-month', label: msg('period.lastMonth'), range: () => [isoDay(monthStart(-1)), isoDay(addDays(monthStart(0), -1))] },
+  { key: '365', label: msg('period.last365'), range: lastDays(365) },
 ]
 
 export const defaultPeriod = '30'
@@ -40,6 +42,7 @@ export interface Period {
   key: string
   from: string
   to: string
+  /** The name in the current language. */
   label: string
 }
 
@@ -55,12 +58,12 @@ export function parsePeriod(params: URLSearchParams, fallback = defaultPeriod): 
   const preset = periodPresets.find((p) => p.key === key)
   if (preset) {
     const [f, t] = preset.range()
-    return { key: preset.key, from: f, to: t, label: preset.label }
+    return { key: preset.key, from: f, to: t, label: i18n.t(preset.label) }
   }
   const days = Number(key)
   if (Number.isInteger(days) && days > 0 && days <= 1100) {
     const [f, t] = lastDays(days)()
-    return { key: String(days), from: f, to: t, label: `Last ${days} days` }
+    return { key: String(days), from: f, to: t, label: i18n.t('period.lastDays', { days }) }
   }
   return parsePeriod(new URLSearchParams())
 }
@@ -76,14 +79,14 @@ export function previousRange(from: string, to: string): [string, string] {
 export const periodDays = (from: string, to: string) =>
   Math.round((new Date(`${to}T00:00:00Z`).getTime() - new Date(`${from}T00:00:00Z`).getTime()) / 86_400_000) + 1
 
-const dayFmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-const dayYearFmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+const dayFmt = localized((l) => new Intl.DateTimeFormat(l, { month: 'short', day: 'numeric', timeZone: 'UTC' }))
+const dayYearFmt = localized((l) => new Intl.DateTimeFormat(l, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }))
 
 /** rangeLabel shows a custom range compactly, with the year once when both days share it. */
 export function rangeLabel(from: string, to: string): string {
   const f = new Date(`${from}T00:00:00Z`)
   const t = new Date(`${to}T00:00:00Z`)
-  if (from === to) return dayYearFmt.format(f)
+  if (from === to) return dayYearFmt().format(f)
   const sameYear = f.getUTCFullYear() === t.getUTCFullYear()
-  return `${(sameYear ? dayFmt : dayYearFmt).format(f)} – ${dayYearFmt.format(t)}`
+  return `${(sameYear ? dayFmt() : dayYearFmt()).format(f)} – ${dayYearFmt().format(t)}`
 }

@@ -2,6 +2,7 @@ import { useTable, type ColumnDef, type Row, type RowData, type SortingState } f
 import clsx from 'clsx'
 import { ArrowDown, ArrowDownUp, ArrowUp, Search, SlidersHorizontal } from 'lucide-react'
 import { Fragment, useState, type MouseEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 
 import { tableFeaturesSet, type TableFeatures } from '../lib/table'
@@ -209,6 +210,7 @@ export function ListToolbar({
   onReset?: () => void
   sort?: { options: SortOption[]; value: SortingState; onChange: (s: SortingState) => void }
 }) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const same = (a: SortingState, b: SortingState) => a.length === b.length && a.every((x, i) => x.id === b[i].id && x.desc === b[i].desc)
   const current = sort?.options.find((o) => same(o.sorting, sort.value)) ?? sort?.options[0]
@@ -222,12 +224,12 @@ export function ListToolbar({
         <div className="sticky top-(--topbar-h) z-10 -mx-1 mb-2 flex gap-2 bg-bg px-1 pt-1 pb-2 sm:hidden">
           {sort && current && (
             <Dropdown
-              label="Sort"
+              label={t('table.sort')}
               triggerClassName="h-11 flex-1 justify-center rounded-full border border-line-strong bg-surface px-3 font-medium"
               trigger={
                 <>
                   <ArrowDownUp className="size-4 shrink-0" aria-hidden />
-                  <span className="truncate">Sort: {current.label}</span>
+                  <span className="truncate">{t('table.sortBy', { label: current.label })}</span>
                 </>
               }
             >
@@ -242,7 +244,7 @@ export function ListToolbar({
           )}
           <Button onClick={() => setOpen(true)} className="h-11 flex-1 rounded-full">
             <SlidersHorizontal aria-hidden />
-            Filters
+            {t('table.filters')}
             {active > 0 && (
               <span className="num grid h-4.5 min-w-4.5 place-items-center rounded-full bg-ink px-1 text-[11px] text-accent-ink">
                 {active}
@@ -254,19 +256,19 @@ export function ListToolbar({
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="bottom">
           <div className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-line-strong" aria-hidden />
-          <SheetHeader title="Filters" />
-          <SheetBody className="flex flex-col gap-3 [&_button[aria-label^='Domains'],&_button[aria-label^='Period']]:w-full [&_select]:w-full [&_select]:max-w-none">
+          <SheetHeader title={t('table.filters')} />
+          <SheetBody className="flex flex-col gap-3 [&_button[data-filter]]:w-full [&_select]:w-full [&_select]:max-w-none">
             {search}
             {children}
           </SheetBody>
           <SheetFooter className="flex-nowrap pb-[max(12px,env(safe-area-inset-bottom))]">
             {onReset && (
               <Button variant="ghost" onClick={onReset}>
-                Reset
+                {t('table.reset')}
               </Button>
             )}
             <Button variant="primary" className="flex-1" onClick={() => setOpen(false)}>
-              Show results
+              {t('table.showResults')}
             </Button>
           </SheetFooter>
         </SheetContent>

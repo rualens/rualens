@@ -58,8 +58,10 @@ The simplest loop runs the dependencies and Zitadel in Docker, and the core and 
 
 ```sh
 cd core && make lint test
-cd ui && pnpm lint && pnpm build
+cd ui && pnpm lint && pnpm i18n:check && pnpm build
 ```
+
+UI text lives in translation catalogs; see [translations.md](translations.md).
 
 ## Database migrations
 

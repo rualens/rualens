@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Check, ImageUp, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { api } from '../../lib/api'
@@ -241,6 +242,7 @@ function ChartPreview({ color }: { color: string }) {
 }
 
 function Defaults() {
+  const { t } = useTranslation()
   const { org, canAdmin } = useOrg()
   const [period, setPeriod] = useState(org!.default_period)
   const [week, setWeek] = useState(org!.week_start)
@@ -261,7 +263,7 @@ function Defaults() {
             <Select className="w-full" value={period} onChange={(e) => setPeriod(e.target.value)} disabled={!canAdmin}>
               {periodPresets.map((p) => (
                 <option key={p.key} value={p.key}>
-                  {p.label}
+                  {t(p.label)}
                 </option>
               ))}
             </Select>
