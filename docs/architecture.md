@@ -70,7 +70,7 @@ In the same transaction, `tls_daily_stats` is incremented by day, domain, policy
 
 ## Data retention
 
-Each organization sets how long it keeps aggregate and TLS reports (by the end of the period they cover), failure reports (by arrival), original payloads, the `daily_stats` and `tls_daily_stats` rollups and audit events; unset keeps data forever. The original payload can go before the parsed report, which then keeps a NULL `raw`, and `/reports/{reportID}/raw` answers 410 Gone. Dropping reports leaves `daily_stats` untouched, so charts and trends keep their history unless the rollup has its own limit.
+Each organization sets how long it keeps aggregate and TLS reports (by the end of the period they cover), failure reports (by arrival), original payloads, the `daily_stats` and `tls_daily_stats` rollups and audit events; unset keeps data forever. New organizations start from the `RUALENS_RETENTION_*_DAYS` defaults, a year for every kind unless configured. The original payload can go before the parsed report, which then keeps a NULL `raw`, and `/reports/{reportID}/raw` answers 410 Gone. Dropping reports leaves `daily_stats` untouched, so charts and trends keep their history unless the rollup has its own limit.
 
 The scheduler claims organizations with any limit set once a day through `retention_next_at` and queues a `retention:purge` task. The worker deletes expired rows in batches of 1000, so a purge never holds long locks. Saving the settings makes the next purge due at once.
 

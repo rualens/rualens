@@ -83,14 +83,25 @@ func TestLoadSMTP(t *testing.T) {
 }
 
 func TestLoadRetention(t *testing.T) {
-	t.Setenv("RUALENS_RETENTION_AGGREGATE_DAYS", "365")
-	t.Setenv("RUALENS_RETENTION_RAW_DAYS", "0")
+	// Unset: every kind of data is kept a year.
 	s, err := loadRetention()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.AggregateDays == nil || *s.AggregateDays != 365 || s.RawDays != nil || s.ForensicDays != nil ||
-		s.AuditDays == nil || *s.AuditDays != 365 {
+	for name, v := range map[string]*int{"aggregate": s.AggregateDays, "forensic": s.ForensicDays, "raw": s.RawDays,
+		"stats": s.StatsDays, "audit": s.AuditDays} {
+		if v == nil || *v != 365 {
+			t.Errorf("default %s days = %v, want 365", name, v)
+		}
+	}
+
+	t.Setenv("RUALENS_RETENTION_AGGREGATE_DAYS", "730")
+	t.Setenv("RUALENS_RETENTION_RAW_DAYS", "0")
+	if s, err = loadRetention(); err != nil {
+		t.Fatal(err)
+	}
+	if s.AggregateDays == nil || *s.AggregateDays != 730 || s.RawDays != nil || s.ForensicDays == nil ||
+		*s.ForensicDays != 365 || s.AuditDays == nil || *s.AuditDays != 365 {
 		t.Errorf("loadRetention = %+v", s)
 	}
 	t.Setenv("RUALENS_RETENTION_AUDIT_DAYS", "0")

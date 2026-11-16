@@ -215,16 +215,17 @@ func Load() (*Config, error) {
 	return c, nil
 }
 
-// loadRetention reads the retention defaults; unset or 0 keeps data forever.
+// defaultRetentionDays is how long new organizations keep each kind of data
+// unless the variable is set.
+const defaultRetentionDays = 365
+
+// loadRetention reads the retention defaults of new organizations: unset
+// keeps data a year, 0 keeps it forever.
 func loadRetention() (retention.Settings, error) {
 	days := func(key string) (*int, error) {
 		v := os.Getenv(key)
 		if v == "" {
-			// The audit log is kept a year unless set otherwise.
-			if key == "RUALENS_RETENTION_AUDIT_DAYS" {
-				return new(365), nil
-			}
-			return nil, nil
+			return new(defaultRetentionDays), nil
 		}
 		n, err := strconv.Atoi(v)
 		if err != nil {

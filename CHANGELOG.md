@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- New organizations keep every kind of data for one year by default instead of forever: each `RUALENS_RETENTION_*_DAYS` variable now defaults to `365`, and `0` still keeps data forever. Existing organizations keep their settings.
 - New look: a neutral grey canvas with white panels, black and white for actions and green, red and amber only for data and status, a redesigned dark theme, and the Geist and Geist Mono fonts, now bundled instead of relying on system fonts.
 - Dialogs, menus and controls are rebuilt on accessible components (focus trap, Escape, focus return): dialogs open as full-height sheets on phones, touch targets are at least 44 px, pass-rate meters are colored by threshold, status pills use soft backgrounds, and loading shows placeholders instead of spinners.
 - Charts are restyled: the DMARC pass rate is drawn in the brand color over a faded area with DKIM and SPF as neutral lines, failed messages stand out in red on grey volume bars, the grid is lighter, and tooltips open on tap on touch screens.
