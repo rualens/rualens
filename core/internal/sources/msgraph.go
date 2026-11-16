@@ -48,6 +48,9 @@ type GraphConfig struct {
 	MarkRead bool `json:"mark_read,omitempty"`
 	// DeleteNonReports moves messages without any report to Deleted Items.
 	DeleteNonReports bool `json:"delete_non_reports,omitempty"`
+	// DeleteProcessed moves every message read to Deleted Items once it is
+	// imported, except invalid ones.
+	DeleteProcessed bool `json:"delete_processed,omitempty"`
 }
 
 type graphState struct {
@@ -126,7 +129,7 @@ func validateGraph(config json.RawMessage) error {
 	if cfg.MoveTo != "" && strings.EqualFold(cfg.MoveTo, cfg.Folder) {
 		return errors.New("move_to must differ from folder")
 	}
-	return nil
+	return validateDeleteProcessed(cfg.DeleteProcessed, cfg.MarkRead, cfg.MoveTo, cfg.DeleteNonReports)
 }
 
 type graphConnector struct {
@@ -450,7 +453,7 @@ func (c *graphConnector) process(ctx context.Context, id, moveTo string, handle 
 	if err != nil {
 		return err
 	}
-	deleting := res == ResultNoReport && c.cfg.DeleteNonReports
+	deleting := deletes(res, c.cfg.DeleteProcessed, c.cfg.DeleteNonReports)
 	// Mark first: a moved message gets a new id.
 	if c.cfg.MarkRead && !deleting {
 		if err := c.do(ctx, http.MethodPatch, msgURL, map[string]bool{"isRead": true}, nil); err != nil {
@@ -458,7 +461,7 @@ func (c *graphConnector) process(ctx context.Context, id, moveTo string, handle 
 		}
 	}
 	switch {
-	case res == ResultReport:
+	case res == ResultReport && !deleting:
 		if moveTo != "" {
 			if err := c.do(ctx, http.MethodPost, msgURL+"/move", map[string]string{"destinationId": moveTo}, nil); err != nil {
 				return fmt.Errorf("move message: %w", err)

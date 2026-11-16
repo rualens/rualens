@@ -8,12 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Sources can delete every processed message once its reports are stored (`delete_processed`), so a mailbox used only for DMARC reports stays empty. Unreadable reports and messages whose import failed stay in place.
 - New failing sender alerts and their webhook payloads include the DKIM and SPF results of the failing messages: the authenticated domain, the result, whether it aligns with the From domain, and how many messages.
 - The API filters lists and statistics by several domains at once: `domain_id` can repeat or list IDs separated by commas.
 - Approve a reverse DNS group at once: every server whose reverse DNS is that domain or a subdomain of it counts as approved, including servers seen later (`ptr_domain` in the approved senders API).
 
 ### Changed
 
+- New sources are checked once a day by default instead of every 15 minutes.
 - New organizations keep every kind of data for one year by default instead of forever: each `RUALENS_RETENTION_*_DAYS` variable now defaults to `365`, and `0` still keeps data forever. Existing organizations keep their settings.
 - The new failing sender alert ignores approved senders: mail an IP sends for a domain it is approved for, by provider, IP range or reverse DNS domain, no longer raises it.
 - New look: a neutral grey canvas with white panels, black and white for actions and green, red and amber only for data and status, a redesigned dark theme, and the Geist and Geist Mono fonts, now bundled instead of relying on system fonts.

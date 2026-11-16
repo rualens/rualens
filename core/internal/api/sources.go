@@ -33,6 +33,10 @@ type source struct {
 	CreatedAt           time.Time       `json:"created_at"`
 }
 
+// defaultPollInterval is how often a new source is checked, in seconds,
+// unless set: DMARC reports arrive about once a day.
+const defaultPollInterval = 86400
+
 const sourceColumns = `id, name, kind, config, secret IS NOT NULL, enabled, poll_interval_seconds,
 	next_poll_at, running_since IS NOT NULL, last_run_at, last_success_at, last_status, last_error, needs_reconnect, created_at`
 
@@ -104,7 +108,7 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) error {
 	if err := s.sources.Validate(in.Kind, in.Config, in.Secret); err != nil {
 		return badRequest("%v", err)
 	}
-	enabled, interval := true, 900
+	enabled, interval := true, defaultPollInterval
 	if in.Enabled != nil {
 		enabled = *in.Enabled
 	}

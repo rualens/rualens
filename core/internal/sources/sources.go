@@ -5,6 +5,7 @@ package sources
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 )
@@ -31,6 +32,22 @@ const (
 	// reply.
 	ResultNoReport
 )
+
+// deletes tells whether a handled message is deleted: every message read
+// with deleteProcessed, except invalid ones kept for inspection, or messages
+// without a report with deleteNonReports.
+func deletes(res Result, deleteProcessed, deleteNonReports bool) bool {
+	return deleteProcessed && res != ResultInvalid || deleteNonReports && res == ResultNoReport
+}
+
+// validateDeleteProcessed refuses the options that would act on messages
+// delete_processed removes anyway.
+func validateDeleteProcessed(deleteProcessed, markRead bool, moveTo string, deleteNonReports bool) error {
+	if deleteProcessed && (markRead || moveTo != "" || deleteNonReports) {
+		return errors.New("delete_processed cannot be combined with mark_read, move_to or delete_non_reports")
+	}
+	return nil
+}
 
 // Handler processes a message. Returning an error aborts the fetch; the
 // connector then persists progress up to the last successful message.

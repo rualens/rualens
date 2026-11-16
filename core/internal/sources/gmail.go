@@ -35,6 +35,9 @@ type GmailConfig struct {
 	MarkRead bool `json:"mark_read,omitempty"`
 	// DeleteNonReports moves messages without any report to the Trash.
 	DeleteNonReports bool `json:"delete_non_reports,omitempty"`
+	// DeleteProcessed moves every message read to the Trash once it is
+	// imported, except invalid ones.
+	DeleteProcessed bool `json:"delete_processed,omitempty"`
 }
 
 type gmailState struct {
@@ -94,7 +97,7 @@ func validateGmail(config json.RawMessage) error {
 	if cfg.MoveTo != "" && strings.EqualFold(cfg.MoveTo, cfg.Label) {
 		return errors.New("move_to must differ from label")
 	}
-	return nil
+	return validateDeleteProcessed(cfg.DeleteProcessed, cfg.MarkRead, cfg.MoveTo, cfg.DeleteNonReports)
 }
 
 type gmailConnector struct {
@@ -411,7 +414,7 @@ func (c *gmailConnector) process(ctx context.Context, id, labelID, moveTo string
 		return err
 	}
 
-	if res == ResultNoReport && c.cfg.DeleteNonReports {
+	if deletes(res, c.cfg.DeleteProcessed, c.cfg.DeleteNonReports) {
 		if err := c.do(ctx, http.MethodPost, path+"/trash", nil, nil); err != nil && !isGmailStatus(err, http.StatusNotFound) {
 			return fmt.Errorf("trash message: %w", err)
 		}

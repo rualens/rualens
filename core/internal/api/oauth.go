@@ -261,7 +261,7 @@ func (s *Server) completeOAuth(ctx context.Context, r *http.Request, f *oauthFlo
 	if err != nil {
 		return uuid.Nil, err
 	}
-	interval := 900
+	interval := defaultPollInterval
 	if f.pollInterval != nil {
 		interval = *f.pollInterval
 	}

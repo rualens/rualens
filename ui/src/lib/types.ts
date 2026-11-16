@@ -173,6 +173,9 @@ export interface IMAPConfig {
   move_to?: string
   mark_read?: boolean
   delete_non_reports?: boolean
+  // Deletes every message read once imported, except unreadable reports;
+  // excludes move_to, mark_read and delete_non_reports.
+  delete_processed?: boolean
   skip_tls_verify?: boolean
 }
 
@@ -185,6 +188,8 @@ export interface GraphConfig {
   mark_read?: boolean
   // Moves messages without reports to Deleted Items.
   delete_non_reports?: boolean
+  // Moves every message read to Deleted Items once imported.
+  delete_processed?: boolean
 }
 
 export interface GmailConfig {
@@ -195,6 +200,8 @@ export interface GmailConfig {
   mark_read?: boolean
   // Moves messages without reports to the Trash.
   delete_non_reports?: boolean
+  // Moves every message read to the Trash once imported.
+  delete_processed?: boolean
 }
 
 interface SourceBase {

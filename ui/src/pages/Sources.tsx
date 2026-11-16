@@ -342,7 +342,7 @@ function IMAPSourceModal({ source, onClose }: { source: IMAPSource | null; onClo
   const [enabled, setEnabled] = useState(source?.enabled ?? true)
   // Once created, further submits update the same source.
   const [saved, setSaved] = useState<IMAPSource | null>(source)
-  const [intervalMin, setIntervalMin] = useState(Math.round((source?.poll_interval_seconds ?? 900) / 60))
+  const [intervalMin, setIntervalMin] = useState(Math.round((source?.poll_interval_seconds ?? 86400) / 60))
   const [testResult, setTestResult] = useState<{ ok: boolean; error?: string } | null>(null)
 
   const set = <K extends keyof IMAPConfig>(k: K, v: IMAPConfig[K]) => setCfg((c) => ({ ...c, [k]: v }))
@@ -509,7 +509,7 @@ function OAuthSourceModal({
   const [name, setName] = useState(source?.name ?? '')
   const [cfg, setCfg] = useState<OAuthConfig>({ ...oauthDefaults[kind], ...source?.config })
   const [enabled, setEnabled] = useState(source?.enabled ?? true)
-  const [intervalMin, setIntervalMin] = useState(Math.round((source?.poll_interval_seconds ?? 900) / 60))
+  const [intervalMin, setIntervalMin] = useState(Math.round((source?.poll_interval_seconds ?? 86400) / 60))
   const [testResult, setTestResult] = useState<{ ok: boolean; error?: string } | null>(null)
 
   const set = <K extends keyof OAuthConfig>(k: K, v: OAuthConfig[K]) => setCfg((c) => ({ ...c, [k]: v }))

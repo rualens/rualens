@@ -145,7 +145,11 @@ A Gmail source reads one label (`INBOX` by default). To pick reports out of a bu
 
 When adding the source, leave the mailbox empty to read the mailbox of the account you sign in with, or enter a shared mailbox that account has full access to. The folder is a path such as `Inbox/DMARC`; `Inbox` and the other standard folders work whatever the mailbox language. A folder to move processed messages to is created if missing.
 
-For every source, IMAP or Microsoft 365, only messages that contain a report are moved. With "mark processed messages as read", every message RuaLens has handled is marked as read. Messages without any report (bounces, replies, newsletters) stay where they are unless "delete messages without reports" is on; on Microsoft 365 they go to Deleted Items. A message holding a report that cannot be read is never moved or deleted, so it can be inspected. When a provider revokes the authorization (password change, consent withdrawn, token expired), the source shows an error and must be reconnected from the Sources page.
+For every source, IMAP, Gmail or Microsoft 365, only messages that contain a report are moved. With "mark processed messages as read", every message RuaLens has handled is marked as read. Messages without any report (bounces, replies, newsletters) stay where they are unless "delete messages without reports" is on; Gmail moves them to the Trash and Microsoft 365 to Deleted Items.
+
+A mailbox used only for reports can stay empty with "delete processed messages" (`delete_processed`): every message RuaLens has read, with or without a report, is deleted once its reports are stored, never before, so a failed import leaves it in place for the next check. It replaces the options above and cannot be combined with them.
+
+A message holding a report that cannot be read is never moved or deleted, so it can be inspected. New sources are checked once a day unless another interval is set, since receivers send aggregate reports daily. When a provider revokes the authorization (password change, consent withdrawn, token expired), the source shows an error and must be reconnected from the Sources page.
 
 ## Backups
 

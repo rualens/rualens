@@ -35,6 +35,9 @@ type IMAPConfig struct {
 	MarkRead bool `json:"mark_read,omitempty"`
 	// DeleteNonReports deletes messages without any report.
 	DeleteNonReports bool `json:"delete_non_reports,omitempty"`
+	// DeleteProcessed deletes every message read once it is imported,
+	// except invalid ones.
+	DeleteProcessed bool `json:"delete_processed,omitempty"`
 	// SkipTLSVerify disables certificate verification (self-signed servers).
 	SkipTLSVerify bool `json:"skip_tls_verify,omitempty"`
 }
@@ -99,7 +102,7 @@ func validateIMAP(config, secret json.RawMessage) error {
 	case cfg.MoveTo != "" && cfg.MoveTo == cfg.Folder:
 		return errors.New("move_to must differ from folder")
 	}
-	return nil
+	return validateDeleteProcessed(cfg.DeleteProcessed, cfg.MarkRead, cfg.MoveTo, cfg.DeleteNonReports)
 }
 
 func newIMAP(config, secret json.RawMessage) (*imapConnector, error) {
@@ -247,27 +250,27 @@ func (c *imapConnector) Fetch(ctx context.Context, rawState json.RawMessage, han
 			byUID[m.UID] = m.FindBodySection(section)
 		}
 
-		var handled, reports, others []imap.UID
+		var handled, reports, deleted []imap.UID
 		for _, uid := range batch {
 			data, ok := byUID[uid]
 			if ok {
 				res, err := handle(ctx, Message{ID: strconv.FormatUint(uint64(uid), 10), Data: data})
 				if err != nil {
-					_ = c.apply(client, handled, reports, others)
+					_ = c.apply(client, handled, reports, deleted)
 					return save(), err
 				}
 				handled = append(handled, uid)
-				switch res {
-				case ResultReport:
+				switch {
+				case deletes(res, c.cfg.DeleteProcessed, c.cfg.DeleteNonReports):
+					deleted = append(deleted, uid)
+				case res == ResultReport:
 					reports = append(reports, uid)
-				case ResultNoReport:
-					others = append(others, uid)
 				}
 			}
 			// Messages deleted concurrently are skipped as well.
 			state.LastUID = uint32(uid)
 		}
-		if err := c.apply(client, handled, reports, others); err != nil {
+		if err := c.apply(client, handled, reports, deleted); err != nil {
 			return save(), err
 		}
 	}
@@ -276,8 +279,8 @@ func (c *imapConnector) Fetch(ctx context.Context, rawState json.RawMessage, han
 }
 
 // apply marks the handled messages as read, moves the messages with reports
-// and deletes the messages without, as configured.
-func (c *imapConnector) apply(client *imapclient.Client, handled, reports, others []imap.UID) error {
+// and deletes the others to delete, as configured.
+func (c *imapConnector) apply(client *imapclient.Client, handled, reports, deleted []imap.UID) error {
 	if len(handled) > 0 && c.cfg.MarkRead {
 		store := &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagSeen}}
 		if err := client.Store(imap.UIDSetNum(handled...), store, nil).Close(); err != nil {
@@ -289,8 +292,8 @@ func (c *imapConnector) apply(client *imapclient.Client, handled, reports, other
 			return fmt.Errorf("move messages to %q: %w", c.cfg.MoveTo, err)
 		}
 	}
-	if len(others) > 0 && c.cfg.DeleteNonReports {
-		uids := imap.UIDSetNum(others...)
+	if len(deleted) > 0 {
+		uids := imap.UIDSetNum(deleted...)
 		store := &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}}
 		if err := client.Store(uids, store, nil).Close(); err != nil {
 			return fmt.Errorf("delete messages: %w", err)
