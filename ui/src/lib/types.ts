@@ -352,6 +352,13 @@ export interface AlertRule {
 
 export type AlertState = 'open' | 'resolved'
 
+/** A notification sent for an alert: the state notified, when, and the channels it went to. */
+export interface AlertNotification {
+  state: AlertState
+  at: string
+  channels: string[]
+}
+
 export interface Alert {
   id: string
   type: string
@@ -362,6 +369,8 @@ export interface Alert {
   state: AlertState
   opened_at: string
   resolved_at: string | null
+  /** Oldest first; empty when no channel was notified. */
+  notifications: AlertNotification[]
 }
 
 /** A DKIM or SPF result reported for a sender's failing messages. */
@@ -385,6 +394,8 @@ export interface NewSenderDetails {
   asn: number | null
   as_org: string
   country: string
+  /** The sender the IP belongs to on the senders page; absent on older alerts. */
+  sender_key?: string
   /** Absent on alerts raised before authentication results were recorded. */
   dkim?: AuthResult[]
   spf?: AuthResult[]

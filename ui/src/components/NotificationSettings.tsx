@@ -8,6 +8,7 @@ import { alertDescriptions, alertParams, alertTypeLabel } from '../lib/alerts'
 import { api } from '../lib/api'
 import { fmtRelative } from '../lib/format'
 import { useConfig, useOrg } from '../lib/hooks'
+import { useDialogParam } from '../lib/navigation'
 import type { AlertRule, ChannelTestResult, NotificationChannel, SavedNotificationChannel } from '../lib/types'
 import { CopyButton } from './CopyButton'
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, Field, Input, Modal, Spinner, Table, Td, Th } from './ui'
@@ -399,10 +400,12 @@ function ChannelModal({ channel, onClose }: { channel: NotificationChannel | nul
 }
 
 export function AlertRules() {
-  const { orgId, base } = useOrg()
+  const { orgId, base, canAdmin } = useOrg()
   const channels = useChannels()
   const rules = useQuery({ queryKey: ['alert-rules', orgId], queryFn: () => api.get<AlertRule[]>(`${base}/alert-rules`) })
-  const [editing, setEditing] = useState<AlertRule | null>(null)
+  // The rule being edited is in the link, so an alert can open its rule.
+  const ruleParam = useDialogParam('rule')
+  const editing = (canAdmin && rules.data?.find((r) => r.type === ruleParam.value)) || null
 
   return (
     <Card>
@@ -417,14 +420,14 @@ export function AlertRules() {
         <>
           <ul className="divide-y divide-line border-t border-line">
             {rules.data.map((r) => (
-              <RuleRow key={r.type} rule={r} channels={channels.data} onEdit={() => setEditing(r)} />
+              <RuleRow key={r.type} rule={r} channels={channels.data} onEdit={() => ruleParam.open(r.type)} />
             ))}
           </ul>
           <RuleSheet
             key={editing ? `${editing.type}-${editing.updated_at}` : 'none'}
             rule={editing}
             channels={channels.data}
-            onClose={() => setEditing(null)}
+            onClose={ruleParam.close}
           />
         </>
       )}
