@@ -130,7 +130,7 @@ export default function AuditLogPage() {
   return (
     <>
       <PageHeader title="Audit log" description="Who changed what in this organization." actions={back} />
-      <ListToolbar>
+      <ListToolbar active={Object.values(filters).filter(Boolean).length} onReset={() => setParams({}, { replace: true })}>
         <ActorSelect value={filters.actor} onChange={(v) => setFilter('actor', v)} />
         <Select aria-label="Action" value={filters.action} onChange={(e) => setFilter('action', e.target.value)} className="max-w-56">
           <option value="">All actions</option>

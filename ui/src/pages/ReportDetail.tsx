@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Download } from 'lucide-react'
-import { Link, useParams } from 'react-router'
+import { Download } from 'lucide-react'
+import { useParams } from 'react-router'
 
 import { Badge, Button, Card, CardHeader, DescItem, ErrorBox, PageHeader, PassFail, Spinner, Table, Td, Th } from '../components/ui'
 import { api } from '../lib/api'
@@ -22,10 +22,8 @@ export default function ReportDetailPage() {
 
   return (
     <>
-      <Link to={`/o/${orgId}/reports`} className="mb-3 inline-flex items-center gap-1 text-sm text-ink-2 hover:text-ink">
-        <ArrowLeft className="size-4" /> Aggregate reports
-      </Link>
       <PageHeader
+        breadcrumb={[{ label: 'Aggregate reports', to: `/o/${orgId}/reports` }, { label: `${r.reporter_org} · ${r.domain}` }]}
         title={`${r.domain} · ${r.reporter_org}`}
         description={`${fmtDateTimeUTC(r.date_begin)} – ${fmtDateTimeUTC(r.date_end)}`}
         actions={

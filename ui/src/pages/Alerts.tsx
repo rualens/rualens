@@ -79,7 +79,7 @@ export default function AlertsPage() {
   return (
     <>
       <PageHeader title="Alerts" description="Raised by the alert rules of this organization. Open alerts are listed first." />
-      <ListToolbar>
+      <ListToolbar active={(state ? 1 : 0) + (type ? 1 : 0)} onReset={() => setParams({}, { replace: true })}>
         <Select aria-label="State" value={state} onChange={(e) => update('state', e.target.value)}>
           <option value="">All states</option>
           <option value="open">Open</option>

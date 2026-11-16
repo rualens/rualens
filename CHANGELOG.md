@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Charts are restyled: the DMARC pass rate is drawn in the brand color over a faded area with DKIM and SPF as neutral lines, failed messages stand out in red on grey volume bars, the grid is lighter, and tooltips open on tap on touch screens.
 - Lists share one table and toolbar: search on the left and filters on the right, sortable columns on domains and senders, a header that stays visible while scrolling, a choice of page size, and rows that turn into cards on phones instead of scrolling sideways. Long values show in full on tap.
 - New app shell: a floating sidebar with grouped pages that collapses to icons and remembers it, the organization switcher at its top and the user menu and a documentation link at its bottom. Phones get a top bar with the menu, search and account, and the sidebar opens as a drawer. Dialogs, menus and the drawer close when you navigate, including with the back button. Upload moves out of the navigation and stays reachable from search.
+- Period and domain filters are pills shared across pages and kept in the link: presets (7, 30 or 90 days, this month, last month, 12 months) or a custom range on a calendar, and one or more domains. Detail pages show a breadcrumb, a back link on phones. On phones, lists get a sticky bar with sort and a Filters sheet, and secondary actions such as Export CSV move into a menu.
 
 ## [0.5.0] - 2026-11-14
 

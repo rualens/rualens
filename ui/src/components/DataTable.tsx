@@ -1,11 +1,12 @@
 import { useTable, type ColumnDef, type Row, type RowData, type SortingState } from '@tanstack/react-table'
 import clsx from 'clsx'
-import { ArrowDown, ArrowUp, Search } from 'lucide-react'
+import { ArrowDown, ArrowDownUp, ArrowUp, Search, SlidersHorizontal } from 'lucide-react'
 import { Fragment, useState, type MouseEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 
 import { tableFeaturesSet, type TableFeatures } from '../lib/table'
-import { Input } from './ui'
+import { Button, Dropdown, Input, MenuItem } from './ui'
+import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader } from './ui/sheet'
 
 // Clicks on these elements inside a row do their own thing instead of opening the row.
 const interactive = 'a, button, input, select, textarea, label, [role="menuitem"], [data-no-row-click]'
@@ -23,6 +24,8 @@ export function DataTable<T extends RowData>({
   rowClassName,
   sortable = true,
   initialSort,
+  sorting: sortingProp,
+  onSortingChange,
   label,
   onRowClick,
   renderDetail,
@@ -35,6 +38,9 @@ export function DataTable<T extends RowData>({
   rowClassName?: (row: T) => string | undefined
   sortable?: boolean
   initialSort?: SortingState
+  /** Controlled sorting, for a sort picker outside the table (the phone list bar). */
+  sorting?: SortingState
+  onSortingChange?: (s: SortingState) => void
   label: string
   /** Handles a click anywhere on the row, such as expanding it, when it has no link. */
   onRowClick?: (row: T) => void
@@ -42,7 +48,13 @@ export function DataTable<T extends RowData>({
   renderDetail?: (row: T) => ReactNode
 }) {
   const navigate = useNavigate()
-  const [sorting, setSorting] = useState<SortingState>(initialSort ?? [])
+  const [ownSorting, setOwnSorting] = useState<SortingState>(initialSort ?? [])
+  const sorting = sortingProp ?? ownSorting
+  const setSorting = (u: SortingState | ((old: SortingState) => SortingState)) => {
+    const next = typeof u === 'function' ? u(sorting) : u
+    if (onSortingChange) onSortingChange(next)
+    else setOwnSorting(next)
+  }
   const table = useTable({
     features: tableFeaturesSet,
     columns,
@@ -168,13 +180,94 @@ export function Truncate({ children, className }: { children: string; className?
   )
 }
 
-/** ListToolbar sits above a list: search on the left, filters on the right, wrapping but staying right-aligned. */
-export function ListToolbar({ search, children }: { search?: ReactNode; children?: ReactNode }) {
+/** A sort the phone list bar offers, since the table header is hidden there. */
+export interface SortOption {
+  label: string
+  sorting: SortingState
+}
+
+/**
+ * ListToolbar sits above a list: search on the left, filters on the right, wrapping but staying
+ * right-aligned. Below the sm breakpoint it becomes a sticky bar with a sort picker and a Filters
+ * button that opens the same controls in a bottom sheet.
+ */
+export function ListToolbar({
+  search,
+  children,
+  active = 0,
+  onReset,
+  sort,
+}: {
+  search?: ReactNode
+  children?: ReactNode
+  /** How many filters differ from their default, shown on the Filters button. */
+  active?: number
+  onReset?: () => void
+  sort?: { options: SortOption[]; value: SortingState; onChange: (s: SortingState) => void }
+}) {
+  const [open, setOpen] = useState(false)
+  const same = (a: SortingState, b: SortingState) => a.length === b.length && a.every((x, i) => x.id === b[i].id && x.desc === b[i].desc)
+  const current = sort?.options.find((o) => same(o.sorting, sort.value)) ?? sort?.options[0]
   return (
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-      {search && <div className="w-full sm:w-72">{search}</div>}
-      {children && <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{children}</div>}
-    </div>
+    <>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 max-sm:hidden">
+        {search && <div className="w-72">{search}</div>}
+        {children && <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{children}</div>}
+      </div>
+      {(search || children) && (
+        <div className="sticky top-(--topbar-h) z-10 -mx-1 mb-2 flex gap-2 bg-bg px-1 pt-1 pb-2 sm:hidden">
+          {sort && current && (
+            <Dropdown
+              label="Sort"
+              triggerClassName="h-11 flex-1 justify-center rounded-full border border-line-strong bg-surface px-3 font-medium"
+              trigger={
+                <>
+                  <ArrowDownUp className="size-4 shrink-0" aria-hidden />
+                  <span className="truncate">Sort: {current.label}</span>
+                </>
+              }
+            >
+              {() =>
+                sort.options.map((o) => (
+                  <MenuItem key={o.label} selected={o === current} onClick={() => sort.onChange(o.sorting)}>
+                    {o.label}
+                  </MenuItem>
+                ))
+              }
+            </Dropdown>
+          )}
+          <Button onClick={() => setOpen(true)} className="h-11 flex-1 rounded-full">
+            <SlidersHorizontal aria-hidden />
+            Filters
+            {active > 0 && (
+              <span className="num grid h-4.5 min-w-4.5 place-items-center rounded-full bg-ink px-1 text-[11px] text-accent-ink">
+                {active}
+              </span>
+            )}
+          </Button>
+        </div>
+      )}
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent side="bottom">
+          <div className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-line-strong" aria-hidden />
+          <SheetHeader title="Filters" />
+          <SheetBody className="flex flex-col gap-3 [&_button[aria-label^='Domains'],&_button[aria-label^='Period']]:w-full [&_select]:w-full [&_select]:max-w-none">
+            {search}
+            {children}
+          </SheetBody>
+          <SheetFooter className="flex-nowrap pb-[max(12px,env(safe-area-inset-bottom))]">
+            {onReset && (
+              <Button variant="ghost" onClick={onReset}>
+                Reset
+              </Button>
+            )}
+            <Button variant="primary" className="flex-1" onClick={() => setOpen(false)}>
+              Show results
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+    </>
   )
 }
 

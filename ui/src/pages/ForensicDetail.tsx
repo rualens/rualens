@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, EyeOff } from 'lucide-react'
+import { EyeOff } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { useParams } from 'react-router'
 
 import { Card, CardHeader, DescItem, ErrorBox, PageHeader, Spinner } from '../components/ui'
 import { api } from '../lib/api'
@@ -22,10 +22,11 @@ export default function ForensicDetailPage() {
 
   return (
     <>
-      <Link to={`/o/${orgId}/forensic`} className="mb-3 inline-flex items-center gap-1 text-sm text-ink-2 hover:text-ink">
-        <ArrowLeft className="size-4" /> Failure reports
-      </Link>
-      <PageHeader title={r.original_subject || 'Failure report'} description={`Reported by ${r.reporter || 'unknown'}`} />
+      <PageHeader
+        breadcrumb={[{ label: 'Failure reports', to: `/o/${orgId}/forensic` }, { label: r.original_subject || 'Failure report' }]}
+        title={r.original_subject || 'Failure report'}
+        description={`Reported by ${r.reporter || 'unknown'}`}
+      />
       {r.redacted && (
         <p className="mb-5 flex items-start gap-2 rounded-md border border-line bg-surface px-4 py-3 text-sm text-ink-2">
           <EyeOff className="mt-0.5 size-4 shrink-0 text-ink-3" aria-hidden />

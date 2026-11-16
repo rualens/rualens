@@ -5,7 +5,6 @@ import { useCallback, useMemo, useState } from 'react'
 
 import { SuggestedRecord } from '../components/CopyButton'
 import { DataTable, ListToolbar, SearchInput } from '../components/DataTable'
-import { ExportCSV } from '../components/ExportCSV'
 import { Filters } from '../components/Filters'
 import {
   Badge,
@@ -26,6 +25,7 @@ import {
   Th,
 } from '../components/ui'
 import { api, qs } from '../lib/api'
+import { useExportCSV } from '../lib/export'
 import { failingTotal, failureClassLabel, failureClassTone, topFailureClass } from '../lib/failures'
 import { fmtDate, fmtNumber, fmtPercent, ratio } from '../lib/format'
 import { useDomains, useFilters, useOrg } from '../lib/hooks'
@@ -37,6 +37,11 @@ import type { ApprovedSender, ApprovedSenderInput, Sender, SenderIP } from '../l
 type ApproveTarget = { provider: string; label: string } | { ip_range: string; label: string }
 
 const col = columnHelper<Sender>()
+const sortOptions = [
+  { label: 'Messages', sorting: [{ id: 'messages', desc: true }] },
+  { label: 'DMARC pass', sorting: [{ id: 'pass', desc: false }] },
+  { label: 'Name', sorting: [{ id: 'name', desc: false }] },
+]
 
 export default function SendersPage() {
   const { orgId, base, canAdmin } = useOrg()
@@ -50,6 +55,8 @@ export default function SendersPage() {
   const [approving, setApproving] = useState<ApproveTarget | null>(null)
   const [managing, setManaging] = useState(false)
   const [search, setSearch] = useState('')
+  const [sorting, setSorting] = useState(sortOptions[0].sorting)
+  const exportCSV = useExportCSV(`${base}/senders`, q, 'senders')
 
   const toggle = useCallback((key: string) => {
     setOpen((prev) => {
@@ -111,6 +118,7 @@ export default function SendersPage() {
       <PageHeader
         title="Senders"
         description="Services and servers sending mail as your domains, grouped by provider or network."
+        secondary={[exportCSV]}
         actions={
           canAdmin && (
             <Button onClick={() => setManaging(true)}>
@@ -121,9 +129,14 @@ export default function SendersPage() {
       />
       <ListToolbar
         search={<SearchInput label="Search senders" placeholder="Search senders or IPs…" value={search} onChange={setSearch} />}
+        active={f.active + (search ? 1 : 0)}
+        onReset={() => {
+          setSearch('')
+          f.reset()
+        }}
+        sort={{ options: sortOptions, value: sorting, onChange: setSorting }}
       >
         <Filters />
-        <ExportCSV path={`${base}/senders`} query={q} name="senders" />
       </ListToolbar>
       {senders.error && <ErrorBox error={senders.error} />}
       {senders.isPending ? (
@@ -154,6 +167,8 @@ export default function SendersPage() {
               columns={columns}
               data={rows}
               rowKey={(s) => s.key}
+              sorting={sorting}
+              onSortingChange={setSorting}
               onRowClick={(s) => toggle(s.key)}
               rowClassName={(s) => (!s.is_approved && senderConcerning(s) > 0 ? 'failing' : undefined)}
               renderDetail={(s) =>

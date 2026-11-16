@@ -4,10 +4,10 @@ import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import { DataTable, ListToolbar, SearchInput, Truncate } from '../components/DataTable'
-import { ExportCSV } from '../components/ExportCSV'
 import { Filters } from '../components/Filters'
 import { Badge, Card, EmptyState, ErrorBox, PageHeader, Pagination, RateBar, Spinner } from '../components/ui'
 import { api, qs } from '../lib/api'
+import { useExportCSV } from '../lib/export'
 import { fmtDate, fmtNumber, fmtPercent, policyTone, ratio } from '../lib/format'
 import { useFilters, useOrg } from '../lib/hooks'
 import { columnHelper } from '../lib/table'
@@ -38,6 +38,8 @@ export default function ReportsPage() {
     if (k !== 'offset') p.delete('offset')
     setParams(p, { replace: true })
   }
+
+  const exportCSV = useExportCSV(`${base}/reports`, qs({ ...f.query, reporter: params.get('reporter') }), 'records')
 
   const columns = useMemo(
     () =>
@@ -78,8 +80,13 @@ export default function ReportsPage() {
 
   return (
     <>
-      <PageHeader title="Aggregate reports" description="Daily summaries sent by receivers (rua)." />
+      <PageHeader title="Aggregate reports" description="Daily summaries sent by receivers (rua)." secondary={[exportCSV]} />
       <ListToolbar
+        active={f.active + (params.get('reporter') ? 1 : 0)}
+        onReset={() => {
+          setReporter('')
+          setParams({}, { replace: true })
+        }}
         search={
           <SearchInput
             label="Reporter"
@@ -91,7 +98,6 @@ export default function ReportsPage() {
         }
       >
         <Filters />
-        <ExportCSV path={`${base}/reports`} query={qs({ ...f.query, reporter: params.get('reporter') })} name="records" />
       </ListToolbar>
       {reports.error && <ErrorBox error={reports.error} />}
       <Card>

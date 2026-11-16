@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { Link, useParams } from 'react-router'
 
 import { BIMICard, DKIMCard, MTASTSCard } from '../components/DNSCards'
+import { Filters } from '../components/Filters'
 import { Findings } from '../components/Findings'
 import { RolloutCard } from '../components/RolloutCard'
 import { TLSCard } from '../components/TLSCard'
@@ -23,11 +24,10 @@ import {
   type Tone,
 } from '../components/ui'
 import { api, qs } from '../lib/api'
-import { daysAgo, fmtDate, fmtDateTime, fmtNumber, fmtPercent, fmtRelative, policyTone, ratio } from '../lib/format'
-import { useDomains, useOrg } from '../lib/hooks'
+import { fmtDate, fmtDateTime, fmtNumber, fmtPercent, fmtRelative, policyTone, ratio } from '../lib/format'
+import { useDomains, useFilters, useOrg } from '../lib/hooks'
 import type { DNSChange, DNSCheck, DNSRecordCheck, Domain, TimeseriesPoint } from '../lib/types'
 
-const days = 30
 
 export default function DomainDetailPage() {
   const { domainId = '' } = useParams()
@@ -40,14 +40,21 @@ export default function DomainDetailPage() {
 
   return (
     <>
-      <Link to={`/o/${orgId}/domains`} className="mb-3 inline-flex items-center gap-1 text-sm text-ink-2 hover:text-ink">
-        <ArrowLeft className="size-4" /> Domains
-      </Link>
       {d ? (
         <DomainView domain={d} />
       ) : (
         <Card>
-          <EmptyState icon={<Globe className="size-8" />} title="Domain not found">
+          <EmptyState
+            icon={<Globe />}
+            title="Domain not found"
+            action={
+              <Link to={`/o/${orgId}/domains`}>
+                <Button>
+                  <ArrowLeft /> Domains
+                </Button>
+              </Link>
+            }
+          >
             It may have been deleted, or it belongs to another organization.
           </EmptyState>
         </Card>
@@ -58,12 +65,13 @@ export default function DomainDetailPage() {
 
 function DomainView({ domain: d }: { domain: Domain }) {
   const { orgId, base } = useOrg()
+  const f = useFilters()
   const dns = useQuery({
     queryKey: ['dns', orgId, d.id],
     queryFn: () => api.get<DNSCheck>(`${base}/domains/${d.id}/dns`),
     staleTime: 5 * 60_000,
   })
-  const q = qs({ from: daysAgo(days - 1), to: daysAgo(0), domain_id: d.id })
+  const q = qs({ from: f.from, to: f.to, domain_id: d.id })
   const series = useQuery({
     queryKey: ['stats-timeseries', orgId, q],
     queryFn: () => api.get<TimeseriesPoint[]>(`${base}/stats/timeseries${q}`),
@@ -86,20 +94,24 @@ function DomainView({ domain: d }: { domain: Domain }) {
   return (
     <>
       <PageHeader
+        breadcrumb={[{ label: 'Domains', to: `/o/${orgId}/domains` }, { label: d.name }]}
         title={d.name}
         description={`Added ${fmtDate(d.created_at)} · last report ${d.last_report_at ? fmtRelative(d.last_report_at) : 'never'}`}
         actions={
-          <Link to={`/o/${orgId}?domain=${d.id}`}>
-            <Button>
-              <BarChart3 className="size-4" /> Dashboard
-            </Button>
-          </Link>
+          <>
+            <Filters domains={false} />
+            <Link to={`/o/${orgId}?domain=${d.id}`}>
+              <Button>
+                <BarChart3 className="size-4" /> Dashboard
+              </Button>
+            </Link>
+          </>
         }
       />
       <div className="space-y-5">
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
           <Card>
-            <CardHeader title="Overview" description={`Last ${days} days`} />
+            <CardHeader title="Overview" description={f.period.label} />
             <dl className="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-3 px-4 py-3 text-sm">
               <DescItem label="Policy (p)">
                 {dns.isPending ? (
@@ -133,7 +145,7 @@ function DomainView({ domain: d }: { domain: Domain }) {
               ) : series.data.some((p) => p.messages > 0) ? (
                 <RatesChart data={series.data} markers={markers} />
               ) : (
-                <EmptyState icon={<BarChart3 className="size-8" />} title={`No reports in the last ${days} days`} />
+                <EmptyState icon={<BarChart3 className="size-8" />} title="No reports in this period" />
               )}
             </div>
           </Card>

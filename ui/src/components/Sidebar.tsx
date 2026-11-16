@@ -17,6 +17,7 @@ import { useAuth } from 'react-oidc-context'
 import { NavLink, useLocation, useNavigate } from 'react-router'
 
 import { useOpenAlertCount } from '../lib/alerts'
+import { globalFilterParams } from '../lib/filters'
 import { useDomains, useMe, useOrg } from '../lib/hooks'
 import { docsUrl, languages, nav, orgPath, type NavItem } from '../lib/nav'
 import { openSearch } from '../lib/search'
@@ -33,6 +34,11 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent)
 export function SidebarContent({ collapsed = false, onToggle }: { collapsed?: boolean; onToggle?: () => void }) {
   const { orgId, canAdmin } = useOrg()
   const openAlerts = useOpenAlertCount()
+  const { search } = useLocation()
+  // The period and domain filters follow the user from page to page.
+  const carried = new URLSearchParams()
+  new URLSearchParams(search).forEach((v, k) => globalFilterParams.includes(k) && carried.append(k, v))
+  const keep = carried.size ? `?${carried}` : ''
   const label = (text: string) => !collapsed && <span className="min-w-0 flex-1 truncate">{text}</span>
   const item = clsx(
     'relative flex h-8.5 items-center gap-2.5 rounded-md text-[13.5px] whitespace-nowrap text-ink-2 hover:bg-surface-2 hover:text-ink pointer-coarse:h-11',
@@ -86,7 +92,7 @@ export function SidebarContent({ collapsed = false, onToggle }: { collapsed?: bo
               .map((n) => (
                 <NavLink
                   key={n.label}
-                  to={orgPath(orgId, n.to)}
+                  to={`${orgPath(orgId, n.to)}${n.filtered ? keep : ''}`}
                   end={!n.to}
                   title={collapsed ? n.label : undefined}
                   className={({ isActive }) => clsx(item, isActive && 'bg-surface-2 font-medium text-ink')}

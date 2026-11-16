@@ -3,7 +3,7 @@ import { createContext, useContext } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 
 import { api } from './api'
-import { daysAgo } from './format'
+import { defaultPeriod, parsePeriod } from './filters'
 import type { Domain, Me, PublicConfig, Role } from './types'
 
 export const ConfigContext = createContext<PublicConfig | null>(null)
@@ -34,31 +34,47 @@ export function useOrg() {
   }
 }
 
-export const rangePresets = [
-  { label: 'Last 7 days', days: 7 },
-  { label: 'Last 30 days', days: 30 },
-  { label: 'Last 90 days', days: 90 },
-  { label: 'Last 12 months', days: 365 },
-]
-
-/** useFilters keeps the domain and date range in the URL so views are shareable. */
+/**
+ * useFilters keeps the period and the selected domains in the URL, so views are shareable and the
+ * filters follow the user from page to page.
+ */
 export function useFilters() {
   const [params, setParams] = useSearchParams()
-  const days = Number(params.get('days') ?? 30)
-  const domainId = params.get('domain') ?? ''
-  const from = daysAgo(days - 1)
-  const to = daysAgo(0)
-  const update = (next: { days?: number; domain?: string }) => {
+  const period = parsePeriod(params)
+  const domainIds = params.getAll('domain').filter(Boolean)
+  const update = (next: { period?: string; from?: string; to?: string; domains?: string[]; domain?: string }) => {
     const p = new URLSearchParams(params)
-    if (next.days !== undefined) p.set('days', String(next.days))
-    if (next.domain !== undefined) {
-      if (next.domain) p.set('domain', next.domain)
-      else p.delete('domain')
+    if (next.period !== undefined) {
+      for (const k of ['period', 'days', 'from', 'to']) p.delete(k)
+      if (next.period !== defaultPeriod) p.set('period', next.period)
+    }
+    if (next.from && next.to) {
+      for (const k of ['period', 'days']) p.delete(k)
+      p.set('from', next.from)
+      p.set('to', next.to)
+    }
+    const domains = next.domain !== undefined ? (next.domain ? [next.domain] : []) : next.domains
+    if (domains) {
+      p.delete('domain')
+      domains.forEach((d) => p.append('domain', d))
     }
     p.delete('offset')
     setParams(p, { replace: true })
   }
-  return { days, domainId, from, to, update, query: { from, to, domain_id: domainId } }
+  const reset = () => update({ period: defaultPeriod, domains: [] })
+  return {
+    period,
+    from: period.from,
+    to: period.to,
+    domainIds,
+    /** The selected domain when exactly one is selected. */
+    domainId: domainIds.length === 1 ? domainIds[0] : '',
+    /** How many global filters differ from their default. */
+    active: (period.key !== defaultPeriod ? 1 : 0) + (domainIds.length ? 1 : 0),
+    update,
+    reset,
+    query: { from: period.from, to: period.to, domain_id: domainIds },
+  }
 }
 
 export function useDomains() {

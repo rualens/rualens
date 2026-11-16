@@ -1,6 +1,19 @@
 import clsx from 'clsx'
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Info, Loader2, XCircle } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowDownRight,
+  ArrowLeft,
+  ArrowUpRight,
+  CheckCircle2,
+  ChevronRight,
+  House,
+  Info,
+  Loader2,
+  MoreHorizontal,
+  XCircle,
+} from 'lucide-react'
 import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { Link, useParams } from 'react-router'
 
 import { meterTone } from '../../lib/format'
 import { useOnNavigate } from '../../lib/navigation'
@@ -44,15 +57,110 @@ export function CardHeader({ title, description, actions }: { title: ReactNode; 
   )
 }
 
-export function PageHeader({ title, description, actions }: { title: ReactNode; description?: ReactNode; actions?: ReactNode }) {
+/** A breadcrumb level; the last one is the current page and has no link. */
+export interface Crumb {
+  label: string
+  to?: string
+}
+
+/** An action shown as a ghost button, or in the overflow menu on phones. */
+export interface SecondaryAction {
+  label: string
+  icon: ReactNode
+  onSelect: () => void
+  loading?: boolean
+}
+
+/**
+ * PageHeader shows the title, description and actions of a page. Detail pages pass a breadcrumb
+ * (section → detail → tab), shown after a home link; on phones it shrinks to a back link to the parent.
+ * The primary actions stay visible; secondary ones move into an overflow menu on phones.
+ */
+export function PageHeader({
+  title,
+  description,
+  actions,
+  secondary,
+  breadcrumb,
+}: {
+  title: ReactNode
+  description?: ReactNode
+  actions?: ReactNode
+  secondary?: SecondaryAction[]
+  breadcrumb?: Crumb[]
+}) {
+  const { orgId } = useParams()
+  const home = `/o/${orgId}`
+  const parent = breadcrumb && breadcrumb.length > 1 ? breadcrumb[breadcrumb.length - 2] : undefined
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div className="min-w-0">
-        <h1 className="text-[28px] leading-tight font-medium tracking-tight">{title}</h1>
-        {description && <p className="mt-1 text-sm text-ink-2">{description}</p>}
+    <header className="mb-3 flex flex-wrap items-end justify-between gap-x-5 gap-y-3 px-1 pt-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5">
+        {breadcrumb && breadcrumb.length > 1 && (
+          <nav aria-label="Breadcrumb" className="text-[13px] text-ink-3">
+            <Link to={parent?.to ?? home} className="inline-flex items-center gap-1.5 hover:text-ink sm:hidden">
+              <ArrowLeft className="size-4" aria-hidden />
+              {parent?.label}
+            </Link>
+            <ol className="hidden flex-wrap items-center gap-1 sm:flex">
+              <li className="inline-flex">
+                <Link to={home} aria-label="Dashboard" className="inline-flex hover:text-ink">
+                  <House className="size-3.5" aria-hidden />
+                </Link>
+              </li>
+              {breadcrumb.map((c, i) => (
+                <li key={i} className="inline-flex min-w-0 items-center gap-1">
+                  <ChevronRight className="size-3.5 shrink-0 opacity-70" aria-hidden />
+                  {i === breadcrumb.length - 1 ? (
+                    <span aria-current="page" className="max-w-[36ch] truncate text-ink-2">
+                      {c.label}
+                    </span>
+                  ) : c.to ? (
+                    <Link to={c.to} className="max-w-[36ch] truncate hover:text-ink">
+                      {c.label}
+                    </Link>
+                  ) : (
+                    <span className="truncate">{c.label}</span>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </nav>
+        )}
+        <h1 className="flex min-w-0 flex-wrap items-center gap-2.5 text-2xl leading-tight font-medium tracking-tight [overflow-wrap:anywhere] sm:text-[28px]">
+          {title}
+        </h1>
+        {description && <div className="max-w-[70ch] text-sm text-ink-2">{description}</div>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </div>
+      {(actions || secondary?.length) && (
+        <div className="flex max-w-full flex-wrap items-center justify-end gap-2 max-sm:w-full max-sm:justify-between">
+          {secondary?.map((a) => (
+            <Button key={a.label} variant="ghost" loading={a.loading} onClick={a.onSelect} className="max-sm:hidden">
+              {!a.loading && a.icon}
+              {a.label}
+            </Button>
+          ))}
+          {actions}
+          {!!secondary?.length && (
+            <span className="sm:hidden">
+              <Dropdown
+                label="More actions"
+                align="end"
+                triggerClassName="size-11 justify-center rounded-md border border-line-strong bg-surface"
+                trigger={<MoreHorizontal className="size-4" aria-hidden />}
+              >
+                {() =>
+                  secondary.map((a) => (
+                    <MenuItem key={a.label} icon={a.icon} onClick={a.onSelect}>
+                      {a.label}
+                    </MenuItem>
+                  ))
+                }
+              </Dropdown>
+            </span>
+          )}
+        </div>
+      )}
+    </header>
   )
 }
 

@@ -12,13 +12,19 @@ import { columnHelper } from '../lib/table'
 import type { Domain } from '../lib/types'
 
 const col = columnHelper<Domain>()
-const byMessages = [{ id: 'messages_30d', desc: true }]
+const sortOptions = [
+  { label: 'Messages', sorting: [{ id: 'messages_30d', desc: true }] },
+  { label: 'DMARC pass', sorting: [{ id: 'pass', desc: false }] },
+  { label: 'Last report', sorting: [{ id: 'last_report', desc: true }] },
+  { label: 'Name', sorting: [{ id: 'name', desc: false }] },
+]
 
 export default function DomainsPage() {
   const { orgId, canAdmin } = useOrg()
   const domains = useDomains()
   const [adding, setAdding] = useState(false)
   const [search, setSearch] = useState('')
+  const [sorting, setSorting] = useState(sortOptions[0].sorting)
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -82,7 +88,12 @@ export default function DomainsPage() {
         }
       />
       {!!domains.data?.length && (
-        <ListToolbar search={<SearchInput label="Search domains" placeholder="Search domains…" value={search} onChange={setSearch} />} />
+        <ListToolbar
+          search={<SearchInput label="Search domains" placeholder="Search domains…" value={search} onChange={setSearch} />}
+          active={search ? 1 : 0}
+          onReset={() => setSearch('')}
+          sort={{ options: sortOptions, value: sorting, onChange: setSorting }}
+        />
       )}
       {domains.error && <ErrorBox error={domains.error} />}
       <Card>
@@ -109,7 +120,8 @@ export default function DomainsPage() {
             data={rows}
             rowKey={(d) => d.id}
             rowHref={(d) => `/o/${orgId}/domains/${d.id}`}
-            initialSort={byMessages}
+            sorting={sorting}
+            onSortingChange={setSorting}
           />
         )}
       </Card>

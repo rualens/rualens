@@ -21,19 +21,21 @@ export interface NavItem {
   icon: LucideIcon
   /** Sidebar group; items without one sit at the top. */
   group?: 'Reports' | 'Inventory' | 'Setup'
+  /** Uses the global period and domain filters, so links to it carry them. */
+  filtered?: boolean
   /** Reached through search only, not the sidebar. */
   searchOnly?: boolean
   admin?: boolean
 }
 
 export const nav: NavItem[] = [
-  { to: '', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '', filtered: true, label: 'Dashboard', icon: LayoutDashboard },
   { to: 'alerts', label: 'Alerts', icon: Bell },
-  { to: 'reports', label: 'Aggregate reports', short: 'Aggregate', icon: ScrollText, group: 'Reports' },
-  { to: 'forensic', label: 'Failure reports', short: 'Failure', icon: FileWarning, group: 'Reports' },
-  { to: 'tls', label: 'TLS reports', short: 'TLS', icon: LockKeyhole, group: 'Reports' },
+  { to: 'reports', filtered: true, label: 'Aggregate reports', short: 'Aggregate', icon: ScrollText, group: 'Reports' },
+  { to: 'forensic', filtered: true, label: 'Failure reports', short: 'Failure', icon: FileWarning, group: 'Reports' },
+  { to: 'tls', filtered: true, label: 'TLS reports', short: 'TLS', icon: LockKeyhole, group: 'Reports' },
   { to: 'domains', label: 'Domains', icon: Globe, group: 'Inventory' },
-  { to: 'senders', label: 'Senders', icon: Send, group: 'Inventory' },
+  { to: 'senders', filtered: true, label: 'Senders', icon: Send, group: 'Inventory' },
   { to: 'sources', label: 'Sources', icon: Inbox, group: 'Setup' },
   { to: 'settings', label: 'Settings', icon: Settings, group: 'Setup' },
   { to: 'upload', label: 'Upload reports', icon: Upload, searchOnly: true, admin: true },

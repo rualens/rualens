@@ -4,10 +4,10 @@ import { useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import { DataTable, ListToolbar, Truncate } from '../components/DataTable'
-import { ExportCSV } from '../components/ExportCSV'
 import { Filters } from '../components/Filters'
 import { Badge, Card, EmptyState, ErrorBox, PageHeader, Pagination, Spinner } from '../components/ui'
 import { api, qs } from '../lib/api'
+import { useExportCSV } from '../lib/export'
 import { fmtDateTime } from '../lib/format'
 import { useFilters, useOrg } from '../lib/hooks'
 import { columnHelper } from '../lib/table'
@@ -36,6 +36,8 @@ export default function ForensicPage() {
     if (k !== 'offset') p.delete('offset')
     setParams(p, { replace: true })
   }
+
+  const exportCSV = useExportCSV(`${base}/forensic`, qs(f.query), 'failure-reports')
 
   const columns = useMemo(
     () =>
@@ -79,10 +81,13 @@ export default function ForensicPage() {
 
   return (
     <>
-      <PageHeader title="Failure reports" description="Per-message reports of DMARC failures (ruf). Few receivers send them." />
-      <ListToolbar>
+      <PageHeader
+        title="Failure reports"
+        description="Per-message reports of DMARC failures (ruf). Few receivers send them."
+        secondary={[exportCSV]}
+      />
+      <ListToolbar active={f.active} onReset={f.reset}>
         <Filters />
-        <ExportCSV path={`${base}/forensic`} query={qs(f.query)} name="failure-reports" />
       </ListToolbar>
       {reports.error && <ErrorBox error={reports.error} />}
       <Card>

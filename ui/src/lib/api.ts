@@ -93,10 +93,11 @@ export const api = {
 }
 
 // qs builds a query string, skipping empty values.
-export function qs(params: Record<string, string | number | undefined | null>): string {
+export function qs(params: Record<string, string | number | string[] | undefined | null>): string {
   const p = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) {
-    if (v !== undefined && v !== null && v !== '') p.set(k, String(v))
+    if (Array.isArray(v)) v.forEach((x) => p.append(k, x))
+    else if (v !== undefined && v !== null && v !== '') p.set(k, String(v))
   }
   const s = p.toString()
   return s ? `?${s}` : ''
