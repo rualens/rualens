@@ -79,6 +79,8 @@ export const api = {
     const res = await request('POST', path, form)
     return res.json()
   },
+  /** text fetches a text body, such as an original report. */
+  text: async (path: string) => (await request('GET', path)).text(),
   download: async (path: string, fallbackName: string) => {
     const res = await request('GET', path)
     const disposition = res.headers.get('Content-Disposition') ?? ''

@@ -1,14 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
+import type { SortingState } from '@tanstack/react-table'
 import { ScrollText, Upload } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import { DataTable, ListToolbar, SearchInput, Truncate } from '../components/DataTable'
 import { Filters } from '../components/Filters'
-import { Badge, Button, Card, EmptyState, ErrorBox, PageHeader, Pagination, RateBar, Spinner } from '../components/ui'
+import { Button, Card, EmptyState, ErrorBox, PageHeader, Pagination, RateBar, Spinner } from '../components/ui'
+import { Switch } from '../components/ui/switch'
 import { api, qs } from '../lib/api'
 import { useExportCSV } from '../lib/export'
-import { fmtDate, fmtNumber, fmtPercent, policyTone, ratio } from '../lib/format'
+import { fmtDate, fmtNumber, fmtPercent, ratio } from '../lib/format'
 import { useFilters, useOrg } from '../lib/hooks'
 import { useDialogParam } from '../lib/navigation'
 import { columnHelper } from '../lib/table'
@@ -16,6 +18,17 @@ import type { Page, ReportSummary } from '../lib/types'
 
 const col = columnHelper<ReportSummary>()
 const noReports: ReportSummary[] = []
+const sortOptions = [
+  { label: 'Newest', sorting: [{ id: 'date', desc: true }] },
+  { label: 'Most messages', sorting: [{ id: 'messages', desc: true }] },
+  { label: 'Most failed', sorting: [{ id: 'failed', desc: true }] },
+  { label: 'Lowest DMARC pass', sorting: [{ id: 'pass', desc: false }] },
+]
+
+/** The sort parameter of the API from the table sorting, and back. */
+const sortParam = (s: SortingState) => (s[0] ? `${s[0].desc ? '-' : ''}${s[0].id}` : '')
+const sortingOf = (v: string | null): SortingState =>
+  v ? [{ id: v.replace(/^-/, ''), desc: v.startsWith('-') }] : sortOptions[0].sorting
 
 export default function ReportsPage() {
   const { orgId, base, canAdmin } = useOrg()
@@ -25,7 +38,9 @@ export default function ReportsPage() {
   const offset = Number(params.get('offset') ?? 0)
   const limit = Number(params.get('limit') ?? 50)
   const [reporter, setReporter] = useState(params.get('reporter') ?? '')
-  const q = qs({ ...f.query, reporter: params.get('reporter'), limit, offset })
+  const sorting = sortingOf(params.get('sort'))
+  const failing = params.get('failing') === 'true'
+  const q = qs({ ...f.query, reporter: params.get('reporter'), failing: failing ? 'true' : '', sort: params.get('sort'), limit, offset })
 
   const reports = useQuery({
     queryKey: ['reports', orgId, q],
@@ -41,12 +56,18 @@ export default function ReportsPage() {
     setParams(p, { replace: true })
   }
 
-  const exportCSV = useExportCSV(`${base}/reports`, qs({ ...f.query, reporter: params.get('reporter') }), 'records')
+  const exportCSV = useExportCSV(
+    `${base}/reports`,
+    qs({ ...f.query, reporter: params.get('reporter'), failing: failing ? 'true' : '' }),
+    'records',
+  )
+  const setSorting = (s: SortingState) => setParam('sort', sortParam(s) === '-date' ? '' : sortParam(s))
 
   const columns = useMemo(
     () =>
       col.columns([
         col.accessor('date_begin', {
+          id: 'date',
           header: 'Period',
           meta: { primary: true },
           cell: (c) => (
@@ -55,26 +76,29 @@ export default function ReportsPage() {
             </Link>
           ),
         }),
-        col.accessor('domain', { header: 'Domain' }),
+        col.accessor('domain', { header: 'Domain', cell: (c) => <Truncate className="max-w-56">{c.getValue()}</Truncate> }),
         col.accessor('reporter_org', {
+          id: 'reporter',
           header: 'Reporter',
           cell: (c) => <Truncate className="max-w-56 text-ink-2">{c.getValue()}</Truncate>,
         }),
-        col.accessor('policy_p', {
-          header: 'Policy',
-          cell: (c) => (
-            <Badge tone={policyTone(c.getValue())} icon={false}>
-              {c.getValue() || 'none'}
-            </Badge>
-          ),
+        col.accessor('message_count', { id: 'messages', header: 'Messages', meta: { align: 'end' }, cell: (c) => fmtNumber(c.getValue()) }),
+        col.accessor((r) => r.message_count - r.compliant_count, {
+          id: 'failed',
+          header: 'Failed',
+          meta: { align: 'end' },
+          cell: (c) => <span className={c.getValue() ? 'text-critical-ink' : 'text-ink-3'}>{fmtNumber(c.getValue())}</span>,
         }),
-        col.accessor('message_count', { header: 'Messages', meta: { align: 'end' }, cell: (c) => fmtNumber(c.getValue()) }),
-        col.display({
+        col.accessor((r) => (r.message_count ? ratio(r.compliant_count, r.message_count) : undefined), {
           id: 'pass',
           header: 'DMARC pass',
-          cell: ({ row: { original: r } }) => (
-            <RateBar value={ratio(r.compliant_count, r.message_count)} label={fmtPercent(r.compliant_count, r.message_count)} />
-          ),
+          sortUndefined: 'first',
+          cell: ({ row: { original: r } }) =>
+            r.message_count ? (
+              <RateBar value={ratio(r.compliant_count, r.message_count)} label={fmtPercent(r.compliant_count, r.message_count)} />
+            ) : (
+              <span className="text-ink-3">–</span>
+            ),
         }),
       ]),
     [orgId],
@@ -89,13 +113,14 @@ export default function ReportsPage() {
         actions={
           canAdmin && (
             <Button onClick={() => importDialog.open()}>
-              <Upload aria-hidden /> Import reports
+              <Upload aria-hidden /> Import
             </Button>
           )
         }
       />
       <ListToolbar
-        active={f.active + (params.get('reporter') ? 1 : 0)}
+        active={f.active + (params.get('reporter') ? 1 : 0) + (failing ? 1 : 0)}
+        sort={{ options: sortOptions, value: sorting, onChange: setSorting }}
         onReset={() => {
           setReporter('')
           setParams({}, { replace: true })
@@ -110,6 +135,10 @@ export default function ReportsPage() {
           />
         }
       >
+        <label className="inline-flex h-9 items-center gap-2 text-sm whitespace-nowrap text-ink-2 pointer-coarse:h-11">
+          <Switch checked={failing} onCheckedChange={(v) => setParam('failing', v ? 'true' : '')} />
+          With failures
+        </label>
         <Filters />
       </ListToolbar>
       {reports.error && <ErrorBox error={reports.error} />}
@@ -117,7 +146,7 @@ export default function ReportsPage() {
         {reports.isPending ? (
           <Spinner />
         ) : reports.data?.items.length === 0 ? (
-          <EmptyState icon={<ScrollText />} title="No reports in this period" />
+          <EmptyState icon={<ScrollText />} title={failing ? 'No reports with failures in this period' : 'No reports in this period'} />
         ) : (
           <>
             <DataTable
@@ -126,7 +155,9 @@ export default function ReportsPage() {
               data={reports.data?.items ?? noReports}
               rowKey={(r) => String(r.id)}
               rowHref={(r) => `/o/${orgId}/reports/${r.id}`}
-              sortable={false}
+              sorting={sorting}
+              onSortingChange={setSorting}
+              manualSorting
             />
             <Pagination
               offset={offset}

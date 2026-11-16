@@ -26,6 +26,7 @@ export function DataTable<T extends RowData>({
   initialSort,
   sorting: sortingProp,
   onSortingChange,
+  manualSorting,
   label,
   onRowClick,
   renderDetail,
@@ -41,6 +42,8 @@ export function DataTable<T extends RowData>({
   /** Controlled sorting, for a sort picker outside the table (the phone list bar). */
   sorting?: SortingState
   onSortingChange?: (s: SortingState) => void
+  /** The data comes sorted, such as by the server: the headers set the sorting without reordering rows. */
+  manualSorting?: boolean
   label: string
   /** Handles a click anywhere on the row, such as expanding it, when it has no link. */
   onRowClick?: (row: T) => void
@@ -62,6 +65,7 @@ export function DataTable<T extends RowData>({
     getRowId: rowKey ? (r: T) => rowKey(r) : undefined,
     enableSorting: sortable,
     enableSortingRemoval: false,
+    manualSorting,
     state: { sorting },
     onSortingChange: setSorting,
   })
