@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The domain list API returns each domain's DMARC policy at the last DNS check, when that check ran, and its messages per day over the last 30 days.
 - The aggregate reports API sorts by date, domain, reporter, messages, failed messages or pass rate (`sort`), keeps only reports with failures (`failing=true`, also in the CSV export), and tells for each record whether an approved sender covers it.
 - Sources return the account a Microsoft 365 or Gmail mailbox was connected as, and how many reports each source imported. Microsoft 365 sources now also ask for the User.Read permission, to read the signed-in account; existing sources show it after a reconnect.
+- IMAP folder paths can be separated by `/` on every server, also those whose folders are separated by `.`, such as `INBOX/DMARC/Processed`.
 
 ### Changed
 

@@ -54,6 +54,18 @@ type imapState struct {
 type imapConnector struct {
 	cfg      IMAPConfig
 	password string
+	// folder and moveTo are the configured folders with / replaced by the
+	// server's hierarchy delimiter, set by connect.
+	folder, moveTo string
+}
+
+// mailboxPath returns a folder path separated by / as a mailbox name of a
+// server with the given hierarchy delimiter, 0 for a flat namespace.
+func mailboxPath(path string, delim rune) string {
+	if delim == 0 || delim == '/' {
+		return path
+	}
+	return strings.ReplaceAll(path, "/", string(delim))
 }
 
 func parseIMAP(config, secret json.RawMessage) (IMAPConfig, imapSecret, error) {
@@ -155,6 +167,17 @@ func (c *imapConnector) connect(ctx context.Context) (*imapclient.Client, error)
 		client.Close()
 		return nil, fmt.Errorf("login: %w", err)
 	}
+	// LIST "" "" returns the hierarchy delimiter.
+	root, err := client.List("", "", nil).Collect()
+	if err != nil {
+		client.Close()
+		return nil, fmt.Errorf("list folders: %w", err)
+	}
+	var delim rune
+	if len(root) > 0 {
+		delim = root[0].Delim
+	}
+	c.folder, c.moveTo = mailboxPath(c.cfg.Folder, delim), mailboxPath(c.cfg.MoveTo, delim)
 	return client, nil
 }
 
@@ -164,11 +187,11 @@ func (c *imapConnector) Test(ctx context.Context) error {
 		return err
 	}
 	defer client.Close()
-	if _, err := client.Select(c.cfg.Folder, &imap.SelectOptions{ReadOnly: true}).Wait(); err != nil {
-		return fmt.Errorf("open folder %q: %w", c.cfg.Folder, err)
+	if _, err := client.Select(c.folder, &imap.SelectOptions{ReadOnly: true}).Wait(); err != nil {
+		return fmt.Errorf("open folder %q: %w", c.folder, err)
 	}
-	if c.cfg.MoveTo != "" {
-		if err := c.ensureFolder(client, c.cfg.MoveTo); err != nil {
+	if c.moveTo != "" {
+		if err := c.ensureFolder(client, c.moveTo); err != nil {
 			return err
 		}
 	}
@@ -205,14 +228,14 @@ func (c *imapConnector) Fetch(ctx context.Context, rawState json.RawMessage, han
 	}
 	defer client.Close()
 
-	if c.cfg.MoveTo != "" {
-		if err := c.ensureFolder(client, c.cfg.MoveTo); err != nil {
+	if c.moveTo != "" {
+		if err := c.ensureFolder(client, c.moveTo); err != nil {
 			return save(), err
 		}
 	}
-	sel, err := client.Select(c.cfg.Folder, nil).Wait()
+	sel, err := client.Select(c.folder, nil).Wait()
 	if err != nil {
-		return save(), fmt.Errorf("open folder %q: %w", c.cfg.Folder, err)
+		return save(), fmt.Errorf("open folder %q: %w", c.folder, err)
 	}
 	if sel.UIDValidity != state.UIDValidity {
 		// UIDs were reset by the server: start over. Already ingested
@@ -287,9 +310,9 @@ func (c *imapConnector) apply(client *imapclient.Client, handled, reports, delet
 			return fmt.Errorf("mark messages as read: %w", err)
 		}
 	}
-	if len(reports) > 0 && c.cfg.MoveTo != "" {
-		if _, err := client.Move(imap.UIDSetNum(reports...), c.cfg.MoveTo).Wait(); err != nil {
-			return fmt.Errorf("move messages to %q: %w", c.cfg.MoveTo, err)
+	if len(reports) > 0 && c.moveTo != "" {
+		if _, err := client.Move(imap.UIDSetNum(reports...), c.moveTo).Wait(); err != nil {
+			return fmt.Errorf("move messages to %q: %w", c.moveTo, err)
 		}
 	}
 	if len(deleted) > 0 {

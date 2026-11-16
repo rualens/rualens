@@ -21,6 +21,27 @@ import (
 // message per subject, and returns its address.
 func imapTestServer(t *testing.T, subjects ...string) string {
 	t.Helper()
+	return imapTestServerDelim(t, '/', subjects...)
+}
+
+// delimSession reports another hierarchy delimiter than the in-memory
+// server's, which keeps mailbox names as they are.
+type delimSession struct {
+	imapserver.SessionIMAP4rev2
+	delim rune
+}
+
+func (s delimSession) List(w *imapserver.ListWriter, ref string, patterns []string, options *imap.ListOptions) error {
+	if len(patterns) == 0 || len(patterns) == 1 && patterns[0] == "" {
+		return w.WriteList(&imap.ListData{Attrs: []imap.MailboxAttr{imap.MailboxAttrNoSelect}, Delim: s.delim})
+	}
+	return s.SessionIMAP4rev2.List(w, ref, patterns, options)
+}
+
+// imapTestServerDelim is imapTestServer for a server with the given
+// hierarchy delimiter.
+func imapTestServerDelim(t *testing.T, delim rune, subjects ...string) string {
+	t.Helper()
 	mem := imapmemserver.New()
 	user := imapmemserver.NewUser("user", "pass")
 	user.Create("INBOX", nil)
@@ -33,7 +54,11 @@ func imapTestServer(t *testing.T, subjects ...string) string {
 	mem.AddUser(user)
 	srv := imapserver.New(&imapserver.Options{
 		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
-			return mem.NewSession(), nil, nil
+			sess := mem.NewSession()
+			if delim != '/' {
+				sess = delimSession{SessionIMAP4rev2: sess.(imapserver.SessionIMAP4rev2), delim: delim}
+			}
+			return sess, nil, nil
 		},
 		InsecureAuth: true,
 		Caps:         imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapIMAP4rev2: {}},
@@ -151,5 +176,29 @@ func TestIMAPMessageHandling(t *testing.T) {
 	if !slices.Equal(inbox, []string{"n1", "x1"}) || !slices.Equal(seen, []string{"n1", "x1"}) ||
 		!slices.Equal(done, []string{"r1"}) || !slices.Equal(doneSeen, []string{"r1"}) {
 		t.Errorf("inbox = %v (seen %v), done = %v (seen %v)", inbox, seen, done, doneSeen)
+	}
+}
+
+func TestIMAPFolderSeparator(t *testing.T) {
+	// On a server with a . delimiter, / in folder paths becomes a dot.
+	addr := imapTestServerDelim(t, '.', "r1", "n1")
+	fetchIMAP(t, addr, map[string]any{"move_to": "INBOX/DMARC/Processed"})
+	if done, _ := folderState(t, addr, "INBOX.DMARC.Processed"); !slices.Equal(done, []string{"r1"}) {
+		t.Errorf("INBOX.DMARC.Processed = %v", done)
+	}
+
+	for _, c := range []struct {
+		path  string
+		delim rune
+		want  string
+	}{
+		{"INBOX/DMARC", '.', "INBOX.DMARC"},
+		{"INBOX.DMARC", '.', "INBOX.DMARC"},
+		{"INBOX/DMARC", '/', "INBOX/DMARC"},
+		{"INBOX/DMARC", 0, "INBOX/DMARC"},
+	} {
+		if got := mailboxPath(c.path, c.delim); got != c.want {
+			t.Errorf("mailboxPath(%q, %q) = %q, want %q", c.path, c.delim, got, c.want)
+		}
 	}
 }
