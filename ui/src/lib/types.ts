@@ -527,6 +527,10 @@ export interface ReportRecord {
   reasons: { type: string; comment?: string }[]
   dkim_results: AuthResultDKIM[]
   spf_results: AuthResultSPF[]
+  /** Catalog provider of the source IP, empty when unknown. */
+  provider: string
+  /** An approved sender covers the source for the report's domain. */
+  approved: boolean
 }
 
 export interface ReportDetail extends ReportSummary {

@@ -105,15 +105,48 @@ type reportSummary struct {
 	CreatedAt      time.Time `json:"created_at"`
 }
 
+// reportSorts are the orders of the report list, by the sort parameter.
+var reportSorts = map[string]string{
+	"date":     "r.date_begin",
+	"domain":   "d.name",
+	"reporter": "lower(r.reporter_org)",
+	"messages": "r.message_count",
+	"failed":   "r.message_count - r.compliant_count",
+	"pass":     "r.compliant_count::float8 / nullif(r.message_count, 0)",
+}
+
+// reportOrder returns the ORDER BY of a sort parameter: a key of
+// reportSorts, descending with a leading "-".
+func reportOrder(sort string) (string, error) {
+	if sort == "" {
+		sort = "-date"
+	}
+	dir := "ASC NULLS FIRST"
+	if key, ok := strings.CutPrefix(sort, "-"); ok {
+		sort, dir = key, "DESC NULLS LAST"
+	}
+	expr, ok := reportSorts[sort]
+	if !ok {
+		return "", badRequest("invalid sort, expected date, domain, reporter, messages, failed or pass, with an optional leading -")
+	}
+	return expr + " " + dir + ", r.date_begin DESC, r.id", nil
+}
+
 func (s *Server) listReports(w http.ResponseWriter, r *http.Request) error {
 	f, err := parseFilters(r)
 	if err != nil {
 		return err
 	}
 	ctx := r.Context()
-	reporter := r.URL.Query().Get("reporter")
+	q := r.URL.Query()
+	reporter := q.Get("reporter")
+	failing := q.Get("failing") == "true"
 	if wantsCSV(r) {
-		return s.exportRecords(w, r, f, reporter)
+		return s.exportRecords(w, r, f, reporter, failing)
+	}
+	order, err := reportOrder(q.Get("sort"))
+	if err != nil {
+		return err
 	}
 	total := 0
 	items, err := collect(ctx, s, func(row pgx.Rows) (reportSummary, error) {
@@ -126,9 +159,10 @@ func (s *Server) listReports(w http.ResponseWriter, r *http.Request) error {
 		WHERE r.org_id = $1 AND ($2::uuid[] IS NULL OR r.domain_id = ANY($2))
 		  AND r.date_begin >= $3 AND r.date_begin < $4::date + 1
 		  AND ($5 = '' OR r.reporter_org ILIKE '%' || $5 || '%')
-		ORDER BY r.date_begin DESC, r.id
+		  AND (NOT $8 OR r.compliant_count < r.message_count)
+		ORDER BY `+order+`
 		LIMIT $6 OFFSET $7`,
-		orgFrom(ctx).ID, f.DomainIDs, f.From, f.To, reporter, f.Limit, f.Offset)
+		orgFrom(ctx).ID, f.DomainIDs, f.From, f.To, reporter, f.Limit, f.Offset, failing)
 	if err != nil {
 		return err
 	}
@@ -137,7 +171,7 @@ func (s *Server) listReports(w http.ResponseWriter, r *http.Request) error {
 
 // exportRecords streams the records of the reports listReports selects,
 // one row per record.
-func (s *Server) exportRecords(w http.ResponseWriter, r *http.Request, f filters, reporter string) error {
+func (s *Server) exportRecords(w http.ResponseWriter, r *http.Request, f filters, reporter string, failing bool) error {
 	rows, err := s.db.Query(r.Context(), `
 		SELECT r.reporter_org, r.report_id, r.date_begin, r.date_end, d.name, r.policy_p,
 			host(rec.source_ip), coalesce(i.ptr, ''), coalesce(i.asn::text, ''), coalesce(i.as_org, ''),
@@ -156,8 +190,9 @@ func (s *Server) exportRecords(w http.ResponseWriter, r *http.Request, f filters
 		WHERE r.org_id = $1 AND ($2::uuid[] IS NULL OR r.domain_id = ANY($2))
 		  AND r.date_begin >= $3 AND r.date_begin < $4::date + 1
 		  AND ($5 = '' OR r.reporter_org ILIKE '%' || $5 || '%')
+		  AND (NOT $6 OR r.compliant_count < r.message_count)
 		ORDER BY r.date_begin DESC, r.id, rec.count DESC`,
-		orgFrom(r.Context()).ID, f.DomainIDs, f.From, f.To, reporter)
+		orgFrom(r.Context()).ID, f.DomainIDs, f.From, f.To, reporter, failing)
 	if err != nil {
 		return err
 	}
@@ -205,6 +240,10 @@ type reportRecord struct {
 	Reasons      json.RawMessage `json:"reasons"`
 	DKIM         json.RawMessage `json:"dkim_results"`
 	SPF          json.RawMessage `json:"spf_results"`
+	// Provider is the catalog provider of the source IP, and Approved
+	// whether an approved sender covers it for the report's domain.
+	Provider string `json:"provider"`
+	Approved bool   `json:"approved"`
 }
 
 func (s *Server) getReport(w http.ResponseWriter, r *http.Request) error {
@@ -250,15 +289,24 @@ func (s *Server) getReport(w http.ResponseWriter, r *http.Request) error {
 		var x reportRecord
 		return x, row.Scan(&x.SourceIP, &x.PTR, &x.ASN, &x.ASOrg, &x.Country, &x.Count, &x.Disposition,
 			&x.DKIMAligned, &x.SPFAligned, &x.HeaderFrom, &x.EnvelopeFrom, &x.EnvelopeTo,
-			&x.Reasons, &x.DKIM, &x.SPF)
+			&x.Reasons, &x.DKIM, &x.SPF, &x.Provider)
 	}, `SELECT rec.source_ip, coalesce(i.ptr, ''), i.asn, coalesce(i.as_org, ''), coalesce(i.country, ''),
 			rec.count, rec.disposition, rec.dkim_aligned, rec.spf_aligned, rec.header_from,
-			rec.envelope_from, rec.envelope_to, rec.reasons, rec.dkim_results, rec.spf_results
+			rec.envelope_from, rec.envelope_to, rec.reasons, rec.dkim_results, rec.spf_results,
+			coalesce(i.provider, '')
 		FROM aggregate_records rec LEFT JOIN ip_info i ON i.ip = rec.source_ip
 		WHERE rec.report_id = $1
 		ORDER BY rec.count DESC, rec.id`, id)
 	if err != nil {
 		return err
+	}
+	approvals, err := senders.Approvals(ctx, s.db, orgFrom(ctx).ID)
+	if err != nil {
+		return err
+	}
+	for i, x := range rep.Records {
+		rep.Records[i].Approved = senders.Approved(approvals,
+			senders.Source{DomainID: rep.DomainID, Provider: x.Provider, IP: x.SourceIP, PTR: x.PTR})
 	}
 	return writeJSON(w, http.StatusOK, rep)
 }

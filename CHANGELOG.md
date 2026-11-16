@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Approve a reverse DNS group at once: every server whose reverse DNS is that domain or a subdomain of it counts as approved, including servers seen later (`ptr_domain` in the approved senders API).
 - `GET /orgs/{orgID}/senders/{key}` returns a sender with the domains it sent as and the DKIM (with selector) and SPF results receivers reported for its mail, each marked aligned or not.
 - The domain list API returns each domain's DMARC policy at the last DNS check, when that check ran, and its messages per day over the last 30 days.
+- The aggregate reports API sorts by date, domain, reporter, messages, failed messages or pass rate (`sort`), keeps only reports with failures (`failing=true`, also in the CSV export), and tells for each record whether an approved sender covers it.
 
 ### Changed
 
