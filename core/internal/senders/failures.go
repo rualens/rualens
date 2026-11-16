@@ -69,6 +69,33 @@ func classify(s failSplit, approved bool, provider string) Failures {
 	return f
 }
 
+// Verdicts of a failing message, one per cause of Failures.
+const (
+	VerdictMisconfigured = "misconfigured"
+	VerdictForwarding    = "forwarding"
+	VerdictSpoofing      = "spoofing"
+	VerdictUnverified    = "unverified"
+)
+
+// Verdict returns the likely cause of one message failing DMARC, as classify
+// would count it: from whether its server is approved, the known provider it
+// belongs to and whether DKIM or SPF passed for any domain.
+func Verdict(approved bool, provider string, authPassed bool) string {
+	s := failSplit{NoAuth: 1}
+	if authPassed {
+		s = failSplit{Auth: 1}
+	}
+	switch f := classify(s, approved, provider); {
+	case f.Misconfiguration > 0:
+		return VerdictMisconfigured
+	case f.Forwarding > 0:
+		return VerdictForwarding
+	case f.Spoofing > 0:
+		return VerdictSpoofing
+	}
+	return VerdictUnverified
+}
+
 // Approved reports whether one of the approvals covers a source.
 func Approved(approvals []Approval, src Source) bool {
 	for _, a := range approvals {

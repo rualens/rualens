@@ -153,7 +153,7 @@ func TestCSVExport(t *testing.T) {
 	}
 
 	_, rows = getCSV(t, h, users["viewer"], base+"/forensic?format=csv"+period)
-	if len(rows) != 2 || rows[1][2] != "example.com" || rows[1][5] != "192.0.2.66" || rows[1][18] != "true" ||
+	if len(rows) != 2 || rows[1][2] != "example.com" || rows[1][5] != "192.0.2.66" || rows[1][18] != "true" || rows[1][19] != "spoofing" ||
 		strings.Contains(strings.Join(rows[1], ","), "victim@") {
 		t.Errorf("forensic csv = %v", rows)
 	}

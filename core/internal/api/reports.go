@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/rualens/rualens/core/internal/dmarc"
 	"github.com/rualens/rualens/core/internal/ingest"
 	"github.com/rualens/rualens/core/internal/senders"
 )
@@ -368,6 +370,40 @@ type forensicSummary struct {
 	DeliveryResult   string      `json:"delivery_result"`
 	Redacted         bool        `json:"redacted"`
 	CreatedAt        time.Time   `json:"created_at"`
+	// Verdict is the likely cause of the failure, as the senders inventory
+	// classifies failing mail (senders.Verdict*).
+	Verdict string `json:"verdict"`
+
+	domainID    *uuid.UUID
+	provider    string
+	ptr         string
+	authResults string
+}
+
+// forensicColumns are the columns of forensicSummary, in scan order, from
+// forensic_reports f LEFT JOIN ip_info i.
+const forensicColumns = `f.id, f.reported_domain, f.reporter, f.feedback_type, f.arrival_date, f.source_ip,
+	f.original_mail_from, f.original_from, f.original_subject, f.auth_failure, f.delivery_result,
+	f.redacted, f.created_at, f.domain_id, coalesce(i.provider, ''), coalesce(i.ptr, ''), f.auth_results`
+
+func (x *forensicSummary) dest() []any {
+	return []any{&x.ID, &x.Domain, &x.Reporter, &x.FeedbackType, &x.ArrivalDate, &x.SourceIP,
+		&x.OriginalMailFrom, &x.OriginalFrom, &x.OriginalSubject, &x.AuthFailure, &x.DeliveryResult,
+		&x.Redacted, &x.CreatedAt, &x.domainID, &x.provider, &x.ptr, &x.authResults}
+}
+
+// forensicVerdict classifies a failure report: without a source IP, the
+// sender cannot be told.
+func forensicVerdict(approvals []senders.Approval, domainID *uuid.UUID, ip *netip.Addr, provider, ptr, authResults string) string {
+	if ip == nil {
+		return senders.VerdictUnverified
+	}
+	src := senders.Source{Provider: provider, IP: *ip, PTR: ptr}
+	if domainID != nil {
+		src.DomainID = *domainID
+	}
+	passed := slices.ContainsFunc(dmarc.ParseAuthResults(authResults), func(r dmarc.AuthResult) bool { return r.Result == "pass" })
+	return senders.Verdict(senders.Approved(approvals, src), provider, passed)
 }
 
 func (s *Server) listForensic(w http.ResponseWriter, r *http.Request) error {
@@ -376,19 +412,23 @@ func (s *Server) listForensic(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
+	approvals, err := senders.Approvals(ctx, s.db, orgFrom(ctx).ID)
+	if err != nil {
+		return err
+	}
 	if wantsCSV(r) {
-		return s.exportForensic(w, r, f)
+		return s.exportForensic(w, r, f, approvals)
 	}
 	total := 0
 	items, err := collect(ctx, s, func(row pgx.Rows) (forensicSummary, error) {
 		var x forensicSummary
-		return x, row.Scan(&x.ID, &x.Domain, &x.Reporter, &x.FeedbackType, &x.ArrivalDate, &x.SourceIP,
-			&x.OriginalMailFrom, &x.OriginalFrom, &x.OriginalSubject, &x.AuthFailure, &x.DeliveryResult,
-			&x.Redacted, &x.CreatedAt, &total)
-	}, `SELECT f.id, f.reported_domain, f.reporter, f.feedback_type, f.arrival_date, f.source_ip,
-			f.original_mail_from, f.original_from, f.original_subject, f.auth_failure, f.delivery_result,
-			f.redacted, f.created_at, count(*) OVER ()
-		FROM forensic_reports f
+		if err := row.Scan(append(x.dest(), &total)...); err != nil {
+			return x, err
+		}
+		x.Verdict = forensicVerdict(approvals, x.domainID, x.SourceIP, x.provider, x.ptr, x.authResults)
+		return x, nil
+	}, `SELECT `+forensicColumns+`, count(*) OVER ()
+		FROM forensic_reports f LEFT JOIN ip_info i ON i.ip = f.source_ip
 		WHERE f.org_id = $1 AND ($2::uuid[] IS NULL OR f.domain_id = ANY($2))
 		  AND coalesce(f.arrival_date, f.created_at) >= $3
 		  AND coalesce(f.arrival_date, f.created_at) < $4::date + 1
@@ -402,9 +442,10 @@ func (s *Server) listForensic(w http.ResponseWriter, r *http.Request) error {
 }
 
 // exportForensic streams the failure reports listForensic selects.
-func (s *Server) exportForensic(w http.ResponseWriter, r *http.Request, f filters) error {
+func (s *Server) exportForensic(w http.ResponseWriter, r *http.Request, f filters, approvals []senders.Approval) error {
 	rows, err := s.db.Query(r.Context(), `
-		SELECT f.arrival_date, f.created_at, f.reported_domain, f.reporter, f.feedback_type,
+		SELECT f.arrival_date, f.created_at, f.domain_id, f.source_ip, coalesce(i.provider, ''),
+			f.reported_domain, f.reporter, f.feedback_type,
 			coalesce(host(f.source_ip), ''), coalesce(i.ptr, ''), f.original_mail_from, f.original_rcpt_to,
 			f.original_from, f.original_subject, f.auth_failure, f.delivery_result, f.dkim_domain,
 			f.dkim_selector, f.spf_dns, f.identity_alignment, f.auth_results, f.redacted::text
@@ -421,27 +462,41 @@ func (s *Server) exportForensic(w http.ResponseWriter, r *http.Request, f filter
 	out := newCSVFile(w, r, "failure-reports", f, "arrival_date", "received_at", "domain", "reporter",
 		"feedback_type", "source_ip", "ptr", "original_mail_from", "original_rcpt_to", "original_from",
 		"original_subject", "auth_failure", "delivery_result", "dkim_domain", "dkim_selector", "spf_dns",
-		"identity_alignment", "authentication_results", "redacted")
+		"identity_alignment", "authentication_results", "redacted", "verdict")
 	for err == nil && rows.Next() {
 		var (
 			arrival  *time.Time
 			received time.Time
+			domainID *uuid.UUID
+			ip       *netip.Addr
+			provider string
 			cells    = make([]string, 17)
 		)
-		dest := []any{&arrival, &received}
+		dest := []any{&arrival, &received, &domainID, &ip, &provider}
 		for i := range cells {
 			dest = append(dest, &cells[i])
 		}
 		if err = rows.Scan(dest...); err != nil {
 			break
 		}
-		out.row(append([]string{csvTime(arrival), csvTime(&received)}, cells...)...)
+		// cells[4] is the PTR and cells[15] the Authentication-Results header.
+		verdict := forensicVerdict(approvals, domainID, ip, provider, cells[4], cells[15])
+		out.row(append(append([]string{csvTime(arrival), csvTime(&received)}, cells...), verdict)...)
 	}
 	if err == nil {
 		err = rows.Err()
 	}
 	out.close(err)
 	return nil
+}
+
+// forensicAuth is a DKIM or SPF result of a failure report.
+type forensicAuth struct {
+	Domain   string `json:"domain"`
+	Selector string `json:"selector,omitempty"`
+	Result   string `json:"result"`
+	// Aligned is set when the domain aligns with the From domain in relaxed mode.
+	Aligned bool `json:"aligned"`
 }
 
 func (s *Server) getForensic(w http.ResponseWriter, r *http.Request) error {
@@ -465,25 +520,42 @@ func (s *Server) getForensic(w http.ResponseWriter, r *http.Request) error {
 		ASN               *int64     `json:"asn"`
 		ASOrg             string     `json:"as_org"`
 		Country           string     `json:"country"`
+		// DKIM and SPF are the results of the Authentication-Results header.
+		DKIM []forensicAuth `json:"dkim"`
+		SPF  []forensicAuth `json:"spf"`
 	}
 	err = s.db.QueryRow(ctx, `
-		SELECT f.id, f.reported_domain, f.reporter, f.feedback_type, f.arrival_date, f.source_ip,
-			f.original_mail_from, f.original_from, f.original_subject, f.auth_failure, f.delivery_result,
-			f.redacted, f.created_at, f.user_agent, f.report_date, f.original_rcpt_to, f.dkim_domain, f.dkim_selector,
-			f.spf_dns, f.identity_alignment, f.auth_results, f.original_headers,
-			coalesce(i.ptr, ''), i.asn, coalesce(i.as_org, ''), coalesce(i.country, '')
+		SELECT `+forensicColumns+`, f.user_agent, f.report_date, f.original_rcpt_to, f.dkim_domain, f.dkim_selector,
+			f.spf_dns, f.identity_alignment, f.original_headers, i.asn, coalesce(i.as_org, ''), coalesce(i.country, '')
 		FROM forensic_reports f LEFT JOIN ip_info i ON i.ip = f.source_ip
-		WHERE f.id = $1 AND f.org_id = $2`, id, orgFrom(ctx).ID).Scan(
-		&rep.ID, &rep.Domain, &rep.Reporter, &rep.FeedbackType, &rep.ArrivalDate, &rep.SourceIP,
-		&rep.OriginalMailFrom, &rep.OriginalFrom, &rep.OriginalSubject, &rep.AuthFailure, &rep.DeliveryResult,
-		&rep.Redacted, &rep.CreatedAt, &rep.UserAgent, &rep.ReportDate, &rep.OriginalRcptTo, &rep.DKIMDomain, &rep.DKIMSelector,
-		&rep.SPFDNS, &rep.IdentityAlignment, &rep.AuthResults, &rep.OriginalHeaders,
-		&rep.PTR, &rep.ASN, &rep.ASOrg, &rep.Country)
+		WHERE f.id = $1 AND f.org_id = $2`, id, orgFrom(ctx).ID).Scan(append(rep.dest(),
+		&rep.UserAgent, &rep.ReportDate, &rep.OriginalRcptTo, &rep.DKIMDomain, &rep.DKIMSelector,
+		&rep.SPFDNS, &rep.IdentityAlignment, &rep.OriginalHeaders, &rep.ASN, &rep.ASOrg, &rep.Country)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errNotFound
 	}
 	if err != nil {
 		return err
+	}
+	approvals, err := senders.Approvals(ctx, s.db, orgFrom(ctx).ID)
+	if err != nil {
+		return err
+	}
+	rep.AuthResults, rep.PTR = rep.authResults, rep.ptr
+	rep.Verdict = forensicVerdict(approvals, rep.domainID, rep.SourceIP, rep.provider, rep.ptr, rep.authResults)
+	// Alignment is relaxed: the policy that applied is not part of the report.
+	from := rep.Domain
+	if _, d, ok := strings.Cut(rep.OriginalFrom, "@"); ok {
+		from = strings.Trim(d, "<> ")
+	}
+	rep.DKIM, rep.SPF = []forensicAuth{}, []forensicAuth{}
+	for _, a := range dmarc.ParseAuthResults(rep.authResults) {
+		x := forensicAuth{Domain: a.Domain, Selector: a.Selector, Result: a.Result, Aligned: senders.Aligned(a.Domain, from, "r")}
+		if a.Method == "dkim" {
+			rep.DKIM = append(rep.DKIM, x)
+		} else {
+			rep.SPF = append(rep.SPF, x)
+		}
 	}
 	return writeJSON(w, http.StatusOK, rep)
 }

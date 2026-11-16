@@ -23,3 +23,24 @@ func TestClassify(t *testing.T) {
 		}
 	}
 }
+
+func TestVerdict(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		approved   bool
+		provider   string
+		authPassed bool
+		want       string
+	}{
+		{"approved", true, "", false, VerdictMisconfigured},
+		{"known provider authenticating its own domain", false, "sendgrid", true, VerdictMisconfigured},
+		{"known provider failing both", false, "sendgrid", false, VerdictUnverified},
+		{"forwarding provider", false, "google", false, VerdictForwarding},
+		{"unknown server passing neither", false, "", false, VerdictSpoofing},
+		{"unknown server passing for another domain", false, "", true, VerdictUnverified},
+	} {
+		if got := Verdict(c.approved, c.provider, c.authPassed); got != c.want {
+			t.Errorf("%s: Verdict = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
