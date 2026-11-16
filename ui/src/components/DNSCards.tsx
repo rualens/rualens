@@ -6,6 +6,7 @@ import { api } from '../lib/api'
 import { fmtDate } from '../lib/format'
 import { useOrg } from '../lib/hooks'
 import type { BIMICheck, DKIMKey, DKIMSelector, DNSFinding, MTASTSCheck } from '../lib/types'
+import { CopyButton } from './CopyButton'
 import { Findings } from './Findings'
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, Input, type Tone } from './ui'
 
@@ -27,10 +28,18 @@ function Record({ name, records, type = 'TXT' }: { name: string; records: string
       </p>
       {records.length === 0 && <p className="text-sm text-ink-3">No record published.</p>}
       {records.map((r) => (
-        <pre key={r} className="mb-2 overflow-x-auto rounded-md bg-surface-2 p-2 font-mono text-xs break-all whitespace-pre-wrap">
-          {r}
-        </pre>
+        <RecordValue key={r} value={r} />
       ))}
+    </div>
+  )
+}
+
+/** RecordValue shows a published DNS record in full, with a Copy button. */
+export function RecordValue({ value }: { value: string }) {
+  return (
+    <div className="mb-2 flex items-start gap-2 rounded-md bg-surface-2 p-2">
+      <pre className="min-w-0 flex-1 font-mono text-xs break-all whitespace-pre-wrap">{value}</pre>
+      <CopyButton text={value} />
     </div>
   )
 }

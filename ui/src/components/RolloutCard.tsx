@@ -72,7 +72,8 @@ function RolloutBody({ st, domainId, liveRecords }: { st: RolloutStatus; domainI
     <div className="space-y-5 p-4">
       <ol className="grid gap-2 sm:grid-cols-5" aria-label="Rollout steps">
         {st.steps.map((s, i) => {
-          const state = i < st.step ? 'done' : i === st.step ? 'current' : 'todo'
+          const state = i < st.step || (i === st.step && st.done) ? 'done' : i === st.step ? 'current' : 'todo'
+          const when = state === 'done' ? 'Done' : state === 'current' ? 'Current' : i === st.step + 1 ? 'Next' : 'Later'
           return (
             <li
               key={i}
@@ -97,6 +98,7 @@ function RolloutBody({ st, domainId, liveRecords }: { st: RolloutStatus; domainI
                   {stepLabel(s)}
                 </span>
                 <span className="block font-mono text-[11px] text-ink-3">{stepRecord(s)}</span>
+                <span className={clsx('mt-0.5 block text-[11px] font-medium', state === 'current' ? 'text-ink' : 'text-ink-3')}>{when}</span>
               </span>
             </li>
           )

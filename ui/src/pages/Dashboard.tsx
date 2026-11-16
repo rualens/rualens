@@ -1,15 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ArrowRight, BarChart3, Check, CircleCheck, Info, MailX, ShieldAlert, TrendingDown, type LucideIcon } from 'lucide-react'
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { BarChart3, Check, CircleCheck, Info, MailX, ShieldAlert, TrendingDown, type LucideIcon } from 'lucide-react'
+import { useMemo } from 'react'
 import { Link, useLocation } from 'react-router'
 
-import { DataTable } from '../components/DataTable'
 import { FailureBreakdown } from '../components/FailureBreakdown'
 import { Filters } from '../components/Filters'
-import { SenderAvatar, SenderStatus } from '../components/SenderStatus'
-import { RatesChart, VolumeChart } from '../components/StatsCharts'
-import { Badge, Button, Card, CardHeader, Delta, EmptyState, ErrorBox, Kpi, PageHeader, RateBar, Segmented, Spinner } from '../components/ui'
+import { Figure, RatesPanel, TextLink } from '../components/RatesPanel'
+import { VolumeChart } from '../components/StatsCharts'
+import { TopSenders } from '../components/TopSenders'
+import { Badge, Button, Card, CardHeader, Delta, EmptyState, ErrorBox, Kpi, PageHeader, RateBar, Spinner } from '../components/ui'
 import { ButtonBase } from '../components/ui/button'
 import { api, qs } from '../lib/api'
 import { attentionItems, staleDays, type AttentionItem, type AttentionKind } from '../lib/attention'
@@ -17,9 +17,7 @@ import { periodDays, previousRange } from '../lib/filters'
 import { fmtNumber, fmtPercent, fmtRelative, meterTone, ratio } from '../lib/format'
 import { useDomains, useFilters, useOrg } from '../lib/hooks'
 import { useDialogParam } from '../lib/navigation'
-import { dailyRates, type RateMetric } from '../lib/rates'
-import { senderConcerning, senderKindLabel } from '../lib/senders'
-import { columnHelper } from '../lib/table'
+import { change, pointChange } from '../lib/rates'
 import type { Domain, DomainStat, Sender, Source, StatsSummary, TimeseriesPoint } from '../lib/types'
 
 /** The statistics of a period and of the one before it, for deltas. */
@@ -70,7 +68,13 @@ export default function DashboardPage() {
             <KpiRow s={summary} prev={stats.previous.data} />
             <div className="grid gap-4 xl:grid-cols-2">
               <VolumePanel stats={stats} />
-              <RatesPanel stats={stats} />
+              <RatesPanel
+                summary={summary}
+                previous={stats.previous.data}
+                series={stats.series.data}
+                previousSeries={stats.previousSeries.data}
+                days={stats.days}
+              />
             </div>
             <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
               <FailureBreakdown failures={summary.failures} sendersLink={`/o/${orgId}/senders${location.search}`} />
@@ -81,17 +85,6 @@ export default function DashboardPage() {
         )
       )}
     </>
-  )
-}
-
-function TextLink({ to, children }: { to: string; children: ReactNode }) {
-  return (
-    <Link
-      to={to}
-      className="inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current"
-    >
-      {children} <ArrowRight className="size-3.5" aria-hidden />
-    </Link>
   )
 }
 
@@ -199,12 +192,6 @@ function NeedsAttention({ stats }: { stats: PeriodStats }) {
   )
 }
 
-/** Change in percent between two counts, undefined without a base. */
-const change = (cur: number, prev: number | undefined) => (prev ? ((cur - prev) / prev) * 100 : undefined)
-/** Change in points between two rates, undefined when either period is empty. */
-const pointChange = (part: number, total: number, prevPart?: number, prevTotal?: number) =>
-  total && prevTotal ? (ratio(part, total) - ratio(prevPart ?? 0, prevTotal)) * 100 : undefined
-
 function KpiRow({ s, prev }: { s: StatsSummary; prev?: StatsSummary }) {
   const delta = (v: number | undefined, unit: '%' | 'pt' = '%', goodWhenUp = true) =>
     v === undefined ? undefined : <Delta value={v} unit={unit} goodWhenUp={goodWhenUp} />
@@ -246,21 +233,6 @@ function KpiRow({ s, prev }: { s: StatsSummary; prev?: StatsSummary }) {
   )
 }
 
-function Figure({ label, dot, value, extra }: { label: string; dot?: string; value: ReactNode; extra?: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <div className="flex items-center gap-1.5 text-xs text-ink-3">
-        {dot && <span className={clsx('size-2 rounded-full', dot)} aria-hidden />}
-        {label}
-      </div>
-      <div className="mt-0.5 flex items-center gap-2">
-        <span className="num text-[22px] leading-tight font-medium">{value}</span>
-        {extra}
-      </div>
-    </div>
-  )
-}
-
 function VolumePanel({ stats }: { stats: PeriodStats }) {
   const s = stats.summary.data!
   const prev = stats.previous.data
@@ -287,67 +259,6 @@ function VolumePanel({ stats }: { stats: PeriodStats }) {
           />
         </div>
         <div className="mt-3">{stats.series.data ? <VolumeChart data={stats.series.data} legend={false} /> : <Spinner />}</div>
-      </div>
-    </Card>
-  )
-}
-
-const metricCounts: Record<RateMetric, (s: StatsSummary) => number> = {
-  dmarc: (s) => s.compliant,
-  dkim: (s) => s.dkim_aligned,
-  spf: (s) => s.spf_aligned,
-}
-const metricLabel: Record<RateMetric, string> = { dmarc: 'DMARC pass rate', dkim: 'DKIM alignment', spf: 'SPF alignment' }
-
-function RatesPanel({ stats }: { stats: PeriodStats }) {
-  const [metric, setMetric] = useState<RateMetric>('dmarc')
-  const s = stats.summary.data!
-  const prev = stats.previous.data
-  const count = metricCounts[metric]
-  const points = pointChange(count(s), s.messages, prev && count(prev), prev?.messages)
-  const previous = useMemo(
-    () => (stats.previousSeries.data ? dailyRates(stats.previousSeries.data, metric) : undefined),
-    [stats.previousSeries.data, metric],
-  )
-  const summary =
-    points === undefined
-      ? `${metricLabel[metric]} over the period, per day.`
-      : Math.abs(points) < 0.05
-        ? `${metricLabel[metric]} is unchanged from the previous period.`
-        : `${metricLabel[metric]} is ${Math.abs(points).toFixed(1)} points ${points > 0 ? 'above' : 'below'} the previous period.`
-  return (
-    <Card>
-      <CardHeader
-        title="Pass rates"
-        description={summary}
-        actions={
-          <Segmented
-            label="Rate"
-            value={metric}
-            onChange={setMetric}
-            options={[
-              { value: 'dmarc', label: 'DMARC' },
-              { value: 'dkim', label: 'DKIM' },
-              { value: 'spf', label: 'SPF' },
-            ]}
-          />
-        }
-      />
-      <div className="px-5 pb-4">
-        <div className="flex gap-6">
-          <Figure
-            label="This period"
-            dot="bg-brand"
-            value={fmtPercent(count(s), s.messages)}
-            extra={points !== undefined && <Delta value={points} unit="pt" />}
-          />
-          {prev && prev.messages > 0 && (
-            <Figure label={`Previous ${stats.days} days`} dot="bg-ink-3" value={<span className="text-ink-3">{fmtPercent(count(prev), prev.messages)}</span>} />
-          )}
-        </div>
-        <div className="mt-3">
-          {stats.series.data ? <RatesChart data={stats.series.data} metric={metric} previous={previous} /> : <Spinner />}
-        </div>
       </div>
     </Card>
   )
@@ -422,94 +333,6 @@ function DomainsPanel({ stats, selected }: { stats: DomainStat[]; selected: stri
           )
         })}
       </ul>
-    </Card>
-  )
-}
-
-const col = columnHelper<Sender>()
-const maxSenders = 6
-
-/** senderHref opens a sender's details on the Senders page, with the current filters. */
-function senderHref(orgId: string, search: string, s: Sender) {
-  const p = new URLSearchParams(search)
-  p.set('sender', s.key)
-  return `/o/${orgId}/senders?${p}`
-}
-
-function TopSenders({ senders }: { senders?: Sender[] }) {
-  const { orgId } = useOrg()
-  const { search } = useLocation()
-  const href = useCallback((s: Sender) => senderHref(orgId, search, s), [orgId, search])
-  const columns = useMemo(
-    () =>
-      col.columns([
-        col.accessor('name', {
-          header: 'Sender',
-          meta: { primary: true },
-          cell: ({ row: { original: s } }) => (
-            <Link to={href(s)} className="flex max-w-full items-center gap-2.5">
-              <SenderAvatar s={s} />
-              <span className="min-w-0">
-                <span className="block max-w-64 truncate font-medium" title={s.name}>
-                  {s.name}
-                </span>
-                <span className="block text-xs text-ink-3">
-                  {senderKindLabel[s.kind]}
-                  {s.kind !== 'ip' && ` · ${fmtNumber(s.ip_count)} ${s.ip_count === 1 ? 'IP' : 'IPs'}`}
-                </span>
-              </span>
-            </Link>
-          ),
-        }),
-        col.display({ id: 'status', header: 'Status', cell: ({ row: { original: s } }) => <SenderStatus s={s} /> }),
-        col.accessor('messages', { header: 'Messages', meta: { align: 'end' }, cell: (c) => fmtNumber(c.getValue()) }),
-        col.display({
-          id: 'pass',
-          header: 'DMARC pass',
-          cell: ({ row: { original: s } }) => <RateBar value={ratio(s.compliant, s.messages)} label={fmtPercent(s.compliant, s.messages)} />,
-        }),
-        col.display({
-          id: 'dkim',
-          header: 'DKIM',
-          meta: { align: 'end', secondary: true },
-          cell: ({ row: { original: s } }) => <span className="num text-ink-2">{fmtPercent(s.dkim_aligned, s.messages, 0)}</span>,
-        }),
-        col.display({
-          id: 'spf',
-          header: 'SPF',
-          meta: { align: 'end', secondary: true },
-          cell: ({ row: { original: s } }) => <span className="num text-ink-2">{fmtPercent(s.spf_aligned, s.messages, 0)}</span>,
-        }),
-      ]),
-    [href],
-  )
-  const list = senders ?? []
-  return (
-    <Card>
-      <CardHeader
-        title="Top senders"
-        description="Services sending as your domains, grouped by provider or network."
-        actions={
-          list.length > 0 && (
-            <TextLink to={`/o/${orgId}/senders${search}`}>
-              All {fmtNumber(list.length)} {list.length === 1 ? 'sender' : 'senders'}
-            </TextLink>
-          )
-        }
-      />
-      {!senders ? (
-        <Spinner />
-      ) : (
-        <DataTable
-          label="Top senders"
-          columns={columns}
-          data={list.slice(0, maxSenders)}
-          rowKey={(s) => s.key}
-          rowHref={href}
-          sortable={false}
-          rowClassName={(s) => (!s.is_approved && senderConcerning(s) > 0 ? 'failing' : undefined)}
-        />
-      )}
     </Card>
   )
 }

@@ -1,19 +1,26 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Globe, Plus, Trash2 } from 'lucide-react'
+import { ArrowRight, Globe, MoreHorizontal, Plus, Send, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { toast } from 'sonner'
 
 import { DataTable, ListToolbar, SearchInput } from '../components/DataTable'
-import { Button, Card, EmptyState, ErrorBox, Field, Input, Modal, PageHeader, RateBar, Spinner } from '../components/ui'
+import { PolicyTag } from '../components/PolicyTag'
+import { Sparkline } from '../components/Sparkline'
+import { Badge, Button, Card, Dropdown, EmptyState, ErrorBox, Field, Input, MenuItem, Modal, PageHeader, RateBar, Spinner } from '../components/ui'
 import { api } from '../lib/api'
-import { fmtNumber, fmtPercent, fmtRelative, ratio } from '../lib/format'
+import { dailyPassRates, domainStatus, parentDomain } from '../lib/domains'
+import { fmtNumber, fmtPercent, fmtRelative, meterTone, ratio } from '../lib/format'
 import { useDomains, useOrg } from '../lib/hooks'
 import { useDialogParam } from '../lib/navigation'
 import { columnHelper } from '../lib/table'
 import type { Domain } from '../lib/types'
 
 const col = columnHelper<Domain>()
+const statusRank = (d: Domain) => ['critical', 'warning', 'info', 'neutral', 'good'].indexOf(domainStatus(d).tone)
+
 const sortOptions = [
+  { label: 'Status', sorting: [{ id: 'status', desc: false }] },
   { label: 'Messages', sorting: [{ id: 'messages_30d', desc: true }] },
   { label: 'DMARC pass', sorting: [{ id: 'pass', desc: false }] },
   { label: 'Last report', sorting: [{ id: 'last_report', desc: true }] },
@@ -32,6 +39,7 @@ export default function DomainsPage() {
     return (domains.data ?? []).filter((d) => !q || d.name.toLowerCase().includes(q))
   }, [domains.data, search])
 
+  const all = useMemo(() => domains.data ?? [], [domains.data])
   const columns = useMemo(
     () =>
       col.columns([
@@ -39,10 +47,14 @@ export default function DomainsPage() {
           header: 'Domain',
           meta: { primary: true },
           cell: (c) => (
-            <Link to={`/o/${orgId}/domains/${c.row.original.id}`} className="font-medium">
+            <Link to={`/o/${orgId}/domains/${c.row.original.id}`} className="block max-w-64 truncate font-medium" title={c.getValue()}>
               {c.getValue()}
             </Link>
           ),
+        }),
+        col.accessor('policy', {
+          header: 'Policy',
+          cell: (c) => <PolicyTag policy={c.getValue()} parent={parentDomain(c.row.original, all)} />,
         }),
         col.accessor((d) => (d.messages_30d ? ratio(d.compliant_30d, d.messages_30d) : undefined), {
           id: 'pass',
@@ -54,6 +66,21 @@ export default function DomainsPage() {
             ) : (
               <span className="text-ink-3">–</span>
             ),
+        }),
+        col.display({
+          id: 'trend',
+          header: 'Trend',
+          meta: { secondary: true },
+          cell: ({ row: { original: d } }) => {
+            const rates = dailyPassRates(d)
+            if (rates.every((r) => r === null)) return <span className="text-ink-3">–</span>
+            const tone = meterTone(ratio(d.compliant_30d, d.messages_30d))
+            return (
+              <span className={tone === 'good' ? 'text-good' : tone === 'warning' ? 'text-warning' : 'text-critical'}>
+                <Sparkline values={rates} label={`Daily DMARC pass rate of ${d.name} over 30 days`} />
+              </span>
+            )
+          },
         }),
         col.accessor('messages_30d', {
           header: 'Messages (30 days)',
@@ -68,11 +95,17 @@ export default function DomainsPage() {
             <span className="whitespace-nowrap text-ink-2">{d.last_report_at ? fmtRelative(d.last_report_at) : 'never'}</span>
           ),
         }),
-        ...(canAdmin
-          ? [col.display({ id: 'actions', cell: ({ row: { original: d } }) => <DeleteDomain domain={d} />, meta: { className: 'w-12' } })]
-          : []),
+        col.accessor((d) => statusRank(d), {
+          id: 'status',
+          header: 'Status',
+          cell: ({ row: { original: d } }) => {
+            const st = domainStatus(d)
+            return <Badge tone={st.tone}>{st.label}</Badge>
+          },
+        }),
+        col.display({ id: 'actions', cell: ({ row: { original: d } }) => <DomainActions domain={d} />, meta: { className: 'w-12', label: '' } }),
       ]),
-    [orgId, canAdmin],
+    [orgId, all],
   )
 
   return (
@@ -131,26 +164,46 @@ export default function DomainsPage() {
   )
 }
 
-function DeleteDomain({ domain: d }: { domain: Domain }) {
-  const { orgId, base } = useOrg()
+/** DomainActions is a row's menu: open the domain, its senders, or delete it. */
+function DomainActions({ domain: d }: { domain: Domain }) {
+  const { orgId, base, canAdmin } = useOrg()
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const remove = useMutation({
     mutationFn: () => api.delete(`${base}/domains/${d.id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['domains', orgId] }),
+    onError: (e) => toast.error(`Could not delete ${d.name}`, { description: e.message }),
   })
   return (
-    <div className="flex justify-end">
-      <Button
-        size="icon"
-        variant="ghost"
-        aria-label={`Delete ${d.name}`}
-        loading={remove.isPending}
-        onClick={() => {
-          if (confirm(`Delete ${d.name} and all of its reports? This cannot be undone.`)) remove.mutate()
-        }}
+    <div className="flex justify-end" data-no-row-click>
+      <Dropdown
+        label={`Actions for ${d.name}`}
+        align="end"
+        triggerClassName="grid size-8 place-items-center rounded-md text-ink-3 hover:bg-surface-2 hover:text-ink pointer-coarse:size-11"
+        trigger={<MoreHorizontal className="size-4" aria-hidden />}
       >
-        {!remove.isPending && <Trash2 />}
-      </Button>
+        {() => (
+          <>
+            <MenuItem icon={<ArrowRight className="size-4" />} onClick={() => void navigate(`/o/${orgId}/domains/${d.id}`)}>
+              Open
+            </MenuItem>
+            <MenuItem icon={<Send className="size-4" />} onClick={() => void navigate(`/o/${orgId}/senders?domain=${d.id}`)}>
+              View senders
+            </MenuItem>
+            {canAdmin && (
+              <MenuItem
+                icon={<Trash2 className="size-4" />}
+                tone="danger"
+                onClick={() => {
+                  if (confirm(`Delete ${d.name} and all of its reports? This cannot be undone.`)) remove.mutate()
+                }}
+              >
+                Delete…
+              </MenuItem>
+            )}
+          </>
+        )}
+      </Dropdown>
     </div>
   )
 }
