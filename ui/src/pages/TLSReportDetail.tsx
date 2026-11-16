@@ -127,7 +127,7 @@ function PolicyCard({ policy: p }: { policy: TLSPolicy }) {
                   {f.reason_code && <div>{f.reason_code}</div>}
                   {f.additional_info &&
                     (/^https?:\/\//.test(f.additional_info) ? (
-                      <a href={f.additional_info} target="_blank" rel="noreferrer noopener" className="break-all text-accent hover:underline">
+                      <a href={f.additional_info} target="_blank" rel="noreferrer noopener" className="break-all text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current">
                         {f.additional_info}
                       </a>
                     ) : (

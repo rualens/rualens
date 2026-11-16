@@ -150,7 +150,7 @@ function RolloutBody({ st, domainId, liveRecords }: { st: RolloutStatus; domainI
                   {link && (
                     <Link
                       to={link.to}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current"
                     >
                       {link.label} <ArrowRight className="size-3.5" aria-hidden />
                     </Link>

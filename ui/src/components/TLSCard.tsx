@@ -29,7 +29,7 @@ export function TLSCard({ domainId, domain, check }: { domainId: string; domain:
         actions={
           <Link
             to={`/o/${orgId}/tls?domain=${domainId}`}
-            className="inline-flex items-center gap-1 text-xs text-accent hover:underline"
+            className="inline-flex items-center gap-1 text-xs text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current"
           >
             All TLS reports <ArrowRight className="size-3.5" aria-hidden />
           </Link>

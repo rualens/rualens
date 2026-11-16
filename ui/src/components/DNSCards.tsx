@@ -183,7 +183,7 @@ export function MTASTSCard({ domain, check: m }: { domain: string; check: MTASTS
           {m.policy_url && (
             <p className="text-xs break-all text-ink-3">
               Policy:{' '}
-              <a href={m.policy_url} target="_blank" rel="noreferrer noopener" className="text-accent hover:underline">
+              <a href={m.policy_url} target="_blank" rel="noreferrer noopener" className="text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current">
                 {m.policy_url}
               </a>
             </p>
@@ -225,7 +225,7 @@ export function BIMICard({ domain, check: b }: { domain: string; check: BIMIChec
             <dl className="min-w-0 space-y-1 text-xs">
               <dt className="text-ink-3">Logo</dt>
               <dd className="break-all">
-                <a href={b.logo_url} target="_blank" rel="noreferrer noopener" className="text-accent hover:underline">
+                <a href={b.logo_url} target="_blank" rel="noreferrer noopener" className="text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current">
                   {b.logo_url}
                 </a>
               </dd>
@@ -233,7 +233,7 @@ export function BIMICard({ domain, check: b }: { domain: string; check: BIMIChec
                 <>
                   <dt className="pt-1 text-ink-3">Certificate</dt>
                   <dd className="break-all">
-                    <a href={b.certificate_url} target="_blank" rel="noreferrer noopener" className="text-accent hover:underline">
+                    <a href={b.certificate_url} target="_blank" rel="noreferrer noopener" className="text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current">
                       {b.certificate_url}
                     </a>
                     {b.certificate_expires && (

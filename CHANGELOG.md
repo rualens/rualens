@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- New look: a neutral grey canvas with white panels, black and white for actions and green, red and amber only for data and status, a redesigned dark theme, and the Geist and Geist Mono fonts, now bundled instead of relying on system fonts.
+
 ## [0.5.0] - 2026-11-14
 
 ### Added

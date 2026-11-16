@@ -37,7 +37,7 @@ export function APITokens() {
         description={
           <>
             Let scripts and other tools call the API of this organization.{' '}
-            <a href={docsURL} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+            <a href={docsURL} target="_blank" rel="noreferrer" className="text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current">
               How to use them
             </a>
           </>

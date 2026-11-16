@@ -243,7 +243,7 @@ function Explanations({ s }: { s: Sender }) {
                 href={e.link}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current"
               >
                 Setup guide <ExternalLink className="size-3.5" aria-hidden />
               </a>

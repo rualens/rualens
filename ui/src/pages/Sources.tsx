@@ -51,7 +51,7 @@ export default function SourcesPage() {
             <Dropdown
               label="Add source"
               align="end"
-              triggerClassName="h-9 bg-accent px-3.5 font-medium text-accent-ink hover:brightness-110"
+              triggerClassName="h-9 bg-accent px-3.5 font-medium text-accent-ink hover:opacity-85"
               trigger={
                 <>
                   <Plus className="size-4" /> Add source <ChevronDown className="size-4" />

@@ -18,7 +18,7 @@ export function FailureBreakdown({ failures, sendersLink }: { failures: FailureC
         title="Failing mail by cause"
         description={total ? `${fmtNumber(total)} messages failed DMARC in this period` : 'No mail failed DMARC in this period'}
         actions={
-          <Link to={sendersLink} className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline">
+          <Link to={sendersLink} className="inline-flex items-center gap-1 text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current">
             Senders <ArrowRight className="size-3.5" aria-hidden />
           </Link>
         }

@@ -37,7 +37,7 @@ export default function App() {
     return (
       <div className="mx-auto mt-[15vh] max-w-md space-y-3 px-4">
         <ErrorBox error={auth.error} />
-        <button className="text-sm text-accent underline" onClick={() => void auth.signinRedirect()}>
+        <button className="text-sm text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current" onClick={() => void auth.signinRedirect()}>
           Sign in again
         </button>
       </div>

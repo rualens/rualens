@@ -9,6 +9,8 @@ import App from './App'
 import { ApiError, fetchConfig, setUserManager } from './lib/api'
 import { ConfigContext } from './lib/hooks'
 import { initTheme } from './lib/theme'
+import '@fontsource-variable/geist'
+import '@fontsource-variable/geist-mono'
 import './index.css'
 
 initTheme()
