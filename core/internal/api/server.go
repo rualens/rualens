@@ -99,6 +99,7 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(authn)
 			r.With(requireUser).Get("/me", s.handle(s.me))
+			r.With(requireUser).Patch("/me", s.handle(s.updateMe))
 			r.With(requireUser).Post("/orgs", s.handle(s.createOrg))
 			r.With(requireUser).Post("/invitations/{invitationID}/accept", s.handle(s.acceptInvitation))
 			r.With(requireUser).Post("/invitations/{invitationID}/decline", s.handle(s.declineInvitation))

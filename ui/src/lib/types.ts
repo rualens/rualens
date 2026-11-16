@@ -13,6 +13,13 @@ export interface User {
   email: string
   email_verified: boolean
   name: string
+  /** The chosen language, one the UI ships; null follows the browser. */
+  locale: string | null
+}
+
+/** PATCH /me: the language, or null to follow the browser. */
+export interface MeUpdate {
+  locale: string | null
 }
 
 export interface OrgSummary {

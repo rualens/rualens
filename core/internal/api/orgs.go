@@ -21,6 +21,7 @@ import (
 	"github.com/rualens/rualens/core/internal/audit"
 	"github.com/rualens/rualens/core/internal/auth"
 	"github.com/rualens/rualens/core/internal/branding"
+	"github.com/rualens/rualens/core/internal/locale"
 	"github.com/rualens/rualens/core/internal/membership"
 )
 
@@ -76,9 +77,20 @@ type myOrg struct {
 	Domains int `json:"domains"`
 }
 
+// meUser is the caller, with their language.
+type meUser struct {
+	*auth.User
+	// Locale is a language of locale.Supported, null to follow the browser.
+	Locale *string `json:"locale"`
+}
+
 func (s *Server) me(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	u := auth.UserFrom(ctx)
+	me := meUser{User: u}
+	if err := s.db.QueryRow(ctx, `SELECT locale FROM users WHERE id = $1`, u.ID).Scan(&me.Locale); err != nil {
+		return err
+	}
 
 	orgs, err := collect(ctx, s, func(row pgx.Rows) (myOrg, error) {
 		var (
@@ -112,11 +124,42 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	return writeJSON(w, http.StatusOK, map[string]any{
-		"user":         u,
+		"user":         me,
 		"orgs":         orgs,
 		"invitations":  invitations,
 		"org_creation": s.cfg.AllowOrgCreation,
 	})
+}
+
+// updateMe sets the caller's preferences: locale, a supported language or
+// null to follow the browser.
+func (s *Server) updateMe(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Locale json.RawMessage `json:"locale"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	if len(in.Locale) == 0 {
+		return badRequest("locale is required")
+	}
+	var value *string
+	if string(in.Locale) != "null" {
+		var tag string
+		if err := json.Unmarshal(in.Locale, &tag); err != nil {
+			return badRequest("locale must be a string or null")
+		}
+		l, ok := locale.Match(tag)
+		if !ok {
+			return badRequest("locale must be one of %s, or null", strings.Join(locale.Supported, ", "))
+		}
+		value = &l
+	}
+	u := auth.UserFrom(r.Context())
+	if _, err := s.db.Exec(r.Context(), `UPDATE users SET locale = $2 WHERE id = $1`, u.ID, value); err != nil {
+		return err
+	}
+	return writeJSON(w, http.StatusOK, meUser{User: u, Locale: value})
 }
 
 type orgInput struct {

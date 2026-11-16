@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rualens/rualens/core/internal/locale"
 	"github.com/rualens/rualens/core/internal/retention"
 )
 
@@ -36,6 +37,8 @@ type Config struct {
 
 	// AllowOrgCreation lets any authenticated user create organizations.
 	AllowOrgCreation bool
+	// DefaultLocale is the language of emails to users without a preference.
+	DefaultLocale string
 	// WebhookAllowPrivate allows webhook deliveries to private, loopback and
 	// link-local addresses.
 	WebhookAllowPrivate bool
@@ -147,6 +150,7 @@ func Load() (*Config, error) {
 		PublicURL:           strings.TrimRight(env("RUALENS_PUBLIC_URL", "http://localhost:8080"), "/"),
 		AutoMigrate:         envBool("RUALENS_AUTO_MIGRATE", true),
 		AllowOrgCreation:    envBool("RUALENS_ALLOW_ORG_CREATION", true),
+		DefaultLocale:       env("RUALENS_DEFAULT_LOCALE", locale.Default),
 		WebhookAllowPrivate: envBool("RUALENS_WEBHOOK_ALLOW_PRIVATE", false),
 		GeoIPCountryDB:      os.Getenv("RUALENS_GEOIP_COUNTRY_DB"),
 		GeoIPASNDB:          os.Getenv("RUALENS_GEOIP_ASN_DB"),
@@ -201,6 +205,11 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	c.Retention = ret
+	l, ok := locale.Match(c.DefaultLocale)
+	if !ok {
+		return nil, fmt.Errorf("config: RUALENS_DEFAULT_LOCALE must be one of %s", strings.Join(locale.Supported, ", "))
+	}
+	c.DefaultLocale = l
 	if c.AlertInterval < time.Minute {
 		return nil, fmt.Errorf("config: RUALENS_ALERT_INTERVAL must be at least 1m")
 	}

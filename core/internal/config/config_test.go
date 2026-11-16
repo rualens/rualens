@@ -115,3 +115,18 @@ func TestLoadRetention(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultLocale(t *testing.T) {
+	c, err := Load()
+	if err != nil || c.DefaultLocale != "en" {
+		t.Fatalf("default: %v, %v", c, err)
+	}
+	t.Setenv("RUALENS_DEFAULT_LOCALE", "EN")
+	if c, err := Load(); err != nil || c.DefaultLocale != "en" {
+		t.Errorf("EN: %v, %v", c, err)
+	}
+	t.Setenv("RUALENS_DEFAULT_LOCALE", "xx")
+	if _, err := Load(); err == nil {
+		t.Error("unsupported locale accepted")
+	}
+}
