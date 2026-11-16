@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Info, Loader
 import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
 
 import { meterTone } from '../../lib/format'
+import { useOnNavigate } from '../../lib/navigation'
 import { cn } from '../../lib/utils'
 import { ButtonBase } from './button'
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from './dialog'
@@ -350,6 +351,7 @@ export function Modal({
   footer?: ReactNode
   wide?: 'md' | 'lg' | 'xl'
 }) {
+  useOnNavigate(() => open && onClose())
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent wide={wide}>
@@ -399,15 +401,20 @@ export function Dropdown({
   trigger,
   triggerClassName,
   align = 'start',
+  side,
+  contentClassName,
   children,
 }: {
   label: string
   trigger: ReactNode
   triggerClassName?: string
   align?: 'start' | 'end'
+  side?: 'top' | 'bottom'
+  contentClassName?: string
   children: (close: () => void) => ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  useOnNavigate(() => setOpen(false))
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger
@@ -419,7 +426,7 @@ export function Dropdown({
       >
         {trigger}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align={align} className="w-64">
+      <DropdownMenuContent align={align} side={side} className={cn('w-64', contentClassName)}>
         {children(() => setOpen(false))}
       </DropdownMenuContent>
     </DropdownMenu>

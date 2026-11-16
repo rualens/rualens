@@ -1,84 +1,103 @@
 import clsx from 'clsx'
-import { X } from 'lucide-react'
+import { Menu, Search as SearchIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Navigate, NavLink, Outlet } from 'react-router'
+import { Navigate, Outlet } from 'react-router'
 
 import { useOpenAlertCount } from '../lib/alerts'
 import { useMe, useOrg } from '../lib/hooks'
-import { nav, orgPath } from '../lib/nav'
-import { Topbar } from './Topbar'
+import { useOnNavigate } from '../lib/navigation'
+import { openSearch } from '../lib/search'
+import { Search } from './Search'
+import { SidebarContent, UserMenu } from './Sidebar'
+import { Sheet, SheetContent, SheetTitle } from './ui/sheet'
 import { CountBadge, ErrorBox, Spinner } from './ui'
 
+const collapsedKey = 'rualens.sidebar-collapsed'
+
+function storedCollapsed() {
+  try {
+    return localStorage.getItem(collapsedKey) === '1'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Layout is the app shell: a floating sidebar on desktop, collapsible to icons, and on phones a
+ * top bar whose menu opens the sidebar as a drawer.
+ */
 export function Layout() {
   const me = useMe()
-  const { orgId, org, canAdmin } = useOrg()
+  const { org } = useOrg()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(storedCollapsed)
   const openAlerts = useOpenAlertCount()
+  useOnNavigate(() => setMenuOpen(false))
   useEffect(() => {
     if (org) localStorage.setItem('rualens.org', org.id)
   }, [org])
+
+  const toggle = () => {
+    setCollapsed(!collapsed)
+    try {
+      localStorage.setItem(collapsedKey, collapsed ? '0' : '1')
+    } catch {
+      // The choice still applies to this page view.
+    }
+  }
 
   if (me.isPending) return <Spinner />
   if (me.error) return <div className="p-6"><ErrorBox error={me.error} /></div>
   if (!org) return <Navigate to="/" replace />
 
   return (
-    <div className="min-h-full">
-      <aside
-        className={clsx(
-          'fixed inset-y-0 left-0 z-30 flex w-60 flex-col border-r border-line bg-surface transition-transform lg:translate-x-0',
-          menuOpen ? 'translate-x-0' : '-translate-x-full',
-        )}
-      >
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-4">
-          <Logo />
-          <button className="rounded p-1 text-ink-3 lg:hidden" onClick={() => setMenuOpen(false)} aria-label="Close menu">
-            <X className="size-5" />
-          </button>
-        </div>
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 py-3" aria-label="Main">
-          {nav
-            .filter((n) => !n.admin || canAdmin)
-            .map((n) => (
-              <NavLink
-                key={n.label}
-                to={orgPath(orgId, n.to)}
-                end={!n.to}
-                onClick={() => setMenuOpen(false)}
-                className={({ isActive }) =>
-                  clsx(
-                    'flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm',
-                    isActive ? 'bg-surface-2 font-medium text-ink' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
-                  )
-                }
-              >
-                <n.icon className="size-4" aria-hidden />
-                {n.label}
-                {n.to === 'alerts' && !!openAlerts.data && (
-                  <CountBadge className="ml-auto" count={openAlerts.data} label="open alerts" />
-                )}
-              </NavLink>
-            ))}
-        </nav>
+    <div
+      className={clsx(
+        'min-h-dvh px-[max(16px,env(safe-area-inset-left))] lg:grid lg:gap-7 lg:py-3',
+        collapsed ? 'lg:grid-cols-[68px_minmax(0,1fr)]' : 'lg:grid-cols-[248px_minmax(0,1fr)]',
+      )}
+    >
+      <aside className="sticky top-3 hidden h-[calc(100dvh-24px)] overflow-hidden rounded-lg bg-surface lg:block" aria-label="Sidebar">
+        <SidebarContent collapsed={collapsed} onToggle={toggle} />
       </aside>
-      {menuOpen && <div className="fixed inset-0 z-[25] bg-black/30 lg:hidden" onClick={() => setMenuOpen(false)} />}
 
-      <Topbar onOpenMenu={() => setMenuOpen(true)} />
+      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+        <SheetContent side="left" aria-describedby={undefined} className="rounded-r-lg">
+          <SheetTitle className="sr-only">Menu</SheetTitle>
+          <SidebarContent />
+        </SheetContent>
+      </Sheet>
 
-      <div className="pt-14 lg:pl-60">
-        <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <div className="min-w-0">
+        <header className="sticky top-0 z-20 -mx-1 flex h-14 items-center gap-1 bg-bg lg:hidden">
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-label={openAlerts.data ? `Open menu, ${openAlerts.data} open alerts` : 'Open menu'}
+            className="relative grid size-11 place-items-center rounded-md text-ink-2 hover:bg-surface"
+          >
+            <Menu className="size-5" aria-hidden />
+            {!!openAlerts.data && <CountBadge className="absolute top-1 right-0.5" count={openAlerts.data} />}
+          </button>
+          <span className="flex flex-1 items-center gap-2 text-[15px] font-semibold tracking-tight">
+            <img src="/favicon.svg" alt="" className="size-6" />
+            RuaLens
+          </span>
+          <button
+            type="button"
+            onClick={openSearch}
+            aria-label="Search"
+            className="grid size-11 place-items-center rounded-md text-ink-2 hover:bg-surface"
+          >
+            <SearchIcon className="size-5" aria-hidden />
+          </button>
+          <UserMenu compact />
+        </header>
+        <main className="mx-auto w-full max-w-[1680px] pt-2 pb-20 lg:pt-[18px]">
           <Outlet />
         </main>
       </div>
+      <Search />
     </div>
-  )
-}
-
-function Logo() {
-  return (
-    <span className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
-      <img src="/favicon.svg" alt="" className="size-6" />
-      RuaLens
-    </span>
   )
 }

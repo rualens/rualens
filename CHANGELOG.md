@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Dialogs, menus and controls are rebuilt on accessible components (focus trap, Escape, focus return): dialogs open as full-height sheets on phones, touch targets are at least 44 px, pass-rate meters are colored by threshold, status pills use soft backgrounds, and loading shows placeholders instead of spinners.
 - Charts are restyled: the DMARC pass rate is drawn in the brand color over a faded area with DKIM and SPF as neutral lines, failed messages stand out in red on grey volume bars, the grid is lighter, and tooltips open on tap on touch screens.
 - Lists share one table and toolbar: search on the left and filters on the right, sortable columns on domains and senders, a header that stays visible while scrolling, a choice of page size, and rows that turn into cards on phones instead of scrolling sideways. Long values show in full on tap.
+- New app shell: a floating sidebar with grouped pages that collapses to icons and remembers it, the organization switcher at its top and the user menu and a documentation link at its bottom. Phones get a top bar with the menu, search and account, and the sidebar opens as a drawer. Dialogs, menus and the drawer close when you navigate, including with the back button. Upload moves out of the navigation and stays reachable from search.
 
 ## [0.5.0] - 2026-11-14
 

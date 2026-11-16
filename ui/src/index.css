@@ -153,6 +153,16 @@ body {
   }
 }
 
+/* Height of the sticky top bar, which only phones and tablets have; sticky table headers sit below it. */
+:root {
+  --topbar-h: 3.5rem;
+}
+@media (min-width: 1024px) {
+  :root {
+    --topbar-h: 0px;
+  }
+}
+
 /*
  * Shared data table. overflow-x: clip (not auto) keeps the wrapper from becoming a scroll
  * container, so the header sticks below the top bar while the page scrolls. Wide tables hide
@@ -163,7 +173,7 @@ body {
 }
 .data-table th {
   position: sticky;
-  top: var(--topbar-h, 3.5rem);
+  top: var(--topbar-h);
   z-index: 3;
   padding: 10px 12px;
   background: var(--surface);

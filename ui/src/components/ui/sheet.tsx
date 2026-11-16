@@ -7,6 +7,7 @@ import { cn } from '../../lib/utils'
 export const Sheet = SheetPrimitive.Root
 export const SheetTrigger = SheetPrimitive.Trigger
 export const SheetClose = SheetPrimitive.Close
+export const SheetTitle = SheetPrimitive.Title
 
 /** SheetContent slides in from the right, or up from the bottom with side="bottom". */
 export function SheetContent({
