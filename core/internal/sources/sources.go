@@ -69,6 +69,13 @@ const (
 	KindMSGraph = "msgraph"
 )
 
+// AccountReader is implemented by connectors that sign in as an account,
+// such as OAuth connectors.
+type AccountReader interface {
+	// Account returns the address of the signed-in account.
+	Account(ctx context.Context) (string, error)
+}
+
 // SecretUpdater is implemented by connectors whose credentials change while
 // they run, such as OAuth connectors that receive rotated refresh tokens.
 type SecretUpdater interface {

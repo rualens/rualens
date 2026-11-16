@@ -25,6 +25,11 @@ func (nopConnector) Fetch(_ context.Context, state json.RawMessage, _ sources.Ha
 	return state, nil
 }
 
+// accountConnector is a connector signed in as dmarc@tenant.example.
+type accountConnector struct{ nopConnector }
+
+func (accountConnector) Account(context.Context) (string, error) { return "dmarc@tenant.example", nil }
+
 // oauthTestServer returns a server whose msgraph kind uses a fake token
 // endpoint that issues refresh token "r-<code>".
 func oauthTestServer(t *testing.T, pool *pgxpool.Pool) http.Handler {
@@ -46,7 +51,7 @@ func oauthTestServer(t *testing.T, pool *pgxpool.Pool) http.Handler {
 			Endpoint: oauth2.Endpoint{AuthURL: "https://login.example/authorize", TokenURL: tokens.URL},
 			Scopes:   func(json.RawMessage) []string { return []string{"Mail.Read"} },
 			Validate: func(json.RawMessage) error { return nil },
-			New:      func(json.RawMessage, *http.Client) (sources.Connector, error) { return nopConnector{}, nil },
+			New:      func(json.RawMessage, *http.Client) (sources.Connector, error) { return accountConnector{}, nil },
 		})
 	})
 }
@@ -133,6 +138,28 @@ func TestOAuthFlow(t *testing.T) {
 	}
 	if name != "M365" || interval != 600 || bytes.Contains(secret, []byte("r-c1")) {
 		t.Errorf("source = %q %d, secret in plain text: %v", name, interval, bytes.Contains(secret, []byte("r-c1")))
+	}
+
+	// The list shows the signed-in account and counts the reports imported through the source.
+	if _, err := pool.Exec(ctx, `INSERT INTO domains (org_id, name) VALUES ($1, 'oauth.example')`, orgID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO aggregate_reports (org_id, domain_id, source_id, reporter_org, report_id, date_begin, date_end, policy_domain,
+			record_count, message_count, compliant_count)
+		SELECT $1, d.id, $2, 'rep', 'r' || n, now(), now(), d.name, 0, 0, 0
+		FROM domains d, generate_series(1, 2) n WHERE d.org_id = $1`, orgID, sourceID); err != nil {
+		t.Fatal(err)
+	}
+	var list []struct {
+		Account         string `json:"account"`
+		ReportsImported int64  `json:"reports_imported"`
+	}
+	if code, body := doJSON(t, h, admin, http.MethodGet, "/api/v1/orgs/"+orgID.String()+"/sources", ``, &list); code != http.StatusOK || len(list) != 1 {
+		t.Fatalf("list = %d %s", code, body)
+	}
+	if list[0].Account != "dmarc@tenant.example" || list[0].ReportsImported != 2 {
+		t.Errorf("source = %+v, want the account and 2 reports", list[0])
 	}
 
 	// Each flow can be completed once.

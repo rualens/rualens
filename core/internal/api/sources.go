@@ -32,6 +32,11 @@ type source struct {
 	LastError           string          `json:"last_error"`
 	NeedsReconnect      bool            `json:"needs_reconnect"`
 	CreatedAt           time.Time       `json:"created_at"`
+	// Account is the account an OAuth source signed in with; empty when unknown.
+	Account string `json:"account"`
+	// ReportsImported counts the aggregate, failure and TLS reports imported
+	// through the source.
+	ReportsImported int64 `json:"reports_imported"`
 	// Domains are the domains whose reports the source receives, and why.
 	Domains []links.Link `json:"domains"`
 	// ManualDomainIDs are the domains linked to the source by hand.
@@ -43,13 +48,16 @@ type source struct {
 const defaultPollInterval = 86400
 
 const sourceColumns = `id, name, kind, config, secret IS NOT NULL, enabled, poll_interval_seconds,
-	next_poll_at, running_since IS NOT NULL, last_run_at, last_success_at, last_status, last_error, needs_reconnect, created_at`
+	next_poll_at, running_since IS NOT NULL, last_run_at, last_success_at, last_status, last_error, needs_reconnect, created_at,
+	account, (SELECT count(*) FROM aggregate_reports WHERE source_id = sources.id)
+		+ (SELECT count(*) FROM forensic_reports WHERE source_id = sources.id)
+		+ (SELECT count(*) FROM tls_reports WHERE source_id = sources.id)`
 
 func scanSource(row pgx.Row) (source, error) {
 	var src source
 	err := row.Scan(&src.ID, &src.Name, &src.Kind, &src.Config, &src.HasSecret, &src.Enabled,
 		&src.PollIntervalSeconds, &src.NextPollAt, &src.Running, &src.LastRunAt, &src.LastSuccessAt, &src.LastStatus,
-		&src.LastError, &src.NeedsReconnect, &src.CreatedAt)
+		&src.LastError, &src.NeedsReconnect, &src.CreatedAt, &src.Account, &src.ReportsImported)
 	return src, err
 }
 

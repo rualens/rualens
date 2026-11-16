@@ -280,3 +280,10 @@ func TestValidateGmail(t *testing.T) {
 		}
 	}
 }
+
+func TestGmailAccount(t *testing.T) {
+	g := newFakeGmail(t)
+	if a, err := g.connector(t, `{}`).Account(context.Background()); a != "Reports@Gmail.example" || err != nil {
+		t.Errorf("Account() = %q, %v", a, err)
+	}
+}

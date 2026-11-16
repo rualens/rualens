@@ -237,6 +237,7 @@ func (s *Server) completeOAuth(ctx context.Context, r *http.Request, f *oauthFlo
 		slog.Warn("oauth code exchange failed", "org", f.orgID, "kind", f.kind, "err", err)
 		return uuid.Nil, badRequest("the authorization could not be completed: %v", err)
 	}
+	account := s.oauthAccount(ctx, f.kind, cfg, secret)
 
 	if f.sourceID != nil {
 		id := *f.sourceID
@@ -245,8 +246,8 @@ func (s *Server) completeOAuth(ctx context.Context, r *http.Request, f *oauthFlo
 			return uuid.Nil, err
 		}
 		tag, err := s.db.Exec(ctx, `
-			UPDATE sources SET secret = $3, needs_reconnect = false, next_poll_at = now(), updated_at = now()
-			WHERE id = $1 AND org_id = $2`, id, f.orgID, sealed)
+			UPDATE sources SET secret = $3, account = $4, needs_reconnect = false, next_poll_at = now(), updated_at = now()
+			WHERE id = $1 AND org_id = $2`, id, f.orgID, sealed, account)
 		if err != nil {
 			return uuid.Nil, err
 		}
@@ -266,11 +267,35 @@ func (s *Server) completeOAuth(ctx context.Context, r *http.Request, f *oauthFlo
 		interval = *f.pollInterval
 	}
 	if _, err := s.db.Exec(ctx, `
-		INSERT INTO sources (id, org_id, name, kind, config, secret, poll_interval_seconds)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)`, id, f.orgID, f.name, f.kind, cfg, sealed, interval); err != nil {
+		INSERT INTO sources (id, org_id, name, kind, config, secret, poll_interval_seconds, account)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, id, f.orgID, f.name, f.kind, cfg, sealed, interval, account); err != nil {
 		return uuid.Nil, err
 	}
 	return id, nil
+}
+
+// oauthAccount returns the account a new authorization signed in with, or
+// an empty string when it cannot be read.
+func (s *Server) oauthAccount(ctx context.Context, kind string, config, secret json.RawMessage) string {
+	conn, err := s.sources.New(kind, config, secret)
+	if err != nil {
+		slog.Warn("oauth account", "kind", kind, "err", err)
+		return ""
+	}
+	a, ok := conn.(sources.AccountReader)
+	if !ok {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	account, err := a.Account(ctx)
+	if err != nil {
+		if !errors.Is(err, errors.ErrUnsupported) {
+			slog.Warn("oauth account", "kind", kind, "err", err)
+		}
+		return ""
+	}
+	return account
 }
 
 // oauthRedirect sends the browser to the Sources page of the organization

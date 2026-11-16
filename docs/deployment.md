@@ -134,7 +134,7 @@ A Gmail source reads one label (`INBOX` by default). To pick reports out of a bu
    - choose who can sign in: your organization only (single tenant) or any organization (multitenant);
    - add a **Web** redirect URI `<RUALENS_PUBLIC_URL>/api/v1/oauth/callback`.
 2. Under **Certificates & secrets**, create a client secret. Note its value and expiry date: sources stop syncing when it expires, until you set a new one.
-3. Under **API permissions**, add the delegated Microsoft Graph permissions `offline_access`, `Mail.ReadWrite` and, to read shared mailboxes, `Mail.ReadWrite.Shared`. Grant admin consent if your tenant requires it.
+3. Under **API permissions**, add the delegated Microsoft Graph permissions `offline_access`, `Mail.ReadWrite`, `User.Read` (to show the account a source is connected as) and, to read shared mailboxes, `Mail.ReadWrite.Shared`. Grant admin consent if your tenant requires it.
 4. Set the variables and restart the api and worker:
 
    ```sh

@@ -353,6 +353,11 @@ func TestGraphSharedMailbox(t *testing.T) {
 	if s := graphScopes(json.RawMessage(`{"mailbox":"shared@example.com"}`)); !slices.Contains(s, "Mail.ReadWrite.Shared") {
 		t.Errorf("scopes = %v", s)
 	}
+	// The account is the signed-in user, not the shared mailbox; without a
+	// mail address it is the user principal name.
+	if a, err := g.connector(t, `{"mailbox":"shared@example.com"}`).Account(context.Background()); a != "dmarc@tenant.example" || err != nil {
+		t.Errorf("Account() = %q, %v", a, err)
+	}
 }
 
 func TestGraphThrottling(t *testing.T) {

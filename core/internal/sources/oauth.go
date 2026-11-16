@@ -186,6 +186,16 @@ type oauthConnector struct {
 	keeper *tokenKeeper
 }
 
+// Account returns the signed-in account when the provider's connector can
+// read it.
+func (c *oauthConnector) Account(ctx context.Context) (string, error) {
+	a, ok := c.Connector.(AccountReader)
+	if !ok {
+		return "", errors.ErrUnsupported
+	}
+	return a.Account(ctx)
+}
+
 func (c *oauthConnector) UpdatedSecret() json.RawMessage {
 	c.keeper.mu.Lock()
 	defer c.keeper.mu.Unlock()

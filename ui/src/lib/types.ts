@@ -264,6 +264,10 @@ interface SourceBase {
   // Set when the provider rejected the OAuth authorization.
   needs_reconnect: boolean
   created_at: string
+  /** The account an OAuth source signed in with; empty when unknown. */
+  account: string
+  /** Aggregate, failure and TLS reports imported through the source. */
+  reports_imported: number
   /** The domains whose reports the source receives, and why. */
   domains: SourceLink[]
   /** The domains linked by hand; replaced by sending manual_domain_ids. */

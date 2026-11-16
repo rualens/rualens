@@ -2,6 +2,7 @@ package sources
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -104,7 +105,8 @@ func parseGraph(config json.RawMessage) (GraphConfig, error) {
 }
 
 func graphScopes(config json.RawMessage) []string {
-	scopes := []string{"offline_access", "Mail.ReadWrite"}
+	// User.Read reads the signed-in account.
+	scopes := []string{"offline_access", "Mail.ReadWrite", "User.Read"}
 	if cfg, err := parseGraph(config); err == nil && cfg.Mailbox != "" {
 		scopes = append(scopes, "Mail.ReadWrite.Shared")
 	}
@@ -137,6 +139,8 @@ type graphConnector struct {
 	client *http.Client
 	// base is the Graph URL of the mailbox, e.g. .../v1.0/me.
 	base string
+	// root is the Graph URL, e.g. .../v1.0.
+	root string
 }
 
 func newGraph(config json.RawMessage, client *http.Client, baseURL string) (*graphConnector, error) {
@@ -148,7 +152,7 @@ func newGraph(config json.RawMessage, client *http.Client, baseURL string) (*gra
 	if cfg.Mailbox != "" {
 		base = baseURL + "/users/" + url.PathEscape(cfg.Mailbox)
 	}
-	return &graphConnector{cfg: cfg, client: client, base: base}, nil
+	return &graphConnector{cfg: cfg, client: client, base: base, root: baseURL}, nil
 }
 
 // graphError is an error response of the Graph API.
@@ -339,6 +343,19 @@ func (c *graphConnector) createChild(ctx context.Context, parent, name string) (
 	var f graphFolder
 	err := c.do(ctx, http.MethodPost, c.childrenURL(parent), map[string]string{"displayName": name}, &f)
 	return f.ID, err
+}
+
+// Account returns the address of the signed-in user, which differs from a
+// shared mailbox it reads.
+func (c *graphConnector) Account(ctx context.Context) (string, error) {
+	var me struct {
+		Mail              string `json:"mail"`
+		UserPrincipalName string `json:"userPrincipalName"`
+	}
+	if err := c.do(ctx, http.MethodGet, c.root+"/me?$select=mail,userPrincipalName", nil, &me); err != nil {
+		return "", err
+	}
+	return cmp.Or(me.Mail, me.UserPrincipalName), nil
 }
 
 func (c *graphConnector) Test(ctx context.Context) error {

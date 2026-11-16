@@ -232,6 +232,17 @@ func (c *gmailConnector) resolveLabel(ctx context.Context, name string, create b
 	return l.ID, nil
 }
 
+// Account returns the address of the signed-in Gmail account.
+func (c *gmailConnector) Account(ctx context.Context) (string, error) {
+	var profile struct {
+		EmailAddress string `json:"emailAddress"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/profile", nil, &profile); err != nil {
+		return "", err
+	}
+	return profile.EmailAddress, nil
+}
+
 func (c *gmailConnector) Test(ctx context.Context) error {
 	if _, err := c.resolveLabel(ctx, c.cfg.Label, false); err != nil {
 		return err
