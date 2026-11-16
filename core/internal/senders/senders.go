@@ -136,6 +136,10 @@ type Sender struct {
 	// misconfigured lists the domains the sender's misconfigured mail was
 	// sent as.
 	misconfigured map[uuid.UUID]bool
+	// domains counts the sender's mail by domain, and allIPs lists every
+	// IP, beyond the ones in IPs.
+	domains map[uuid.UUID]*Counts
+	allIPs  []netip.Addr
 }
 
 // Filter selects the days and domain of the inventory.
@@ -228,6 +232,10 @@ func Inventory(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter)
 			ips[s.Key] = map[netip.Addr]*IP{}
 		}
 		s.add(x.ip.Counts)
+		if s.domains[x.domainID] == nil {
+			s.domains[x.domainID] = &Counts{}
+		}
+		s.domains[x.domainID].add(x.ip.Counts)
 		if x.ip.Failures.Misconfiguration > 0 {
 			s.misconfigured[x.domainID] = true
 		}
@@ -258,8 +266,9 @@ func Inventory(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter)
 	}
 	out := make([]Sender, 0, len(byKey))
 	for key, s := range byKey {
-		for _, ip := range ips[key] {
+		for addr, ip := range ips[key] {
 			s.IPs = append(s.IPs, *ip)
+			s.allIPs = append(s.allIPs, addr)
 		}
 		slices.SortFunc(s.IPs, func(a, b IP) int {
 			return cmp.Or(cmp.Compare(b.Messages, a.Messages), a.IP.Compare(b.IP))
@@ -290,7 +299,7 @@ func groupKey(provider string, ip IP) string {
 }
 
 func newSender(provider string, ip IP) *Sender {
-	s := &Sender{Key: groupKey(provider, ip), misconfigured: map[uuid.UUID]bool{}}
+	s := &Sender{Key: groupKey(provider, ip), misconfigured: map[uuid.UUID]bool{}, domains: map[uuid.UUID]*Counts{}}
 	switch {
 	case provider != "":
 		s.Kind, s.Provider, s.Name = KindProvider, provider, provider

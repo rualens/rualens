@@ -342,6 +342,8 @@ export interface Alert {
 /** A DKIM or SPF result reported for a sender's failing messages. */
 export interface AuthResult {
   domain: string
+  /** DKIM selector; absent for SPF and in alert details. */
+  selector?: string
   result: string
   /** The domain matches the From domain under the policy's alignment mode, whatever the result. */
   aligned: boolean
@@ -747,6 +749,19 @@ export interface Sender extends SenderCounts {
   ips: SenderIP[]
   // What fails, why, and what to do; empty when nothing fails.
   explanations: Explanation[]
+}
+
+/** A sender's mail sent as one domain. */
+export interface SenderDomain extends SenderCounts {
+  id: string
+  name: string
+}
+
+/** GET /senders/{key}: a sender with its domains and reported DKIM and SPF results. */
+export interface SenderDetails extends Sender {
+  domains: SenderDomain[]
+  dkim: AuthResult[]
+  spf: AuthResult[]
 }
 
 export type FailureClass = keyof FailureClasses

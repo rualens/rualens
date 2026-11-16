@@ -143,6 +143,7 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.With(requireRole(roleAdmin)).Delete("/domains/{domainID}/dkim-selectors/{selector}", s.handle(s.deleteDKIMSelector))
 
 				r.Get("/senders", s.handle(s.listSenders))
+				r.Get("/senders/{senderKey}", s.handle(s.getSender))
 				r.Get("/approved-senders", s.handle(s.listApprovedSenders))
 				r.With(requireRole(roleAdmin)).Post("/approved-senders", s.handle(s.createApprovedSender))
 				r.With(requireRole(roleAdmin)).Delete("/approved-senders/{approvalID}", s.handle(s.deleteApprovedSender))

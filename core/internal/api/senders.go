@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/net/publicsuffix"
@@ -29,6 +30,21 @@ func (s *Server) listSenders(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	return writeJSON(w, http.StatusOK, inv)
+}
+
+func (s *Server) getSender(w http.ResponseWriter, r *http.Request) error {
+	f, err := parseFilters(r)
+	if err != nil {
+		return err
+	}
+	d, err := senders.SenderDetails(r.Context(), s.db, orgFrom(r.Context()).ID, chi.URLParam(r, "senderKey"), f.senders())
+	if err != nil {
+		return err
+	}
+	if d == nil {
+		return errNotFound
+	}
+	return writeJSON(w, http.StatusOK, d)
 }
 
 // exportSenders writes the sender inventory, one row per sender.

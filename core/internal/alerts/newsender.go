@@ -13,7 +13,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"golang.org/x/net/publicsuffix"
 
 	"github.com/rualens/rualens/core/internal/senders"
 )
@@ -70,14 +69,7 @@ type NewSenderDetails struct {
 
 // AuthResult is a DKIM or SPF result for a domain, and the failing messages
 // it was reported for.
-type AuthResult struct {
-	Domain string `json:"domain"`
-	Result string `json:"result"`
-	// Aligned is set when the domain matches the From domain under the
-	// policy's alignment mode, whatever the result.
-	Aligned  bool  `json:"aligned"`
-	Messages int64 `json:"messages"`
-}
+type AuthResult = senders.AuthResult
 
 // Evaluate looks at the last complete UTC day: IPs whose messages failing
 // both DKIM and SPF alignment, for domains they are not approved for, reach
@@ -214,7 +206,7 @@ func addAuthResults(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, foun
 		if d := byIP[k.ip]; d == nil || !d.domainIDs[domainID] {
 			return nil
 		}
-		k.aligned = aligned(k.domain, from, mode)
+		k.aligned = senders.Aligned(k.domain, from, mode)
 		counts[k] += messages
 		return nil
 	})
@@ -231,30 +223,8 @@ func addAuthResults(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, foun
 		}
 	}
 	for _, d := range found {
-		for _, list := range [][]AuthResult{d.DKIM, d.SPF} {
-			slices.SortFunc(list, func(a, b AuthResult) int {
-				return cmp.Or(cmp.Compare(b.Messages, a.Messages), strings.Compare(a.Domain, b.Domain), strings.Compare(a.Result, b.Result))
-			})
-		}
+		senders.SortAuthResults(d.DKIM)
+		senders.SortAuthResults(d.SPF)
 	}
 	return nil
-}
-
-// aligned tells whether an authenticated domain aligns with the From domain:
-// the same domain in strict mode ("s"), the same organizational domain
-// otherwise.
-func aligned(domain, from, mode string) bool {
-	domain, from = strings.TrimSuffix(strings.ToLower(domain), "."), strings.TrimSuffix(strings.ToLower(from), ".")
-	if domain == "" || from == "" {
-		return false
-	}
-	if domain == from {
-		return true
-	}
-	if strings.EqualFold(mode, "s") {
-		return false
-	}
-	a, errA := publicsuffix.EffectiveTLDPlusOne(domain)
-	b, errB := publicsuffix.EffectiveTLDPlusOne(from)
-	return errA == nil && errB == nil && a == b
 }

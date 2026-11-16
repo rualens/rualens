@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"net/http"
+	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/google/uuid"
@@ -185,5 +187,126 @@ func TestSenders(t *testing.T) {
 	if code, body := doJSON(t, h, viewer, http.MethodGet, base+"/approved-senders", ``, &list); code != http.StatusOK || len(list) != 2 ||
 		list[0].Kind != senders.ApprovalPTRDomain {
 		t.Errorf("list: %d %s", code, body)
+	}
+}
+
+func TestSenderDetails(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	orgID, users := testOrg(t, pool)
+	h := testServer(t, pool, &config.Config{})
+	viewer := users["viewer"]
+
+	domain := func(name string) uuid.UUID {
+		t.Helper()
+		var id uuid.UUID
+		if err := pool.QueryRow(ctx, `INSERT INTO domains (org_id, name) VALUES ($1, $2) RETURNING id`, orgID, name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	a, b := domain("a.example"), domain("b.example")
+	ips := []string{"198.51.100.11", "198.51.100.12", "198.51.100.13"}
+	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM ip_info WHERE ip = ANY($1::inet[])`, ips) })
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO ip_info (ip, ptr, asn, as_org, provider) VALUES
+			('198.51.100.11', 'o1.sendgrid.net', 11377, 'SENDGRID', 'sendgrid'),
+			('198.51.100.12', 'o2.sendgrid.net', 11377, 'SENDGRID', 'sendgrid'),
+			('198.51.100.13', 'mx.other.example', NULL, '', '')
+		ON CONFLICT (ip) DO UPDATE SET ptr = EXCLUDED.ptr, asn = EXCLUDED.asn, as_org = EXCLUDED.as_org, provider = EXCLUDED.provider`); err != nil {
+		t.Fatal(err)
+	}
+	// report stores one report for a domain, its records and their rollup.
+	type rec struct {
+		ip         string
+		count      int
+		dkim, spf  bool
+		from       string
+		dkimResult string
+		spfResult  string
+	}
+	n := 0
+	report := func(dom uuid.UUID, policy, adkim string, daysAgo int, recs ...rec) {
+		t.Helper()
+		n++
+		var rid uuid.UUID
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO aggregate_reports (org_id, domain_id, reporter_org, report_id, date_begin, date_end, policy_domain,
+				policy_adkim, policy_aspf, record_count, message_count, compliant_count)
+			VALUES ($1, $2, 'google.com', $3, (now() AT TIME ZONE 'UTC')::date - $4::int, (now() AT TIME ZONE 'UTC')::date - $4::int + 1,
+				$5, $6, 'r', 1, 0, 0)
+			RETURNING id`, orgID, dom, "r"+strconv.Itoa(n), daysAgo, policy, adkim).Scan(&rid); err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range recs {
+			if _, err := pool.Exec(ctx, `INSERT INTO aggregate_records (report_id, source_ip, count, disposition, dkim_aligned, spf_aligned,
+				header_from, dkim_results, spf_results) VALUES ($1, $2, $3, 'none', $4, $5, $6, $7, $8)`,
+				rid, r.ip, r.count, r.dkim, r.spf, r.from, r.dkimResult, r.spfResult); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `INSERT INTO daily_stats (org_id, domain_id, day, source_ip, disposition, dkim_aligned, spf_aligned, messages)
+				VALUES ($1, $2, (now() AT TIME ZONE 'UTC')::date - $3::int, $4, 'none', $5, $6, $7)
+				ON CONFLICT (org_id, domain_id, day, source_ip, disposition, dkim_aligned, spf_aligned, dkim_pass, spf_pass, override)
+				DO UPDATE SET messages = daily_stats.messages + EXCLUDED.messages`,
+				orgID, dom, daysAgo, r.ip, r.dkim, r.spf, r.count); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	report(a, "a.example", "r", 1,
+		rec{"198.51.100.11", 30, true, false, "a.example", `[{"domain":"a.example","selector":"s1","result":"pass"}]`, `[{"domain":"sendgrid.net","result":"pass"}]`},
+		rec{"198.51.100.12", 5, false, false, "", `[{"domain":"Sendgrid.net.","selector":"smtpapi","result":"pass"}]`, `[{"domain":"sendgrid.net","result":"pass"}]`},
+		// Another sender in the same report is left out.
+		rec{"198.51.100.13", 9, false, false, "a.example", `[]`, `[{"domain":"other.example","result":"fail"}]`})
+	// Strict DKIM alignment: a subdomain does not align.
+	report(b, "b.example", "s", 2,
+		rec{"198.51.100.11", 4, false, true, "b.example", `[{"domain":"mail.b.example","selector":"s1","result":"pass"}]`, `[{"domain":"b.example","result":"pass"}]`})
+	// Outside the period.
+	report(a, "a.example", "r", 60, rec{"198.51.100.11", 100, true, true, "a.example", `[{"domain":"a.example","selector":"old","result":"pass"}]`, `[]`})
+
+	base := "/api/v1/orgs/" + orgID.String()
+	get := func(path string) (int, senders.Details) {
+		t.Helper()
+		var d senders.Details
+		code, _ := doJSON(t, h, viewer, http.MethodGet, base+path, ``, &d)
+		return code, d
+	}
+	code, d := get("/senders/sendgrid")
+	if code != http.StatusOK || d.Key != "sendgrid" || d.Messages != 39 || d.IPCount != 2 {
+		t.Fatalf("details: %d %+v", code, d.Sender)
+	}
+	if len(d.Domains) != 2 || d.Domains[0].Name != "a.example" || d.Domains[0].Messages != 35 || d.Domains[0].Compliant != 30 ||
+		d.Domains[1].Name != "b.example" || d.Domains[1].Messages != 4 {
+		t.Errorf("domains = %+v", d.Domains)
+	}
+	wantDKIM := []senders.AuthResult{
+		{Domain: "a.example", Selector: "s1", Result: "pass", Aligned: true, Messages: 30},
+		{Domain: "sendgrid.net", Selector: "smtpapi", Result: "pass", Messages: 5},
+		{Domain: "mail.b.example", Selector: "s1", Result: "pass", Messages: 4},
+	}
+	if !slices.Equal(d.DKIM, wantDKIM) {
+		t.Errorf("dkim = %+v", d.DKIM)
+	}
+	wantSPF := []senders.AuthResult{
+		{Domain: "sendgrid.net", Result: "pass", Messages: 35},
+		{Domain: "b.example", Result: "pass", Aligned: true, Messages: 4},
+	}
+	if !slices.Equal(d.SPF, wantSPF) {
+		t.Errorf("spf = %+v", d.SPF)
+	}
+
+	if code, d := get("/senders/sendgrid?domain_id=" + b.String()); code != http.StatusOK || d.Messages != 4 ||
+		len(d.Domains) != 1 || len(d.DKIM) != 1 || d.DKIM[0].Domain != "mail.b.example" {
+		t.Errorf("filtered by domain: %d %+v", code, d)
+	}
+	if code, d := get("/senders/other.example"); code != http.StatusOK || len(d.DKIM) != 0 ||
+		len(d.SPF) != 1 || d.SPF[0].Result != "fail" {
+		t.Errorf("sender without DKIM: %d %+v", code, d)
+	}
+	if code, _ := get("/senders/nobody.example"); code != http.StatusNotFound {
+		t.Errorf("unknown sender: %d, want 404", code)
+	}
+	if code, _ := doJSON(t, h, users["viewer"], http.MethodGet, "/api/v1/orgs/"+uuid.NewString()+"/senders/sendgrid", ``, nil); code != http.StatusForbidden && code != http.StatusNotFound {
+		t.Errorf("other org: %d", code)
 	}
 }
