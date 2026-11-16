@@ -1,4 +1,5 @@
-import { fmtDate, fmtNumber, fmtPercent, ratio } from './format'
+import { fmtDate, fmtPercent, ratio } from './format'
+import i18n, { localized } from './i18n'
 import { senderConcerning } from './senders'
 import type { Domain, DomainStat, Sender, StatsSummary } from './types'
 
@@ -22,12 +23,12 @@ const minDrop = 0.05
 /** Days without reports after which a domain is flagged: receivers report daily. */
 export const staleDays = 7
 
-const plural = (n: number, one: string, many: string) => (n === 1 ? one : many)
+const listFmt = localized((l) => new Intl.ListFormat(l, { type: 'conjunction' }))
 
 /** listNames shows up to two names, then how many more. */
 function listNames(names: string[]): string {
-  if (names.length <= 2) return names.join(' and ')
-  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
+  if (names.length <= 2) return listFmt().format(names)
+  return i18n.t('attention.andMore', { names: names.slice(0, 2).join(', '), count: names.length - 2 })
 }
 
 export interface AttentionInput {
@@ -54,8 +55,8 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
       key: 'senders',
       kind: 'senders',
       tone: 'critical',
-      title: `${fmtNumber(failing.length)} unapproved ${plural(failing.length, 'sender fails', 'senders fail')} DMARC`,
-      description: `${listNames(failing.map((s) => s.name))} sent ${fmtNumber(messages)} failing ${plural(messages, 'message', 'messages')} using your domains.`,
+      title: i18n.t('attention.senders', { count: failing.length }),
+      description: i18n.t('attention.sendersHelp', { names: listNames(failing.map((s) => s.name)), count: messages }),
     })
   }
 
@@ -70,8 +71,8 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
       key: `drop-${d.domain_id}`,
       kind: 'pass-drop',
       tone: rate < 0.7 ? 'critical' : 'warning',
-      title: `${d.domain} passes DMARC for ${fmtPercent(d.compliant, d.messages, 0)} of its mail`,
-      description: `Down from ${fmtPercent(p.compliant, p.messages, 0)} in the previous ${input.days} days.`,
+      title: i18n.t('attention.drop', { domain: d.domain, rate: fmtPercent(d.compliant, d.messages, 0) }),
+      description: i18n.t('attention.dropHelp', { rate: fmtPercent(p.compliant, p.messages, 0), days: input.days }),
       domainId: d.domain_id,
     })
   }
@@ -82,10 +83,10 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
     const unlinked = stale.filter((d) => d.sources.length === 0).length
     const forwarded = stale.some((d) => d.sources.some((l) => l.warning))
     const hint = forwarded
-      ? 'Check the forwards of the domains linked to a mailbox by hand.'
+      ? i18n.t('attention.staleForwarded')
       : unlinked
-        ? 'Check that their rua address reaches a connected mailbox.'
-        : 'Check that the connected mailbox still receives their reports.'
+        ? i18n.t('attention.staleUnlinked')
+        : i18n.t('attention.staleMailbox')
     const one = stale[0]
     items.push({
       key: 'no-reports',
@@ -93,11 +94,11 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
       tone: 'warning',
       title:
         stale.length > 1
-          ? `${stale.length} domains have had no reports for over a week`
+          ? i18n.t('attention.staleMany', { count: stale.length })
           : one.last_report_at
-            ? `${one.name} has had no reports since ${fmtDate(one.last_report_at)}`
-            : `${one.name} has not received any reports yet`,
-      description: stale.length > 1 ? `${listNames(stale.map((d) => d.name))}. ${hint}` : hint,
+            ? i18n.t('attention.staleSince', { domain: one.name, date: fmtDate(one.last_report_at) })
+            : i18n.t('attention.staleNever', { domain: one.name }),
+      description: stale.length > 1 ? i18n.t('attention.staleList', { names: listNames(stale.map((d) => d.name)), hint }) : hint,
       domainId: stale.length === 1 ? one.id : undefined,
     })
   }
@@ -108,8 +109,8 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
       key: 'spf-note',
       kind: 'spf-note',
       tone: 'info',
-      title: 'Low SPF alignment is expected here',
-      description: `${fmtPercent(s.compliant, s.messages)} of the mail passes DMARC, mostly through DKIM. Services that send with their own envelope domain do not align SPF, which is fine while DKIM aligns.`,
+      title: i18n.t('attention.spfNote'),
+      description: i18n.t('attention.spfNoteHelp', { rate: fmtPercent(s.compliant, s.messages) }),
     })
   }
   return items

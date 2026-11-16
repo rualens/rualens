@@ -1,15 +1,19 @@
 import type { Tone } from '../components/ui'
+import i18n, { msg, type MessageKey } from './i18n'
 import type { FailureClass, FailureClasses } from './types'
 
 /** Failure classes, in the order they are shown. */
 export const failureClasses: FailureClass[] = ['spoofing', 'misconfiguration', 'forwarding', 'unknown']
 
-export const failureClassLabel: Record<FailureClass, string> = {
-  misconfiguration: 'Misconfiguration',
-  forwarding: 'Forwarding',
-  spoofing: 'Spoofing',
-  unknown: 'Unverified',
+const labels: Record<FailureClass, MessageKey> = {
+  misconfiguration: msg('failures.misconfiguration'),
+  forwarding: msg('failures.forwarding'),
+  spoofing: msg('failures.spoofing'),
+  unknown: msg('failures.unknown'),
 }
+
+/** failureClassLabel names a failure class. */
+export const failureClassLabel = (c: FailureClass) => i18n.t(labels[c])
 
 export const failureClassTone: Record<FailureClass, Tone> = {
   misconfiguration: 'warning',
@@ -18,12 +22,15 @@ export const failureClassTone: Record<FailureClass, Tone> = {
   unknown: 'neutral',
 }
 
-export const failureClassDescription: Record<FailureClass, string> = {
-  misconfiguration: 'Your own senders, not yet aligned with your domain',
-  forwarding: 'Forwarded and mailing list mail, usually harmless',
-  spoofing: 'Unknown servers passing neither DKIM nor SPF',
-  unknown: 'Servers authenticating for another domain',
+const descriptions: Record<FailureClass, MessageKey> = {
+  misconfiguration: msg('failures.misconfigurationHelp'),
+  forwarding: msg('failures.forwardingHelp'),
+  spoofing: msg('failures.spoofingHelp'),
+  unknown: msg('failures.unknownHelp'),
 }
+
+/** failureClassDescription says what a failure class means. */
+export const failureClassDescription = (c: FailureClass) => i18n.t(descriptions[c])
 
 /** failingTotal sums the failing messages of all classes. */
 export const failingTotal = (f: FailureClasses) => failureClasses.reduce((n, c) => n + f[c], 0)

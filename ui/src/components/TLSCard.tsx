@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, Info } from 'lucide-react'
 import { Link } from 'react-router'
+import { useTranslation } from 'react-i18next'
 
 import { api, qs } from '../lib/api'
 import { daysAgo, fmtCompact, fmtPercent } from '../lib/format'
@@ -11,6 +12,7 @@ import { Badge, Card, CardHeader, ErrorBox, Spinner } from './ui'
 
 /** TLSCard sums up a domain's TLS reports of the last 30 days and says when they cannot reach RuaLens. */
 export function TLSCard({ domainId, domain, check }: { domainId: string; domain: string; check: MTASTSCheck | null }) {
+  const { t } = useTranslation()
   const { orgId, base } = useOrg()
   const q = qs({ from: daysAgo(29), to: daysAgo(0), domain_id: domainId })
   const stats = useQuery({
@@ -24,14 +26,14 @@ export function TLSCard({ domainId, domain, check }: { domainId: string; domain:
   return (
     <Card>
       <CardHeader
-        title="TLS reports"
-        description="Sessions senders reported over the last 30 days"
+        title={t('nav.tls')}
+        description={t('tlsCard.description')}
         actions={
           <Link
             to={`/o/${orgId}/tls?domain=${domainId}`}
             className="inline-flex items-center gap-1 text-xs text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current"
           >
-            All TLS reports <ArrowRight className="size-3.5" aria-hidden />
+            {t('tlsCard.all')} <ArrowRight className="size-3.5" aria-hidden />
           </Link>
         }
       />
@@ -47,7 +49,7 @@ export function TLSCard({ domainId, domain, check }: { domainId: string; domain:
             <>
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="tabular text-2xl font-semibold tracking-tight">{fmtPercent(s!.successful, sessions)}</span>
-                <span className="text-sm text-ink-2">of {fmtCompact(sessions)} sessions used TLS as required</span>
+                <span className="text-sm text-ink-2">{t('tlsCard.ofSessions', { count: sessions, sessions: fmtCompact(sessions) })}</span>
               </div>
               {s!.by_result.length > 0 ? (
                 <ul className="space-y-1.5 text-sm">
@@ -59,11 +61,11 @@ export function TLSCard({ domainId, domain, check }: { domainId: string; domain:
                   ))}
                 </ul>
               ) : (
-                <Badge tone="good">No failures</Badge>
+                <Badge tone="good">{t('tlsCard.noFailures')}</Badge>
               )}
             </>
           ) : (
-            <p className="text-sm text-ink-2">No TLS reports received in the last 30 days.</p>
+            <p className="text-sm text-ink-2">{t('tlsCard.none')}</p>
           )}
           {hint && (
             <p className="flex items-start gap-2 rounded-md border border-line bg-surface-2 p-3 text-xs text-ink-2">

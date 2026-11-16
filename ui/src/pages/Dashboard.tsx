@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { BarChart3, Check, CircleCheck, Info, MailX, ShieldAlert, TrendingDown, type LucideIcon } from 'lucide-react'
 import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
 
 import { FailureBreakdown } from '../components/FailureBreakdown'
@@ -14,8 +15,9 @@ import { ButtonBase } from '../components/ui/button'
 import { api, qs } from '../lib/api'
 import { attentionItems, staleDays, type AttentionItem, type AttentionKind } from '../lib/attention'
 import { periodDays, previousRange } from '../lib/filters'
-import { fmtNumber, fmtPercent, fmtRelative, meterTone, ratio } from '../lib/format'
+import { fmtNumber, fmtPercent, fmtRate, fmtRelative, meterTone, ratio } from '../lib/format'
 import { useDomains, useFilters, useOrg } from '../lib/hooks'
+import { msg, type MessageKey } from '../lib/i18n'
 import { useDialogParam } from '../lib/navigation'
 import { change, pointChange } from '../lib/rates'
 import type { Domain, DomainStat, Sender, Source, StatsSummary, TimeseriesPoint } from '../lib/types'
@@ -47,6 +49,7 @@ function usePeriodStats() {
 type PeriodStats = ReturnType<typeof usePeriodStats>
 
 export default function DashboardPage() {
+  const { t } = useTranslation()
   const f = useFilters()
   const stats = usePeriodStats()
   const location = useLocation()
@@ -55,7 +58,7 @@ export default function DashboardPage() {
 
   return (
     <>
-      <PageHeader title="Dashboard" description="DMARC compliance across all reporting receivers." actions={<Filters />} />
+      <PageHeader title={t('nav.dashboard')} description={t('dashboard.description')} actions={<Filters />} />
       {stats.summary.error && <ErrorBox error={stats.summary.error} />}
       {stats.summary.isPending ? (
         <Spinner />
@@ -96,6 +99,7 @@ const attentionIcon: Record<AttentionKind, LucideIcon> = {
 }
 
 function NeedsAttention({ stats }: { stats: PeriodStats }) {
+  const { t } = useTranslation()
   const { orgId } = useOrg()
   const f = useFilters()
   const location = useLocation()
@@ -119,13 +123,13 @@ function NeedsAttention({ stats }: { stats: PeriodStats }) {
   const action = (i: AttentionItem) => {
     switch (i.kind) {
       case 'senders':
-        return { label: 'Review senders', to: `/o/${orgId}/senders${location.search}` }
+        return { label: t('dashboard.reviewSenders'), to: `/o/${orgId}/senders${location.search}` }
       case 'pass-drop':
-        return { label: 'Open domain', to: `/o/${orgId}/domains/${i.domainId}${location.search}` }
+        return { label: t('dashboard.openDomain'), to: `/o/${orgId}/domains/${i.domainId}${location.search}` }
       case 'no-reports':
         return i.domainId
-          ? { label: 'Open domain', to: `/o/${orgId}/domains/${i.domainId}` }
-          : { label: 'View domains', to: `/o/${orgId}/domains` }
+          ? { label: t('dashboard.openDomain'), to: `/o/${orgId}/domains/${i.domainId}` }
+          : { label: t('dashboard.viewDomains'), to: `/o/${orgId}/domains` }
       case 'spf-note':
         return null
     }
@@ -134,26 +138,24 @@ function NeedsAttention({ stats }: { stats: PeriodStats }) {
   return (
     <Card>
       <CardHeader
-        title="Needs attention"
+        title={t('dashboard.attention')}
         description={
           items.length === 0
-            ? 'Nothing needs attention in this period.'
-            : [
-                issues && `${issues} ${issues === 1 ? 'issue' : 'issues'} to review`,
-                notes && `${notes === 1 ? 'one note' : `${notes} notes`} about the figures`,
-              ]
-                .filter(Boolean)
-                .join(', and ')
-                .replace(/^./, (c) => c.toUpperCase()) + '.'
+            ? t('dashboard.attentionNone')
+            : issues && notes
+              ? t('dashboard.issuesAndNotes', { issues, notes })
+              : issues
+                ? t('dashboard.issues', { count: issues })
+                : t('dashboard.notes', { count: notes })
         }
-        actions={<TextLink to={`/o/${orgId}/alerts`}>All alerts</TextLink>}
+        actions={<TextLink to={`/o/${orgId}/alerts`}>{t('dashboard.allAlerts')}</TextLink>}
       />
       {items.length === 0 ? (
         <div className="flex items-center gap-3 border-t border-line px-5 py-4 text-sm text-ink-2">
           <span className="grid size-8 shrink-0 place-items-center rounded-md bg-good-soft text-good-ink">
             <CircleCheck className="size-4" aria-hidden />
           </span>
-          Unapproved senders pass, pass rates are steady and every domain received reports in the last {staleDays} days.
+          {t('dashboard.allClear', { days: staleDays })}
         </div>
       ) : (
         <ul>
@@ -193,47 +195,49 @@ function NeedsAttention({ stats }: { stats: PeriodStats }) {
 }
 
 function KpiRow({ s, prev }: { s: StatsSummary; prev?: StatsSummary }) {
+  const { t } = useTranslation()
   const delta = (v: number | undefined, unit: '%' | 'pt' = '%', goodWhenUp = true) =>
     v === undefined ? undefined : <Delta value={v} unit={unit} goodWhenUp={goodWhenUp} />
   const blocked = s.quarantined + s.rejected
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
       <Kpi
-        label="Messages"
+        label={t('reports.messages')}
         value={fmtNumber(s.messages)}
         delta={delta(change(s.messages, prev?.messages))}
-        caption={`${fmtNumber(s.reports)} reports · ${fmtNumber(s.reporters)} receivers`}
+        caption={`${t('dashboard.reports', { count: s.reports })} · ${t('dashboard.receivers', { count: s.reporters })}`}
       />
       <Kpi
-        label="DMARC pass"
+        label={t('reports.dmarcPass')}
         value={fmtPercent(s.compliant, s.messages)}
         tone={meterTone(ratio(s.compliant, s.messages))}
         delta={delta(pointChange(s.compliant, s.messages, prev?.compliant, prev?.messages), 'pt')}
-        caption={`${fmtNumber(s.messages - s.compliant)} messages failed`}
+        caption={t('report.messagesFailed', { count: s.messages - s.compliant })}
       />
       <Kpi
-        label="DKIM aligned"
+        label={t('dashboard.dkimAligned')}
         value={fmtPercent(s.dkim_aligned, s.messages)}
         delta={delta(pointChange(s.dkim_aligned, s.messages, prev?.dkim_aligned, prev?.messages), 'pt')}
-        caption={`${fmtNumber(s.dkim_aligned)} messages`}
+        caption={t('dashboard.messages', { count: s.dkim_aligned })}
       />
       <Kpi
-        label="SPF aligned"
+        label={t('dashboard.spfAligned')}
         value={fmtPercent(s.spf_aligned, s.messages)}
         delta={delta(pointChange(s.spf_aligned, s.messages, prev?.spf_aligned, prev?.messages), 'pt')}
-        caption={`${fmtNumber(s.spf_aligned)} messages`}
+        caption={t('dashboard.messages', { count: s.spf_aligned })}
       />
       <Kpi
-        label="Blocked"
+        label={t('dashboard.blocked')}
         value={fmtNumber(blocked)}
         delta={delta(change(blocked, prev && prev.quarantined + prev.rejected), '%', false)}
-        caption={`${fmtNumber(s.rejected)} rejected · ${fmtNumber(s.quarantined)} quarantined`}
+        caption={`${t('report.rejected', { count: s.rejected })} · ${t('report.quarantined', { count: s.quarantined })}`}
       />
     </div>
   )
 }
 
 function VolumePanel({ stats }: { stats: PeriodStats }) {
+  const { t } = useTranslation()
   const s = stats.summary.data!
   const prev = stats.previous.data
   const failed = s.messages - s.compliant
@@ -241,18 +245,20 @@ function VolumePanel({ stats }: { stats: PeriodStats }) {
   const failChange = change(failed, prevFailed)
   const summary =
     failChange === undefined
-      ? `${fmtNumber(failed)} of ${fmtNumber(s.messages)} messages failed DMARC.`
+      ? t('dashboard.failedOf', { failed, count: s.messages })
       : Math.abs(failChange) < 0.5
-        ? `Failures held steady compared with the previous ${stats.days} days.`
-        : `Failures ${failChange < 0 ? 'fell' : 'rose'} ${Math.abs(failChange).toFixed(0)}% compared with the previous ${stats.days} days.`
+        ? t('dashboard.failuresSteady', { days: stats.days })
+        : failChange < 0
+          ? t('dashboard.failuresFell', { change: fmtRate(Math.abs(failChange), 0), days: stats.days })
+          : t('dashboard.failuresRose', { change: fmtRate(Math.abs(failChange), 0), days: stats.days })
   return (
     <Card>
-      <CardHeader title="Message volume" description={summary} />
+      <CardHeader title={t('dashboard.volume')} description={summary} />
       <div className="px-5 pb-4">
         <div className="flex gap-6">
-          <Figure label="Passed" dot="bg-bar" value={fmtNumber(s.compliant)} />
+          <Figure label={t('dashboard.passed')} dot="bg-bar" value={fmtNumber(s.compliant)} />
           <Figure
-            label="Failed"
+            label={t('reports.failed')}
             dot="bg-critical"
             value={fmtNumber(failed)}
             extra={failChange !== undefined && <Delta value={failChange} goodWhenUp={false} />}
@@ -266,19 +272,20 @@ function VolumePanel({ stats }: { stats: PeriodStats }) {
 
 type DomainRow = { domain: Domain; stat?: DomainStat }
 
-function domainState(r: DomainRow): { tone: 'good' | 'warning' | 'critical'; label: string; rank: number } {
-  if (!r.stat?.messages) return { tone: 'warning', label: 'No reports', rank: 1 }
+function domainState(r: DomainRow): { tone: 'good' | 'warning' | 'critical'; label: MessageKey; rank: number } {
+  if (!r.stat?.messages) return { tone: 'warning', label: msg('dashboard.state.noReports'), rank: 1 }
   const tone = meterTone(ratio(r.stat.compliant, r.stat.messages))
   return tone === 'good'
-    ? { tone, label: 'Passing', rank: 3 }
+    ? { tone, label: msg('dashboard.state.passing'), rank: 3 }
     : tone === 'warning'
-      ? { tone, label: 'Needs work', rank: 2 }
-      : { tone, label: 'Failing', rank: 0 }
+      ? { tone, label: msg('dashboard.state.needsWork'), rank: 2 }
+      : { tone, label: msg('dashboard.state.failing'), rank: 0 }
 }
 
 const maxDomains = 6
 
 function DomainsPanel({ stats, selected }: { stats: DomainStat[]; selected: string[] }) {
+  const { t } = useTranslation()
   const { orgId } = useOrg()
   const location = useLocation()
   const domains = useDomains()
@@ -293,15 +300,15 @@ function DomainsPanel({ stats, selected }: { stats: DomainStat[]; selected: stri
   return (
     <Card>
       <CardHeader
-        title="Domains"
+        title={t('nav.domains')}
         description={
           rows.length === 0
-            ? 'No domains yet.'
+            ? t('dashboard.noDomains')
             : attention
-              ? `${attention} of ${rows.length} ${rows.length === 1 ? 'domain needs' : 'domains need'} attention.`
-              : `${rows.length === 1 ? 'The domain passes' : `All ${rows.length} domains pass`} DMARC.`
+              ? t('dashboard.domainsAttention', { attention, count: rows.length })
+              : t('dashboard.domainsPass', { count: rows.length })
         }
-        actions={<TextLink to={`/o/${orgId}/domains`}>All domains</TextLink>}
+        actions={<TextLink to={`/o/${orgId}/domains`}>{t('dashboard.allDomains')}</TextLink>}
       />
       <ul>
         {rows.slice(0, maxDomains).map((r) => {
@@ -317,17 +324,17 @@ function DomainsPanel({ stats, selected }: { stats: DomainStat[]; selected: stri
                   <span className="block truncate text-sm font-medium">{r.domain.name}</span>
                   <span className="block truncate text-xs text-ink-3">
                     {m
-                      ? `${fmtNumber(m)} messages`
+                      ? t('dashboard.messages', { count: m })
                       : r.domain.last_report_at
-                        ? `Last report ${fmtRelative(r.domain.last_report_at)}`
-                        : 'No reports yet'}
+                        ? t('dashboard.lastReport', { when: fmtRelative(r.domain.last_report_at) })
+                        : t('dashboard.noReportsYet')}
                     {m > 0 && <span className="sm:hidden"> · {fmtPercent(r.stat!.compliant, m)}</span>}
                   </span>
                 </span>
                 <span className="hidden sm:block">
                   {m ? <RateBar value={ratio(r.stat!.compliant, m)} label={fmtPercent(r.stat!.compliant, m)} /> : <span className="text-ink-3">–</span>}
                 </span>
-                <Badge tone={st.tone}>{st.label}</Badge>
+                <Badge tone={st.tone}>{t(st.label)}</Badge>
               </Link>
             </li>
           )
@@ -339,6 +346,7 @@ function DomainsPanel({ stats, selected }: { stats: DomainStat[]; selected: stri
 
 /** EmptyDashboard guides a new organization through the steps that bring reports in. */
 function EmptyDashboard() {
+  const { t } = useTranslation()
   const { orgId, base, canAdmin } = useOrg()
   const importDialog = useDialogParam('import')
   const domains = useDomains()
@@ -350,21 +358,21 @@ function EmptyDashboard() {
   const steps = [
     {
       done: hasDomain,
-      title: 'Add a domain',
-      text: 'The domains you send mail as.',
-      action: { label: 'Add domain', to: `/o/${orgId}/domains?add=1` },
+      title: t('dashboard.start.domain'),
+      text: t('dashboard.start.domainHelp'),
+      action: { label: t('dashboard.start.domainAction'), to: `/o/${orgId}/domains?add=1` },
     },
     {
       done: hasSource,
-      title: 'Connect a mailbox',
-      text: 'The mailbox your DMARC reports arrive in, read every day.',
-      action: { label: 'Add source', to: `/o/${orgId}/sources` },
+      title: t('dashboard.start.mailbox'),
+      text: t('dashboard.start.mailboxHelp'),
+      action: { label: t('dashboard.start.mailboxAction'), to: `/o/${orgId}/sources` },
     },
     {
       done: linked,
-      title: 'Publish rua',
-      text: 'Point the rua tag of each DMARC record at that mailbox, e.g. rua=mailto:dmarc@example.com. Reports start the next day.',
-      action: hasDomain ? { label: 'Open domains', to: `/o/${orgId}/domains` } : undefined,
+      title: t('dashboard.start.rua'),
+      text: t('dashboard.start.ruaHelp', { example: 'rua=mailto:dmarc@example.com' }),
+      action: hasDomain ? { label: t('dashboard.start.ruaAction'), to: `/o/${orgId}/domains` } : undefined,
     },
   ]
   const done = steps.filter((s) => s.done).length
@@ -372,11 +380,11 @@ function EmptyDashboard() {
   if (done === steps.length) {
     return (
       <Card>
-        <EmptyState icon={<BarChart3 className="size-8" />} title="No report data in this period">
-          Reports appear here once a source collects them, or after you import report files. Try a longer period.
+        <EmptyState icon={<BarChart3 className="size-8" />} title={t('dashboard.noData')}>
+          {t('dashboard.noDataHelp')}
           {canAdmin && (
             <div className="mt-4 flex justify-center">
-              <Button onClick={() => importDialog.open()}>Import reports</Button>
+              <Button onClick={() => importDialog.open()}>{t('dashboard.importReports')}</Button>
             </div>
           )}
         </EmptyState>
@@ -386,12 +394,12 @@ function EmptyDashboard() {
   return (
     <Card>
       <CardHeader
-        title="Get started"
-        description={`${done} of ${steps.length} done. RuaLens reads the aggregate reports receivers send to your rua address.`}
+        title={t('dashboard.start.title')}
+        description={t('dashboard.start.progress', { done, count: steps.length })}
         actions={
           canAdmin && (
             <Button size="sm" variant="ghost" onClick={() => importDialog.open()}>
-              Import report files
+              {t('dashboard.importFiles')}
             </Button>
           )
         }
@@ -406,7 +414,7 @@ function EmptyDashboard() {
                   s.done ? 'bg-good-soft text-good-ink' : 'border border-line-strong text-ink-2',
                 )}
               >
-                {s.done ? <Check className="size-4" aria-label="Done" /> : i + 1}
+                {s.done ? <Check className="size-4" aria-label={t('dashboard.start.done')} /> : i + 1}
               </span>
               <div className="min-w-0">
                 <p className={clsx('text-sm font-medium', s.done && 'text-ink-3 line-through')}>{s.title}</p>

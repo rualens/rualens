@@ -264,7 +264,7 @@ function SenderName({ s }: { s: Sender }) {
           {s.name}
         </span>
         <span className="block text-xs text-ink-3">
-          {senderKindLabel[s.kind]}
+          {senderKindLabel(s.kind)}
           {s.kind !== 'ip' && ` · ${fmtNumber(s.ip_count)} ${s.ip_count === 1 ? 'IP' : 'IPs'}`}
           {s.forwards && ' · forwards mail'}
         </span>
@@ -317,7 +317,7 @@ function Explanations({ s }: { s: Sender }) {
         {[...s.explanations].sort((a, b) => s.failures[b.class] - s.failures[a.class]).map((e) => (
           <li key={e.code + (e.params.domain ?? '')} className="space-y-2 rounded-md border border-line p-3">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={failureClassTone[e.class]}>{failureClassLabel[e.class]}</Badge>
+              <Badge tone={failureClassTone[e.class]}>{failureClassLabel(e.class)}</Badge>
               <span className="num text-xs text-ink-3">{fmtNumber(s.failures[e.class])} failing messages</span>
             </div>
             <p className="text-sm font-medium">{e.title}</p>
@@ -432,7 +432,7 @@ function SenderDrawer({
           title={s?.name ?? senderKey ?? ''}
           description={
             s &&
-            `${senderKindLabel[s.kind]}${s.kind !== 'ip' ? ` · ${fmtNumber(s.ip_count)} ${s.ip_count === 1 ? 'IP' : 'IPs'}` : ''} · seen ${fmtDate(s.first_seen)} to ${fmtDate(s.last_seen)}`
+            `${senderKindLabel(s.kind)}${s.kind !== 'ip' ? ` · ${fmtNumber(s.ip_count)} ${s.ip_count === 1 ? 'IP' : 'IPs'}` : ''} · seen ${fmtDate(s.first_seen)} to ${fmtDate(s.last_seen)}`
           }
           icon={s && <SenderAvatar s={s} size="lg" color />}
         />

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Download } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 import { api } from '../lib/api'
 import { useOrg } from '../lib/hooks'
@@ -21,6 +22,7 @@ export function RawModal({
   open: boolean
   onClose: () => void
 }) {
+  const { t } = useTranslation()
   const { orgId } = useOrg()
   const raw = useQuery({
     queryKey: ['raw', orgId, path],
@@ -48,7 +50,7 @@ export function RawModal({
         <>
           {raw.data && <CopyButton text={raw.data} />}
           <Button onClick={() => void api.download(path, filename)}>
-            <Download className="size-4" aria-hidden /> Download
+            <Download className="size-4" aria-hidden /> {t('tlsReport.download')}
           </Button>
         </>
       }

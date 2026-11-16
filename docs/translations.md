@@ -27,6 +27,7 @@ Messages use [ICU MessageFormat](https://formatjs.github.io/docs/core-concepts/i
 - Numbers passed as placeholders are formatted for the language. Format dates before passing them, with the helpers of `lib/format.ts`.
 - Keys are grouped by where they appear (`nav`, `filters`, `pagination`…) and sorted alphabetically.
 - Use typographic apostrophes (’): a straight one can start a quoted section in ICU.
+- Do not write `<` in a message: ICU reads `<name>` as a tag. Pass text such as `_smtp._tls.<domain>` as a placeholder.
 
 ## Adding a language
 

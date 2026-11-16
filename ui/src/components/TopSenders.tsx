@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { Link, useLocation } from 'react-router'
+import { useTranslation } from 'react-i18next'
 
 import { fmtNumber, fmtPercent, ratio } from '../lib/format'
 import { useOrg } from '../lib/hooks'
@@ -27,7 +28,7 @@ function senderHref(orgId: string, search: string, s: Sender) {
 export function TopSenders({
   senders,
   search: searchProp,
-  description = 'Services sending as your domains, grouped by provider or network.',
+  description,
   max = 6,
 }: {
   senders?: Sender[]
@@ -35,6 +36,7 @@ export function TopSenders({
   description?: string
   max?: number
 }) {
+  const { t } = useTranslation()
   const { orgId } = useOrg()
   const location = useLocation()
   const search = searchProp ?? location.search
@@ -43,7 +45,7 @@ export function TopSenders({
     () =>
       col.columns([
         col.accessor('name', {
-          header: 'Sender',
+          header: t('topSenders.sender'),
           meta: { primary: true },
           cell: ({ row: { original: s } }) => (
             <Link to={href(s)} className="flex max-w-full items-center gap-2.5">
@@ -53,45 +55,45 @@ export function TopSenders({
                   {s.name}
                 </span>
                 <span className="block text-xs text-ink-3">
-                  {senderKindLabel[s.kind]}
-                  {s.kind !== 'ip' && ` · ${fmtNumber(s.ip_count)} ${s.ip_count === 1 ? 'IP' : 'IPs'}`}
+                  {senderKindLabel(s.kind)}
+                  {s.kind !== 'ip' && ` · ${t('topSenders.ipCount', { count: s.ip_count })}`}
                 </span>
               </span>
             </Link>
           ),
         }),
-        col.display({ id: 'status', header: 'Status', cell: ({ row: { original: s } }) => <SenderStatus s={s} /> }),
-        col.accessor('messages', { header: 'Messages', meta: { align: 'end' }, cell: (c) => fmtNumber(c.getValue()) }),
+        col.display({ id: 'status', header: t('topSenders.status'), cell: ({ row: { original: s } }) => <SenderStatus s={s} /> }),
+        col.accessor('messages', { header: t('reports.messages'), meta: { align: 'end' }, cell: (c) => fmtNumber(c.getValue()) }),
         col.display({
           id: 'pass',
-          header: 'DMARC pass',
+          header: t('reports.dmarcPass'),
           cell: ({ row: { original: s } }) => <RateBar value={ratio(s.compliant, s.messages)} label={fmtPercent(s.compliant, s.messages)} />,
         }),
         col.display({
           id: 'dkim',
-          header: 'DKIM',
+          header: t('forensic.authFailure.dkim'),
           meta: { align: 'end', secondary: true },
           cell: ({ row: { original: s } }) => <span className="num text-ink-2">{fmtPercent(s.dkim_aligned, s.messages, 0)}</span>,
         }),
         col.display({
           id: 'spf',
-          header: 'SPF',
+          header: t('forensic.authFailure.spf'),
           meta: { align: 'end', secondary: true },
           cell: ({ row: { original: s } }) => <span className="num text-ink-2">{fmtPercent(s.spf_aligned, s.messages, 0)}</span>,
         }),
       ]),
-    [href],
+    [href, t],
   )
   const list = senders ?? []
   return (
     <Card>
       <CardHeader
-        title="Top senders"
-        description={description}
+        title={t('topSenders.title')}
+        description={description ?? t('topSenders.description')}
         actions={
           list.length > 0 && (
             <TextLink to={`/o/${orgId}/senders${search}`}>
-              All {fmtNumber(list.length)} {list.length === 1 ? 'sender' : 'senders'}
+              {t('topSenders.all', { count: list.length })}
             </TextLink>
           )
         }
@@ -100,7 +102,7 @@ export function TopSenders({
         <Spinner />
       ) : (
         <DataTable
-          label="Top senders"
+          label={t('topSenders.title')}
           columns={columns}
           data={list.slice(0, max)}
           rowKey={(s) => s.key}

@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router'
+import { useTranslation } from 'react-i18next'
 
 import { failingTotal, failureClassDescription, failureClasses, failureClassLabel, failureClassTone } from '../lib/failures'
 import { fmtNumber, fmtPercent } from '../lib/format'
@@ -11,15 +12,16 @@ const barColor = { critical: 'bg-critical', warning: 'bg-warning', info: 'bg-ser
 
 /** FailureBreakdown splits the mail failing DMARC by likely cause, linking to the senders behind it. */
 export function FailureBreakdown({ failures, sendersLink }: { failures: FailureClasses; sendersLink: string }) {
+  const { t } = useTranslation()
   const total = failingTotal(failures)
   return (
     <Card>
       <CardHeader
-        title="Failing mail by cause"
-        description={total ? `${fmtNumber(total)} messages failed DMARC in this period` : 'No mail failed DMARC in this period'}
+        title={t('failures.title')}
+        description={total ? t('failures.total', { count: total }) : t('failures.none')}
         actions={
           <Link to={sendersLink} className="inline-flex items-center gap-1 text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current">
-            Senders <ArrowRight className="size-3.5" aria-hidden />
+            {t('nav.senders')} <ArrowRight className="size-3.5" aria-hidden />
           </Link>
         }
       />
@@ -42,9 +44,9 @@ export function FailureBreakdown({ failures, sendersLink }: { failures: FailureC
               <div key={c} className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <dt>
-                    <Badge tone={failureClassTone[c]}>{failureClassLabel[c]}</Badge>
+                    <Badge tone={failureClassTone[c]}>{failureClassLabel(c)}</Badge>
                   </dt>
-                  <p className="mt-1 text-xs text-ink-3">{failureClassDescription[c]}</p>
+                  <p className="mt-1 text-xs text-ink-3">{failureClassDescription(c)}</p>
                 </div>
                 <dd className="text-right">
                   <div className="tabular text-sm font-semibold">{fmtNumber(failures[c])}</div>

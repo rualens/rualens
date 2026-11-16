@@ -1,30 +1,34 @@
 import type { Tone } from '../components/ui'
 import { ratio } from './format'
+import i18n, { msg, type MessageKey } from './i18n'
 import type { MTASTSCheck, Source, TLSPolicyType } from './types'
 
-export const tlsPolicyLabels: Record<TLSPolicyType, string> = {
-  sts: 'MTA-STS',
-  tlsa: 'DANE',
-  'no-policy-found': 'No policy',
+const policyLabels: Record<TLSPolicyType, MessageKey> = {
+  sts: msg('tls.policy.sts'),
+  tlsa: msg('tls.policy.tlsa'),
+  'no-policy-found': msg('tls.policy.none'),
 }
+
+/** tlsPolicyLabel names a policy type of a TLS report. */
+export const tlsPolicyLabel = (p: string) => (p in policyLabels ? i18n.t(policyLabels[p as TLSPolicyType]) : p)
 
 /** Result types of RFC 8460, plus "unspecified" for failures reported without details. */
-const resultLabels: Record<string, string> = {
-  'starttls-not-supported': 'STARTTLS not supported',
-  'certificate-host-mismatch': 'Certificate host mismatch',
-  'certificate-expired': 'Certificate expired',
-  'certificate-not-trusted': 'Certificate not trusted',
-  'validation-failure': 'Validation failure',
-  'tlsa-invalid': 'Invalid TLSA record',
-  'dnssec-invalid': 'Invalid DNSSEC',
-  'dane-required': 'DANE required',
-  'sts-policy-fetch-error': 'MTA-STS policy fetch error',
-  'sts-policy-invalid': 'Invalid MTA-STS policy',
-  'sts-webpki-invalid': 'MTA-STS certificate invalid',
-  unspecified: 'Unspecified',
+const resultLabels: Record<string, MessageKey> = {
+  'starttls-not-supported': msg('tls.result.starttlsNotSupported'),
+  'certificate-host-mismatch': msg('tls.result.certificateHostMismatch'),
+  'certificate-expired': msg('tls.result.certificateExpired'),
+  'certificate-not-trusted': msg('tls.result.certificateNotTrusted'),
+  'validation-failure': msg('tls.result.validationFailure'),
+  'tlsa-invalid': msg('tls.result.tlsaInvalid'),
+  'dnssec-invalid': msg('tls.result.dnssecInvalid'),
+  'dane-required': msg('tls.result.daneRequired'),
+  'sts-policy-fetch-error': msg('tls.result.stsPolicyFetchError'),
+  'sts-policy-invalid': msg('tls.result.stsPolicyInvalid'),
+  'sts-webpki-invalid': msg('tls.result.stsWebpkiInvalid'),
+  unspecified: msg('tls.result.unspecified'),
 }
 
-export const tlsResultLabel = (r: string) => resultLabels[r] ?? r
+export const tlsResultLabel = (r: string) => (r in resultLabels ? i18n.t(resultLabels[r]) : r)
 
 /** tlsTone grades a success rate: any failure is worth a look, many are critical. */
 export function tlsTone(successful: number, failed: number): Tone {
@@ -58,19 +62,19 @@ export function rptMailtos(check: MTASTSCheck | null | undefined): string[] {
  */
 export function tlsSetupHint(domain: string, check: MTASTSCheck | null | undefined, sources: Source[]): string | null {
   const { addresses, complete } = mailboxAddresses(sources)
-  const target = addresses[0] ?? 'a mailbox connected to RuaLens'
+  const target = addresses[0] ?? i18n.t('tls.hint.anyMailbox')
   if (!check || check.tls_rpt.records.length === 0) {
-    return `Publish a TXT record at _smtp._tls.${domain} with "v=TLSRPTv1; rua=mailto:${target}" to receive TLS reports.`
+    return i18n.t('tls.hint.noRecord', { name: `_smtp._tls.${domain}`, record: `v=TLSRPTv1; rua=mailto:${target}` })
   }
   const mailtos = rptMailtos(check)
   if (mailtos.length === 0) {
-    return `RuaLens reads TLS reports by email: add a mailto: destination, such as mailto:${target}, to the TLS-RPT record.`
+    return i18n.t('tls.hint.noMailto', { target: `mailto:${target}` })
   }
   if (sources.length === 0) {
-    return `TLS reports go to ${mailtos.join(', ')}. Connect that mailbox on the Sources page to import them.`
+    return i18n.t('tls.hint.noSource', { addresses: mailtos.join(', ') })
   }
   if (complete && !mailtos.some((m) => addresses.includes(m))) {
-    return `TLS reports go to ${mailtos.join(', ')}, which is not a connected mailbox: add it as a source or point the record to ${target}.`
+    return i18n.t('tls.hint.notConnected', { addresses: mailtos.join(', '), target })
   }
   return null
 }

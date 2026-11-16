@@ -1,42 +1,52 @@
 import type { Tone } from '../components/ui'
+import i18n, { msg, type MessageKey } from './i18n'
 import type { ForensicVerdict } from './types'
 
-/** How each verdict reads, its tone, and what it means. */
-export const verdicts: Record<ForensicVerdict, { label: string; tone: Tone; help: string }> = {
-  spoofing: {
-    label: 'Spoofing',
-    tone: 'critical',
-    help: 'Sent from a server outside your approved senders and known providers, passing neither DKIM nor SPF.',
-  },
-  unverified: {
-    label: 'Unverified',
-    tone: 'warning',
-    help: 'Sent from a server RuaLens does not know, which authenticated as another domain or could not be identified.',
-  },
-  forwarding: {
-    label: 'Forwarding',
-    tone: 'info',
-    help: 'Relayed by a forwarding service or mailing list, which breaks SPF and often DKIM. The original sender may be legitimate.',
-  },
-  misconfigured: {
-    label: 'Misconfigured',
-    tone: 'warning',
-    help: 'Sent by an approved sender or a known provider that does not authenticate as your domain. Set up DKIM or SPF for it.',
-  },
+interface Meaning {
+  label: MessageKey
+  tone: Tone
+  help: MessageKey
 }
+
+const verdicts: Record<ForensicVerdict, Meaning> = {
+  spoofing: { label: msg('forensic.verdict.spoofing'), tone: 'critical', help: msg('forensic.verdict.spoofingHelp') },
+  unverified: { label: msg('forensic.verdict.unverified'), tone: 'warning', help: msg('forensic.verdict.unverifiedHelp') },
+  forwarding: { label: msg('forensic.verdict.forwarding'), tone: 'info', help: msg('forensic.verdict.forwardingHelp') },
+  misconfigured: { label: msg('forensic.verdict.misconfigured'), tone: 'warning', help: msg('forensic.verdict.misconfiguredHelp') },
+}
+
+const translate = (m: Meaning) => ({ label: i18n.t(m.label), tone: m.tone, help: i18n.t(m.help) })
+
+/** verdict says how a verdict reads, its tone, and what it means. */
+export const verdict = (v: ForensicVerdict) => translate(verdicts[v] ?? verdicts.unverified)
 
 /** Delivery results of RFC 6591: what the receiver did with the message. */
-const deliveries: Record<string, { label: string; tone: Tone; help: string }> = {
-  reject: { label: 'Rejected', tone: 'good', help: 'The receiver refused the message, so it was not delivered.' },
-  policy: { label: 'Blocked by policy', tone: 'good', help: 'The receiver applied a policy and did not deliver the message.' },
-  spam: { label: 'Sent to spam', tone: 'warning', help: 'The receiver delivered the message to the spam folder.' },
-  delivered: { label: 'Delivered', tone: 'critical', help: 'The receiver delivered the message to the inbox despite the failure.' },
-  other: { label: 'Other', tone: 'neutral', help: 'The receiver handled the message in another way.' },
+const deliveries: Record<string, Meaning> = {
+  reject: { label: msg('forensic.delivery.reject'), tone: 'good', help: msg('forensic.delivery.rejectHelp') },
+  policy: { label: msg('forensic.delivery.policy'), tone: 'good', help: msg('forensic.delivery.policyHelp') },
+  spam: { label: msg('forensic.delivery.spam'), tone: 'warning', help: msg('forensic.delivery.spamHelp') },
+  delivered: { label: msg('forensic.delivery.delivered'), tone: 'critical', help: msg('forensic.delivery.deliveredHelp') },
+  other: { label: msg('forensic.delivery.other'), tone: 'neutral', help: msg('forensic.delivery.otherHelp') },
 }
 
-export const delivery = (result: string) =>
-  deliveries[result] ?? { label: result ? result : 'Not reported', tone: 'neutral' as Tone, help: 'The receiver did not say what it did with the message.' }
+/** delivery says what the receiver did with the message, as reported. */
+export function delivery(result: string) {
+  if (result in deliveries) return translate(deliveries[result])
+  return {
+    label: result || i18n.t('forensic.delivery.notReported'),
+    tone: 'neutral' as Tone,
+    help: i18n.t('forensic.delivery.notReportedHelp'),
+  }
+}
 
 /** authFailureLabels names the mechanisms of the Auth-Failure field. */
-const authFailureLabels: Record<string, string> = { dmarc: 'DMARC', dkim: 'DKIM', spf: 'SPF', adsp: 'ADSP', bodyhash: 'Body hash', revoked: 'Revoked key', signature: 'Signature' }
-export const authFailureLabel = (s: string) => authFailureLabels[s] ?? s
+const authFailureLabels: Record<string, MessageKey> = {
+  dmarc: msg('forensic.authFailure.dmarc'),
+  dkim: msg('forensic.authFailure.dkim'),
+  spf: msg('forensic.authFailure.spf'),
+  adsp: msg('forensic.authFailure.adsp'),
+  bodyhash: msg('forensic.authFailure.bodyhash'),
+  revoked: msg('forensic.authFailure.revoked'),
+  signature: msg('forensic.authFailure.signature'),
+}
+export const authFailureLabel = (s: string) => (s in authFailureLabels ? i18n.t(authFailureLabels[s]) : s)

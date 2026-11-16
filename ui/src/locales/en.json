@@ -2,6 +2,22 @@
   "alerts": {
     "openCount": "{count, plural, one {# open alert} other {# open alerts}}"
   },
+  "attention": {
+    "andMore": "{names} and {count, plural, other {# more}}",
+    "drop": "{domain} passes DMARC for {rate} of its mail",
+    "dropHelp": "{days, plural, one {Down from {rate} in the previous day.} other {Down from {rate} in the previous # days.}}",
+    "senders": "{count, plural, one {# unapproved sender fails DMARC} other {# unapproved senders fail DMARC}}",
+    "sendersHelp": "{count, plural, one {{names} sent # failing message using your domains.} other {{names} sent # failing messages using your domains.}}",
+    "spfNote": "Low SPF alignment is expected here",
+    "spfNoteHelp": "{rate} of the mail passes DMARC, mostly through DKIM. Services that send with their own envelope domain do not align SPF, which is fine while DKIM aligns.",
+    "staleForwarded": "Check the forwards of the domains linked to a mailbox by hand.",
+    "staleList": "{names}. {hint}",
+    "staleMailbox": "Check that the connected mailbox still receives their reports.",
+    "staleMany": "{count, plural, other {# domains have had no reports for over a week}}",
+    "staleNever": "{domain} has not received any reports yet",
+    "staleSince": "{domain} has had no reports since {date}",
+    "staleUnlinked": "Check that their rua address reaches a connected mailbox."
+  },
   "auth": {
     "signInAgain": "Sign in again",
     "signingIn": "Signing in…"
@@ -32,6 +48,61 @@
     "copy": "Copy",
     "suggestedRecord": "Suggested record"
   },
+  "dashboard": {
+    "allAlerts": "All alerts",
+    "allClear": "Unapproved senders pass, pass rates are steady and every domain received reports in the last {days, number} days.",
+    "allDomains": "All domains",
+    "attention": "Needs attention",
+    "attentionNone": "Nothing needs attention in this period.",
+    "blocked": "Blocked",
+    "description": "DMARC compliance across all reporting receivers.",
+    "dkimAligned": "DKIM aligned",
+    "domainsAttention": "{count, plural, one {{attention, number} of # domain needs attention.} other {{attention, number} of # domains need attention.}}",
+    "domainsPass": "{count, plural, one {The domain passes DMARC.} other {All # domains pass DMARC.}}",
+    "failedOf": "{count, plural, one {{failed, number} of # message failed DMARC.} other {{failed, number} of # messages failed DMARC.}}",
+    "failuresFell": "{days, plural, one {Failures fell {change} compared with the previous day.} other {Failures fell {change} compared with the previous # days.}}",
+    "failuresRose": "{days, plural, one {Failures rose {change} compared with the previous day.} other {Failures rose {change} compared with the previous # days.}}",
+    "failuresSteady": "{days, plural, one {Failures held steady compared with the previous day.} other {Failures held steady compared with the previous # days.}}",
+    "importFiles": "Import report files",
+    "importReports": "Import reports",
+    "issues": "{count, plural, one {# issue to review.} other {# issues to review.}}",
+    "issuesAndNotes": "{issues, plural, one {# issue to review} other {# issues to review}}, and {notes, plural, one {one note} other {# notes}} about the figures.",
+    "lastReport": "Last report {when}",
+    "messages": "{count, plural, one {# message} other {# messages}}",
+    "noData": "No report data in this period",
+    "noDataHelp": "Reports appear here once a source collects them, or after you import report files. Try a longer period.",
+    "noDomains": "No domains yet.",
+    "noReportsYet": "No reports yet",
+    "notes": "{count, plural, one {One note about the figures.} other {# notes about the figures.}}",
+    "openDomain": "Open domain",
+    "passed": "Passed",
+    "receivers": "{count, plural, one {# receiver} other {# receivers}}",
+    "reports": "{count, plural, one {# report} other {# reports}}",
+    "reviewSenders": "Review senders",
+    "spfAligned": "SPF aligned",
+    "start": {
+      "domain": "Add a domain",
+      "domainAction": "Add domain",
+      "domainHelp": "The domains you send mail as.",
+      "done": "Done",
+      "mailbox": "Connect a mailbox",
+      "mailboxAction": "Add source",
+      "mailboxHelp": "The mailbox your DMARC reports arrive in, read every day.",
+      "progress": "{done, number} of {count, number} done. RuaLens reads the aggregate reports receivers send to your rua address.",
+      "rua": "Publish rua",
+      "ruaAction": "Open domains",
+      "ruaHelp": "Point the rua tag of each DMARC record at that mailbox, e.g. {example}. Reports start the next day.",
+      "title": "Get started"
+    },
+    "state": {
+      "failing": "Failing",
+      "needsWork": "Needs work",
+      "noReports": "No reports",
+      "passing": "Passing"
+    },
+    "viewDomains": "View domains",
+    "volume": "Message volume"
+  },
   "errors": {
     "authNotConfigured": "Authentication is not configured yet. If the stack just started, wait a few seconds and reload.",
     "config": "Could not load the configuration.",
@@ -40,6 +111,23 @@
     "server": "Something went wrong on the server ({status}). Try again in a moment.",
     "sessionExpired": "Your session expired. Signing in again…",
     "unavailable": "RuaLens is not available"
+  },
+  "export": {
+    "csv": "Export CSV",
+    "failed": "Export failed"
+  },
+  "failures": {
+    "forwarding": "Forwarding",
+    "forwardingHelp": "Forwarded and mailing list mail, usually harmless",
+    "misconfiguration": "Misconfiguration",
+    "misconfigurationHelp": "Your own senders, not yet aligned with your domain",
+    "none": "No mail failed DMARC in this period",
+    "spoofing": "Spoofing",
+    "spoofingHelp": "Unknown servers passing neither DKIM nor SPF",
+    "title": "Failing mail by cause",
+    "total": "{count, plural, one {# message failed DMARC in this period} other {# messages failed DMARC in this period}}",
+    "unknown": "Unverified",
+    "unknownHelp": "Servers authenticating for another domain"
   },
   "filters": {
     "allDomains": "All domains",
@@ -51,6 +139,81 @@
     "periodLabel": "Period: {value}",
     "pickLastDay": "Pick the last day",
     "previousMonth": "Previous month"
+  },
+  "forensic": {
+    "authFailure": {
+      "adsp": "ADSP",
+      "bodyhash": "Body hash",
+      "dkim": "DKIM",
+      "dmarc": "DMARC",
+      "revoked": "Revoked key",
+      "signature": "Signature",
+      "spf": "SPF"
+    },
+    "delivery": {
+      "delivered": "Delivered",
+      "deliveredHelp": "The receiver delivered the message to the inbox despite the failure.",
+      "notReported": "Not reported",
+      "notReportedHelp": "The receiver did not say what it did with the message.",
+      "other": "Other",
+      "otherHelp": "The receiver handled the message in another way.",
+      "policy": "Blocked by policy",
+      "policyHelp": "The receiver applied a policy and did not deliver the message.",
+      "reject": "Rejected",
+      "rejectHelp": "The receiver refused the message, so it was not delivered.",
+      "spam": "Sent to spam",
+      "spamHelp": "The receiver delivered the message to the spam folder."
+    },
+    "detail": {
+      "authFailure": "Auth failure",
+      "authResultsHelp": "As the receiver recorded it.",
+      "envelopeFrom": "Envelope from",
+      "envelopeTo": "Envelope to",
+      "feedbackType": "Feedback type",
+      "fromReportedBy": "From {from} · reported by {reporter}",
+      "headerCount": "{count, plural, one {# header} other {# headers}}",
+      "headerFrom": "Header from",
+      "headersKept": "only From and the authentication and routing headers were kept",
+      "identityAlignment": "Identity alignment",
+      "masked": "(masked)",
+      "message": "Message",
+      "noSubject": "No subject",
+      "notAligned": "not aligned",
+      "notReported": "Not reported",
+      "originalHeaders": "Original headers",
+      "redacted": "Personal data was redacted: the part before the @ of each address is masked, and the subject, body and headers other than authentication and routing ones were not stored.",
+      "removed": "Removed",
+      "reportedBy": "Reported by {reporter}",
+      "source": "Source",
+      "subject": "Subject",
+      "unknownReceiver": "an unknown receiver",
+      "untitled": "Failure report",
+      "userAgent": "Reporter agent",
+      "withArrival": "{summary} · on {arrival}"
+    },
+    "list": {
+      "arrival": "Arrival",
+      "delivery": "Delivery",
+      "description": "Per-message reports of DMARC failures (ruf). Few receivers send them.",
+      "domain": "Domain",
+      "empty": "No failure reports in this period",
+      "emptyHelp": "Failure reports are only sent when your DMARC record has a ruf= address, and many receivers do not send them at all.",
+      "failure": "Failure",
+      "message": "From / Subject",
+      "sourceIp": "Source IP",
+      "subjectRedacted": "Subject redacted",
+      "verdict": "Verdict"
+    },
+    "verdict": {
+      "forwarding": "Forwarding",
+      "forwardingHelp": "Relayed by a forwarding service or mailing list, which breaks SPF and often DKIM. The original sender may be legitimate.",
+      "misconfigured": "Misconfigured",
+      "misconfiguredHelp": "Sent by an approved sender or a known provider that does not authenticate as your domain. Set up DKIM or SPF for it.",
+      "spoofing": "Spoofing",
+      "spoofingHelp": "Sent from a server outside your approved senders and known providers, passing neither DKIM nor SPF.",
+      "unverified": "Unverified",
+      "unverifiedHelp": "Sent from a server RuaLens does not know, which authenticated as another domain or could not be identified."
+    }
   },
   "format": {
     "never": "never",
@@ -120,6 +283,78 @@
     "lastMonth": "Last month",
     "thisMonth": "This month"
   },
+  "rates": {
+    "above": "{metric} is {points} points above the previous period.",
+    "below": "{metric} is {points} points below the previous period.",
+    "dkim": "DKIM alignment",
+    "dmarc": "DMARC pass rate",
+    "overPeriod": "{metric} over the period, per day.",
+    "previousDays": "{days, plural, one {Previous day} other {Previous # days}}",
+    "rate": "Rate",
+    "spf": "SPF alignment",
+    "thisPeriod": "This period",
+    "title": "Pass rates",
+    "unchanged": "{metric} is unchanged from the previous period."
+  },
+  "report": {
+    "alignment": "Alignment",
+    "alignmentModes": "DKIM {dkim} · SPF {spf}",
+    "asP": "as p",
+    "authResults": "Authentication results",
+    "blocked": "Rejected or quarantined",
+    "deliveredNormally": "Delivered normally",
+    "disposition": "Disposition",
+    "envelopeFrom": "envelope from {value}",
+    "envelopeTo": "envelope to {value}",
+    "errors": "Errors",
+    "extra": "Extra",
+    "headerFrom": "header from {value}",
+    "identifiers": "Identifiers",
+    "messagesFailed": "{count, plural, one {# message failed} other {# messages failed}}",
+    "noPtr": "No reverse DNS",
+    "notSigned": "not signed",
+    "openDomain": "Open {domain}",
+    "organization": "Organization",
+    "originalXml": "Original XML",
+    "overridden": "{count, plural, other {# delivered by local policy}}",
+    "override": "override: {type}",
+    "overrideBadge": "Override: {type}",
+    "overrideComment": "override: {type} ({comment})",
+    "passedBoth": "Passed DKIM and SPF",
+    "passedDkim": "Passed through DKIM",
+    "percentage": "Percentage",
+    "policy": "Policy",
+    "publishedPolicy": "Published policy",
+    "quarantined": "{count, plural, other {# quarantined}}",
+    "recordCount": "{count, plural, one {# record} other {# records}}",
+    "records": "Records",
+    "rejected": "{count, plural, other {# rejected}}",
+    "relaxed": "relaxed",
+    "sources": "{count, plural, one {# sending source in this report.} other {# sending sources in this report.}}",
+    "sourcesFailing": "{count, plural, one {# sending source in this report} other {# sending sources in this report}}, {failing, number} failing DMARC.",
+    "strict": "strict",
+    "subdomains": "Subdomains",
+    "unapprovedFailing": "Unapproved, failing",
+    "viewXml": "View XML",
+    "xmlDeleted": "Original XML deleted by the data retention settings"
+  },
+  "reports": {
+    "description": "Daily summaries sent by receivers (rua).",
+    "dmarcPass": "DMARC pass",
+    "empty": "No reports in this period",
+    "emptyFailing": "No reports with failures in this period",
+    "failed": "Failed",
+    "filterReporter": "Filter by reporter…",
+    "import": "Import",
+    "messages": "Messages",
+    "sort": {
+      "lowestPass": "Lowest DMARC pass",
+      "mostFailed": "Most failed",
+      "mostMessages": "Most messages",
+      "newest": "Newest"
+    },
+    "withFailures": "With failures"
+  },
   "result": {
     "fail": "fail",
     "pass": "pass"
@@ -132,6 +367,14 @@
   "search": {
     "label": "Search",
     "placeholder": "Search…"
+  },
+  "senders": {
+    "kind": {
+      "domain": "Reverse DNS domain",
+      "ip": "IP address",
+      "network": "Network",
+      "provider": "Known provider"
+    }
   },
   "sidebar": {
     "collapse": "Collapse sidebar",
@@ -154,6 +397,102 @@
     "dark": "Dark",
     "light": "Light",
     "system": "System"
+  },
+  "tls": {
+    "hint": {
+      "anyMailbox": "a mailbox connected to RuaLens",
+      "noMailto": "RuaLens reads TLS reports by email: add a mailto: destination, such as {target}, to the TLS-RPT record.",
+      "noRecord": "Publish a TXT record at {name} with “{record}” to receive TLS reports.",
+      "noSource": "TLS reports go to {addresses}. Connect that mailbox on the Sources page to import them.",
+      "notConnected": "TLS reports go to {addresses}, which is not a connected mailbox: add it as a source or point the record to {target}."
+    },
+    "policy": {
+      "none": "No policy",
+      "sts": "MTA-STS",
+      "tlsa": "DANE"
+    },
+    "result": {
+      "certificateExpired": "Certificate expired",
+      "certificateHostMismatch": "Certificate host mismatch",
+      "certificateNotTrusted": "Certificate not trusted",
+      "daneRequired": "DANE required",
+      "dnssecInvalid": "Invalid DNSSEC",
+      "starttlsNotSupported": "STARTTLS not supported",
+      "stsPolicyFetchError": "MTA-STS policy fetch error",
+      "stsPolicyInvalid": "Invalid MTA-STS policy",
+      "stsWebpkiInvalid": "MTA-STS certificate invalid",
+      "tlsaInvalid": "Invalid TLSA record",
+      "unspecified": "Unspecified",
+      "validationFailure": "Validation failure"
+    }
+  },
+  "tlsCard": {
+    "all": "All TLS reports",
+    "description": "Sessions senders reported over the last 30 days",
+    "noFailures": "No failures",
+    "none": "No TLS reports received in the last 30 days.",
+    "ofSessions": "{count, plural, one {of {sessions} session used TLS as required} other {of {sessions} sessions used TLS as required}}"
+  },
+  "tlsPage": {
+    "byMx": "Failures by MX host",
+    "byResult": "Failures by result",
+    "description": "Whether senders could deliver mail to your MX hosts over TLS (TLS-RPT).",
+    "empty": "No TLS reports in this period",
+    "emptyHelp": "Senders such as Google and Microsoft send TLS reports to the rua= address of the TLS-RPT record at {record}. Point it to a mailbox connected on the Sources page; the domain pages say how.",
+    "everyPolicy": "Every session had a policy",
+    "failedCount": "{count, plural, other {# failed}}",
+    "failedSessions": "{count, plural, one {# failed session} other {# failed sessions}}",
+    "mxHost": "MX host",
+    "noFailedSessions": "No failed sessions",
+    "noFailures": "No failures in this period.",
+    "noSessions": "No sessions",
+    "opportunistic": "Opportunistic TLS only",
+    "period": "Period",
+    "policies": "Policies",
+    "rate": "TLS success rate",
+    "rateHelp": "Share of sessions per day that negotiated TLS as required.",
+    "reportCount": "{count, plural, one {# report} other {# reports}}",
+    "reporter": "Reporter",
+    "reports": "Reports",
+    "reportsInPeriod": "{count, plural, one {# in this period.} other {# in this period.}}",
+    "result": "Result",
+    "sessions": "Sessions",
+    "share": "Share",
+    "stsChecked": "Checked against your policy",
+    "stsNone": "No MTA-STS policy applied",
+    "stsSessions": "MTA-STS sessions",
+    "withoutPolicy": "Without policy"
+  },
+  "tlsReport": {
+    "allNegotiated": "Every server {reporter} saw delivering mail to {domain} negotiated TLS.",
+    "allSucceeded": "All succeeded",
+    "checked": "Checked against the published policy",
+    "contact": "Contact",
+    "details": "Details",
+    "download": "Download",
+    "failedSessions": "Failed sessions",
+    "jsonDeleted": "Original JSON deleted by the data retention settings",
+    "mxHosts": "MX hosts",
+    "noDetails": "The reporter gave no details about the failures.",
+    "notRequired": "TLS was not required",
+    "originalJson": "Original JSON",
+    "policyCount": "{count, plural, one {Policy} other {Policies}}",
+    "policySeen": "Policy as seen by the sender",
+    "receivingMx": "Receiving MX",
+    "report": "Report",
+    "reportId": "Report ID",
+    "sendingMta": "Sending MTA",
+    "sessionCount": "{count, plural, one {# session} other {# sessions}}",
+    "successful": "{count, plural, other {# successful}}",
+    "viewJson": "View JSON"
+  },
+  "topSenders": {
+    "all": "{count, plural, one {All # sender} other {All # senders}}",
+    "description": "Services sending as your domains, grouped by provider or network.",
+    "ipCount": "{count, plural, one {# IP} other {# IPs}}",
+    "sender": "Sender",
+    "status": "Status",
+    "title": "Top senders"
   },
   "userMenu": {
     "label": "Account",

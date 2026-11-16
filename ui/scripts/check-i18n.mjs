@@ -1,7 +1,9 @@
 // Checks the translation catalogs in src/locales:
 // - every key the code uses is in the English catalog (error);
 // - every message is valid ICU MessageFormat (error);
-// - other catalogs miss no English key and add none (warning), and English has no unused key (warning).
+// - other catalogs miss no English key and add none (warning), and English has no unused key (warning);
+// - the translated files show no English literal (error): JSX text, visible attributes and sentences in
+//   strings. A line ending with `// i18n-ignore` is skipped, for text that is not language, like a DNS record.
 // Keys are found in t('…'), tr('…'), i18n.t('…'), msg('…') and i18nKey="…".
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -58,6 +60,74 @@ for (const lang of readdirSync(locales).filter((f) => f.endsWith('.json')).map((
   if (lang === 'en') continue
   for (const key of en.keys()) if (!messages.has(key)) report('warning', `${lang}: "${key}" is not translated`, file)
   for (const key of messages.keys()) if (!en.has(key)) report('warning', `${lang}: "${key}" is not in the English catalog`, file)
+}
+
+// The files moved to the catalog, checked for English literals. Grows until it covers src.
+const translated = [
+  'App.tsx',
+  'main.tsx',
+  'components/CommandPalette.tsx',
+  'components/CopyButton.tsx',
+  'components/FailureBreakdown.tsx',
+  'components/DataTable.tsx',
+  'components/Filters.tsx',
+  'components/Layout.tsx',
+  'components/RatesPanel.tsx',
+  'components/RawModal.tsx',
+  'components/Sidebar.tsx',
+  'components/StatsCharts.tsx',
+  'components/TLSCard.tsx',
+  'components/TopSenders.tsx',
+  'components/ui/dialog.tsx',
+  'components/ui/index.tsx',
+  'components/ui/sheet.tsx',
+  'lib/errors.ts',
+  'lib/filters.ts',
+  'lib/forensic.ts',
+  'lib/format.ts',
+  'lib/nav.ts',
+  'lib/rates.ts',
+  'lib/roles.ts',
+  'lib/tls.ts',
+  'pages/Dashboard.tsx',
+  'pages/Forensic.tsx',
+  'pages/ForensicDetail.tsx',
+  'pages/ReportDetail.tsx',
+  'pages/Reports.tsx',
+  'pages/TLS.tsx',
+  'pages/TLSReportDetail.tsx',
+]
+const literals = [
+  // Text between JSX tags, on one line or alone on its line. Words followed by a closing tag, or
+  // phrases followed by any tag, so generics such as api.get<T> are not text.
+  />\s*([A-Za-z][^<>{}=;]*?)\s*<\//g,
+  />\s*((?!new |await |return )[A-Za-z][^<>{}=;()]* [^<>{}=;()]*)\s*<[a-zA-Z]/g,
+  /^\s+([A-Z][a-z]+(?:[ ,][A-Za-z…'’.]+)*[.…:?!]?)$/gm,
+  /\/>\s*([A-Za-z][^<>{}=;]*[A-Za-z.…:?!])\s*$/g,
+  // Visible attributes with literal text.
+  /\b(?:title|label|placeholder|aria-label|description|heading|alt|hint|caption)=["']([^"']*[A-Za-z]{2,}[^"']*)["']/g,
+  // Visible properties of objects, such as column headers and option labels.
+  /\b(?:header|label|title|description|text|help|caption|heading|placeholder|message):\s*['"`]([^'"`]*[A-Za-z]{2,}[^'"`]*)['"`]/g,
+  // Sentences in strings: a capital, a word and a space.
+  /['"`]([A-Z][a-z]+ [a-z][^'"`]*)['"`]/g,
+]
+for (const name of translated) {
+  const file = join(src, name)
+  const lines = readFileSync(file, 'utf8').split('\n')
+  lines.forEach((line, i) => {
+    const code = line
+      .replace(/\/\/.*$/, '')
+      .replace(/^\s*(\*|\/\*).*$/, '')
+      .replace(/className=(\{`[^`]*`\}|"[^"]*")/g, '')
+    if (line.trimEnd().endsWith('// i18n-ignore') || /^\s*import\b/.test(line)) return
+    for (const re of literals) {
+      for (const m of code.matchAll(re)) {
+        // Templates made only of placeholders and punctuation are not text.
+        if (!/[A-Za-z]{2,}/.test(m[1].replace(/\$\{[^}]*\}/g, ''))) continue
+        report('error', `English literal on line ${i + 1}: ${m[1].trim()}`, file)
+      }
+    }
+  })
 }
 
 console.log(errors ? `${errors} error(s) in the translation catalogs` : `Translation catalogs OK: ${en.size} keys`)

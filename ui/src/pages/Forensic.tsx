@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { EyeOff, FileWarning } from 'lucide-react'
 import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 
 import { DataTable, ListToolbar, Truncate } from '../components/DataTable'
@@ -8,7 +9,7 @@ import { Filters } from '../components/Filters'
 import { Badge, Card, EmptyState, ErrorBox, PageHeader, Pagination, Spinner } from '../components/ui'
 import { api, qs } from '../lib/api'
 import { useExportCSV } from '../lib/export'
-import { authFailureLabel, delivery, verdicts } from '../lib/forensic'
+import { authFailureLabel, delivery, verdict } from '../lib/forensic'
 import { fmtDateTime } from '../lib/format'
 import { useFilters, useOrg } from '../lib/hooks'
 import { columnHelper } from '../lib/table'
@@ -18,6 +19,7 @@ const col = columnHelper<ForensicSummary>()
 const noReports: ForensicSummary[] = []
 
 export default function ForensicPage() {
+  const { t } = useTranslation()
   const { orgId, base } = useOrg()
   const f = useFilters()
   const [params, setParams] = useSearchParams()
@@ -45,7 +47,7 @@ export default function ForensicPage() {
       col.columns([
         col.accessor((r) => r.arrival_date ?? r.created_at, {
           id: 'arrival',
-          header: 'Arrival',
+          header: t('forensic.list.arrival'),
           meta: { primary: true },
           cell: (c) => (
             <Link to={`/o/${orgId}/forensic/${c.row.original.id}`} className="num font-medium whitespace-nowrap">
@@ -55,13 +57,13 @@ export default function ForensicPage() {
         }),
         col.display({
           id: 'message',
-          header: 'From / Subject',
+          header: t('forensic.list.message'),
           cell: ({ row: { original: r } }) => (
             <div className="max-w-72 min-w-0 text-xs">
               <Truncate>{r.original_from || r.original_mail_from || '–'}</Truncate>
               {r.redacted ? (
                 <span className="flex items-center justify-end gap-1 text-ink-3 sm:justify-start">
-                  <EyeOff className="size-3.5" aria-hidden /> Subject redacted
+                  <EyeOff className="size-3.5" aria-hidden /> {t('forensic.list.subjectRedacted')}
                 </span>
               ) : (
                 r.original_subject && <Truncate className="text-ink-3">{r.original_subject}</Truncate>
@@ -69,12 +71,12 @@ export default function ForensicPage() {
             </div>
           ),
         }),
-        col.accessor('source_ip', { header: 'Source IP', cell: (c) => <span className="font-mono text-xs">{c.getValue() ?? '–'}</span> }),
-        col.accessor('domain', { header: 'Domain', cell: (c) => c.getValue() || '–' }),
+        col.accessor('source_ip', { header: t('forensic.list.sourceIp'), cell: (c) => <span className="font-mono text-xs">{c.getValue() ?? '–'}</span> }),
+        col.accessor('domain', { header: t('forensic.list.domain'), cell: (c) => c.getValue() || '–' }),
         col.accessor('verdict', {
-          header: 'Verdict',
+          header: t('forensic.list.verdict'),
           cell: (c) => {
-            const v = verdicts[c.getValue()] ?? verdicts.unverified
+            const v = verdict(c.getValue())
             return (
               <span title={v.help}>
                 <Badge tone={v.tone}>{v.label}</Badge>
@@ -83,7 +85,7 @@ export default function ForensicPage() {
           },
         }),
         col.accessor('auth_failure', {
-          header: 'Failure',
+          header: t('forensic.list.failure'),
           cell: (c) =>
             c.getValue() ? (
               <span className="flex flex-wrap gap-1">
@@ -102,7 +104,7 @@ export default function ForensicPage() {
             ),
         }),
         col.accessor('delivery_result', {
-          header: 'Delivery',
+          header: t('forensic.list.delivery'),
           cell: (c) => {
             const d = delivery(c.getValue())
             return (
@@ -113,14 +115,14 @@ export default function ForensicPage() {
           },
         }),
       ]),
-    [orgId],
+    [orgId, t],
   )
 
   return (
     <>
       <PageHeader
-        title="Failure reports"
-        description="Per-message reports of DMARC failures (ruf). Few receivers send them."
+        title={t('nav.failure')}
+        description={t('forensic.list.description')}
         secondary={[exportCSV]}
       />
       <ListToolbar active={f.active} onReset={f.reset}>
@@ -131,14 +133,13 @@ export default function ForensicPage() {
         {reports.isPending ? (
           <Spinner />
         ) : reports.data?.items.length === 0 ? (
-          <EmptyState icon={<FileWarning />} title="No failure reports in this period">
-            Failure reports are only sent when your DMARC record has a ruf= address, and many receivers do not send them
-            at all.
+          <EmptyState icon={<FileWarning />} title={t('forensic.list.empty')}>
+            {t('forensic.list.emptyHelp')}
           </EmptyState>
         ) : (
           <>
             <DataTable
-              label="Failure reports"
+              label={t('nav.failure')}
               columns={columns}
               data={reports.data?.items ?? noReports}
               rowKey={(r) => String(r.id)}

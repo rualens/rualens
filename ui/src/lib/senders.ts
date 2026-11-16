@@ -1,12 +1,16 @@
 import type { Tone } from '../components/ui'
+import i18n, { msg, type MessageKey } from './i18n'
 import type { ApprovedSender, FailureClass, Sender, SenderIP } from './types'
 
-export const senderKindLabel: Record<Sender['kind'], string> = {
-  provider: 'Known provider',
-  domain: 'Reverse DNS domain',
-  network: 'Network',
-  ip: 'IP address',
+const kindLabels: Record<Sender['kind'], MessageKey> = {
+  provider: msg('senders.kind.provider'),
+  domain: msg('senders.kind.domain'),
+  network: msg('senders.kind.network'),
+  ip: msg('senders.kind.ip'),
 }
+
+/** senderKindLabel names how a sender is grouped. */
+export const senderKindLabel = (k: Sender['kind']) => i18n.t(kindLabels[k])
 
 /** senderFailing returns the messages of a sender that failed DMARC. */
 export const senderFailing = (s: Sender) => s.messages - s.compliant
