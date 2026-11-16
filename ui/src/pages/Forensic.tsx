@@ -8,6 +8,7 @@ import { Filters } from '../components/Filters'
 import { Badge, Card, EmptyState, ErrorBox, PageHeader, Pagination, Spinner } from '../components/ui'
 import { api, qs } from '../lib/api'
 import { useExportCSV } from '../lib/export'
+import { authFailureLabel, delivery, verdicts } from '../lib/forensic'
 import { fmtDateTime } from '../lib/format'
 import { useFilters, useOrg } from '../lib/hooks'
 import { columnHelper } from '../lib/table'
@@ -47,13 +48,11 @@ export default function ForensicPage() {
           header: 'Arrival',
           meta: { primary: true },
           cell: (c) => (
-            <Link to={`/o/${orgId}/forensic/${c.row.original.id}`} className="font-medium whitespace-nowrap">
+            <Link to={`/o/${orgId}/forensic/${c.row.original.id}`} className="num font-medium whitespace-nowrap">
               {fmtDateTime(c.getValue())}
             </Link>
           ),
         }),
-        col.accessor('domain', { header: 'Domain', cell: (c) => c.getValue() || '–' }),
-        col.accessor('source_ip', { header: 'Source IP', cell: (c) => <span className="font-mono text-xs">{c.getValue() ?? '–'}</span> }),
         col.display({
           id: 'message',
           header: 'From / Subject',
@@ -62,7 +61,7 @@ export default function ForensicPage() {
               <Truncate>{r.original_from || r.original_mail_from || '–'}</Truncate>
               {r.redacted ? (
                 <span className="flex items-center justify-end gap-1 text-ink-3 sm:justify-start">
-                  <EyeOff className="size-3.5" aria-hidden /> Redacted
+                  <EyeOff className="size-3.5" aria-hidden /> Subject redacted
                 </span>
               ) : (
                 r.original_subject && <Truncate className="text-ink-3">{r.original_subject}</Truncate>
@@ -70,11 +69,49 @@ export default function ForensicPage() {
             </div>
           ),
         }),
+        col.accessor('source_ip', { header: 'Source IP', cell: (c) => <span className="font-mono text-xs">{c.getValue() ?? '–'}</span> }),
+        col.accessor('domain', { header: 'Domain', cell: (c) => c.getValue() || '–' }),
+        col.accessor('verdict', {
+          header: 'Verdict',
+          cell: (c) => {
+            const v = verdicts[c.getValue()] ?? verdicts.unverified
+            return (
+              <span title={v.help}>
+                <Badge tone={v.tone}>{v.label}</Badge>
+              </span>
+            )
+          },
+        }),
         col.accessor('auth_failure', {
           header: 'Failure',
-          cell: (c) => (c.getValue() ? <Badge tone="critical">{c.getValue()}</Badge> : '–'),
+          cell: (c) =>
+            c.getValue() ? (
+              <span className="flex flex-wrap gap-1">
+                {c
+                  .getValue()
+                  .split(/[\s,]+/)
+                  .filter(Boolean)
+                  .map((x) => (
+                    <span key={x} className="rounded bg-surface-2 px-1.5 py-0.5 text-xs whitespace-nowrap text-ink-2">
+                      {authFailureLabel(x)}
+                    </span>
+                  ))}
+              </span>
+            ) : (
+              <span className="text-ink-3">–</span>
+            ),
         }),
-        col.accessor('delivery_result', { header: 'Delivery', cell: (c) => <span className="text-ink-2">{c.getValue() || '–'}</span> }),
+        col.accessor('delivery_result', {
+          header: 'Delivery',
+          cell: (c) => {
+            const d = delivery(c.getValue())
+            return (
+              <span title={d.help}>
+                <Badge tone={d.tone}>{d.label}</Badge>
+              </span>
+            )
+          },
+        }),
       ]),
     [orgId],
   )
@@ -106,6 +143,7 @@ export default function ForensicPage() {
               data={reports.data?.items ?? noReports}
               rowKey={(r) => String(r.id)}
               rowHref={(r) => `/o/${orgId}/forensic/${r.id}`}
+              rowClassName={(r) => (r.verdict === 'spoofing' ? 'failing' : undefined)}
               sortable={false}
             />
             <Pagination

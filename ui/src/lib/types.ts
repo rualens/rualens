@@ -590,6 +590,19 @@ export interface ForensicSummary {
   /** Stored without personal data: masked addresses, no subject or body. */
   redacted: boolean
   created_at: string
+  /** The likely cause, as the senders page classifies failing mail. */
+  verdict: ForensicVerdict
+}
+
+export type ForensicVerdict = 'misconfigured' | 'forwarding' | 'spoofing' | 'unverified'
+
+/** A DKIM or SPF result of a failure report's Authentication-Results header. */
+export interface ForensicAuth {
+  domain: string
+  selector?: string
+  result: string
+  /** Aligned with the From domain in relaxed mode. */
+  aligned: boolean
 }
 
 export interface ForensicDetail extends ForensicSummary {
@@ -606,6 +619,8 @@ export interface ForensicDetail extends ForensicSummary {
   asn: number | null
   as_org: string
   country: string
+  dkim: ForensicAuth[]
+  spf: ForensicAuth[]
 }
 
 export type TLSPolicyType = 'sts' | 'tlsa' | 'no-policy-found'

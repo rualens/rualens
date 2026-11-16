@@ -3,10 +3,10 @@ import { ArrowUpRight, Download, FileCode } from 'lucide-react'
 import { useMemo } from 'react'
 import { Link, useParams } from 'react-router'
 
-import { CopyButton } from '../components/CopyButton'
 import { DataTable } from '../components/DataTable'
+import { RawModal } from '../components/RawModal'
 import { ApprovedChip } from '../components/SenderStatus'
-import { Badge, Button, Card, CardHeader, DescItem, ErrorBox, Kpi, Modal, PageHeader, PassFail, Spinner } from '../components/ui'
+import { Badge, Button, Card, CardHeader, DescItem, ErrorBox, Kpi, PageHeader, PassFail, Spinner } from '../components/ui'
 import { api } from '../lib/api'
 import { fmtDateTimeUTC, fmtNumber, fmtPercent, meterTone, ratio } from '../lib/format'
 import { useOrg } from '../lib/hooks'
@@ -189,7 +189,9 @@ export default function ReportDetailPage() {
           />
         </Card>
       </div>
-      {r.raw_available && <XMLModal reportId={r.id} open={xml.isOpen} onClose={xml.close} />}
+      {r.raw_available && (
+        <RawModal path={`${base}/reports/${r.id}/raw`} title="Original XML" filename="report.xml" open={xml.isOpen} onClose={xml.close} />
+      )}
     </>
   )
 }
@@ -243,41 +245,5 @@ function Results({ r }: { r: ReportRecord }) {
         </div>
       ))}
     </div>
-  )
-}
-
-/** XMLModal shows the original report, with Copy and Download. */
-function XMLModal({ reportId, open, onClose }: { reportId: string; open: boolean; onClose: () => void }) {
-  const { orgId, base } = useOrg()
-  const xml = useQuery({
-    queryKey: ['report-xml', orgId, reportId],
-    queryFn: () => api.text(`${base}/reports/${reportId}/raw`),
-    enabled: open,
-    staleTime: Infinity,
-  })
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      closeOnNavigate={false}
-      wide="xl"
-      title="Original XML"
-      footer={
-        <>
-          {xml.data && <CopyButton text={xml.data} />}
-          <Button onClick={() => void api.download(`${base}/reports/${reportId}/raw`, 'report.xml')}>
-            <Download className="size-4" /> Download
-          </Button>
-        </>
-      }
-    >
-      {xml.isPending ? (
-        <Spinner />
-      ) : xml.error ? (
-        <ErrorBox error={xml.error} />
-      ) : (
-        <pre className="max-h-[60vh] overflow-auto rounded-md bg-surface-2 p-3 font-mono text-xs whitespace-pre">{xml.data}</pre>
-      )}
-    </Modal>
   )
 }
