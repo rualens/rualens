@@ -15,7 +15,7 @@ import (
 // All statistics are served from the daily_stats rollup. A message is
 // compliant when DKIM or SPF passed with alignment.
 
-const statsWhere = `org_id = $1 AND day BETWEEN $2 AND $3 AND ($4::uuid IS NULL OR domain_id = $4)`
+const statsWhere = `org_id = $1 AND day BETWEEN $2 AND $3 AND ($4::uuid[] IS NULL OR domain_id = ANY($4))`
 
 func (s *Server) statsSummary(w http.ResponseWriter, r *http.Request) error {
 	f, err := parseFilters(r)
@@ -47,23 +47,23 @@ func (s *Server) statsSummary(w http.ResponseWriter, r *http.Request) error {
 			coalesce(sum(messages) FILTER (WHERE disposition = 'reject'), 0),
 			count(DISTINCT source_ip)
 		FROM daily_stats WHERE `+statsWhere,
-		orgID, f.From, f.To, f.DomainID).Scan(&out.Messages, &out.Compliant, &out.DKIMAligned, &out.SPFAligned,
+		orgID, f.From, f.To, f.DomainIDs).Scan(&out.Messages, &out.Compliant, &out.DKIMAligned, &out.SPFAligned,
 		&out.Quarantined, &out.Rejected, &out.Sources)
 	if err != nil {
 		return err
 	}
 	err = s.db.QueryRow(ctx, `
 		SELECT count(*), count(DISTINCT reporter_org) FROM aggregate_reports
-		WHERE org_id = $1 AND date_begin >= $2 AND date_begin < $3::date + 1 AND ($4::uuid IS NULL OR domain_id = $4)`,
-		orgID, f.From, f.To, f.DomainID).Scan(&out.Reports, &out.Reporters)
+		WHERE org_id = $1 AND date_begin >= $2 AND date_begin < $3::date + 1 AND ($4::uuid[] IS NULL OR domain_id = ANY($4))`,
+		orgID, f.From, f.To, f.DomainIDs).Scan(&out.Reports, &out.Reporters)
 	if err != nil {
 		return err
 	}
 	err = s.db.QueryRow(ctx, `
 		SELECT count(*) FROM forensic_reports
 		WHERE org_id = $1 AND coalesce(arrival_date, created_at) >= $2
-		  AND coalesce(arrival_date, created_at) < $3::date + 1 AND ($4::uuid IS NULL OR domain_id = $4)`,
-		orgID, f.From, f.To, f.DomainID).Scan(&out.Forensic)
+		  AND coalesce(arrival_date, created_at) < $3::date + 1 AND ($4::uuid[] IS NULL OR domain_id = ANY($4))`,
+		orgID, f.From, f.To, f.DomainIDs).Scan(&out.Forensic)
 	if err != nil {
 		return err
 	}
@@ -104,9 +104,9 @@ func (s *Server) statsTimeseries(w http.ResponseWriter, r *http.Request) error {
 			coalesce(sum(ds.messages) FILTER (WHERE ds.disposition = 'reject'), 0)
 		FROM generate_series($2::date, $3::date, interval '1 day') AS g(day)
 		LEFT JOIN daily_stats ds ON ds.day = g.day::date AND ds.org_id = $1
-			AND ($4::uuid IS NULL OR ds.domain_id = $4)
+			AND ($4::uuid[] IS NULL OR ds.domain_id = ANY($4))
 		GROUP BY g.day ORDER BY g.day`,
-		orgFrom(ctx).ID, f.From, f.To, f.DomainID)
+		orgFrom(ctx).ID, f.From, f.To, f.DomainIDs)
 	if err != nil {
 		return err
 	}
@@ -157,7 +157,7 @@ func (s *Server) statsSources(w http.ResponseWriter, r *http.Request) error {
 		LEFT JOIN ip_info i ON i.ip = st.source_ip
 		ORDER BY st.messages DESC, st.source_ip
 		LIMIT $5 OFFSET $6`,
-		orgFrom(ctx).ID, f.From, f.To, f.DomainID, f.Limit, f.Offset)
+		orgFrom(ctx).ID, f.From, f.To, f.DomainIDs, f.Limit, f.Offset)
 	if err != nil {
 		return err
 	}
@@ -198,10 +198,10 @@ func (s *Server) statsDomains(w http.ResponseWriter, r *http.Request) error {
 			count(DISTINCT ds.source_ip)
 		FROM domains d
 		LEFT JOIN daily_stats ds ON ds.domain_id = d.id AND ds.day BETWEEN $2 AND $3
-		WHERE d.org_id = $1 AND ($4::uuid IS NULL OR d.id = $4)
+		WHERE d.org_id = $1 AND ($4::uuid[] IS NULL OR d.id = ANY($4))
 		GROUP BY d.id, d.name
 		ORDER BY 3 DESC, d.name`,
-		orgFrom(ctx).ID, f.From, f.To, f.DomainID)
+		orgFrom(ctx).ID, f.From, f.To, f.DomainIDs)
 	if err != nil {
 		return err
 	}

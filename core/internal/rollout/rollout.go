@@ -288,7 +288,7 @@ func Evaluate(ctx context.Context, db *pgxpool.Pool, orgID, domainID uuid.UUID, 
 	}
 	to := now.UTC().Truncate(24 * time.Hour)
 	in.Totals, err = senders.TotalsFor(ctx, db, orgID,
-		senders.Filter{From: to.AddDate(0, 0, -(Window - 1)), To: to, DomainID: &domainID})
+		senders.Filter{From: to.AddDate(0, 0, -(Window - 1)), To: to, DomainIDs: []uuid.UUID{domainID}})
 	if err != nil {
 		return Status{}, err
 	}

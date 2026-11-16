@@ -56,12 +56,12 @@ func (s *Server) listTLSReports(w http.ResponseWriter, r *http.Request) error {
 		return x, scanTLSSummary(row, &x, &total)
 	}, `SELECT `+tlsSummaryColumns+`, count(*) OVER ()
 		FROM tls_reports r JOIN domains d ON d.id = r.domain_id
-		WHERE r.org_id = $1 AND ($2::uuid IS NULL OR r.domain_id = $2)
+		WHERE r.org_id = $1 AND ($2::uuid[] IS NULL OR r.domain_id = ANY($2))
 		  AND r.date_begin >= $3 AND r.date_begin < $4::date + 1
 		  AND ($5 = '' OR r.reporter_org ILIKE '%' || $5 || '%')
 		ORDER BY r.date_begin DESC, r.id
 		LIMIT $6 OFFSET $7`,
-		orgFrom(ctx).ID, f.DomainID, f.From, f.To, r.URL.Query().Get("reporter"), f.Limit, f.Offset)
+		orgFrom(ctx).ID, f.DomainIDs, f.From, f.To, r.URL.Query().Get("reporter"), f.Limit, f.Offset)
 	if err != nil {
 		return err
 	}
@@ -203,8 +203,8 @@ func (s *Server) statsTLS(w http.ResponseWriter, r *http.Request) error {
 		// ByPolicy counts all sessions by policy type.
 		ByPolicy []count `json:"by_policy"`
 	}
-	const where = `org_id = $1 AND day BETWEEN $2 AND $3 AND ($4::uuid IS NULL OR domain_id = $4)`
-	args := []any{orgID, f.From, f.To, f.DomainID, ingest.TLSResultSuccess}
+	const where = `org_id = $1 AND day BETWEEN $2 AND $3 AND ($4::uuid[] IS NULL OR domain_id = ANY($4))`
+	args := []any{orgID, f.From, f.To, f.DomainIDs, ingest.TLSResultSuccess}
 	out.Timeseries, err = collect(ctx, s, func(row pgx.Rows) (point, error) {
 		var p point
 		var day time.Time
@@ -215,7 +215,7 @@ func (s *Server) statsTLS(w http.ResponseWriter, r *http.Request) error {
 			coalesce(sum(t.sessions) FILTER (WHERE t.result = $5), 0),
 			coalesce(sum(t.sessions) FILTER (WHERE t.result <> $5), 0)
 		FROM generate_series($2::date, $3::date, interval '1 day') AS g(day)
-		LEFT JOIN tls_daily_stats t ON t.day = g.day::date AND t.org_id = $1 AND ($4::uuid IS NULL OR t.domain_id = $4)
+		LEFT JOIN tls_daily_stats t ON t.day = g.day::date AND t.org_id = $1 AND ($4::uuid[] IS NULL OR t.domain_id = ANY($4))
 		GROUP BY g.day ORDER BY g.day`, args...)
 	if err != nil {
 		return err
@@ -243,8 +243,8 @@ func (s *Server) statsTLS(w http.ResponseWriter, r *http.Request) error {
 	}
 	err = s.db.QueryRow(ctx, `
 		SELECT count(*) FROM tls_reports
-		WHERE org_id = $1 AND date_begin >= $2 AND date_begin < $3::date + 1 AND ($4::uuid IS NULL OR domain_id = $4)`,
-		orgID, f.From, f.To, f.DomainID).Scan(&out.Reports)
+		WHERE org_id = $1 AND date_begin >= $2 AND date_begin < $3::date + 1 AND ($4::uuid[] IS NULL OR domain_id = ANY($4))`,
+		orgID, f.From, f.To, f.DomainIDs).Scan(&out.Reports)
 	if err != nil {
 		return err
 	}

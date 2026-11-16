@@ -111,8 +111,8 @@ type Sender struct {
 
 // Filter selects the days and domain of the inventory.
 type Filter struct {
-	From, To time.Time
-	DomainID *uuid.UUID
+	From, To  time.Time
+	DomainIDs []uuid.UUID // nil for all domains
 }
 
 // Approvals returns the organization's approved senders.
@@ -146,10 +146,10 @@ func Inventory(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter)
 				coalesce(sum(messages) FILTER (WHERE spf_aligned), 0) AS spf,
 				min(day) AS first_day, max(day) AS last_day, `+failSplitSQL+`
 			FROM daily_stats
-			WHERE org_id = $1 AND day BETWEEN $2 AND $3 AND ($4::uuid IS NULL OR domain_id = $4)
+			WHERE org_id = $1 AND day BETWEEN $2 AND $3 AND ($4::uuid[] IS NULL OR domain_id = ANY($4))
 			GROUP BY domain_id, source_ip)
 			st (domain_id, source_ip, messages, compliant, dkim, spf, first_day, last_day, fail_override, fail_auth, fail_noauth)
-		LEFT JOIN ip_info i ON i.ip = st.source_ip`, orgID, f.From, f.To, f.DomainID)
+		LEFT JOIN ip_info i ON i.ip = st.source_ip`, orgID, f.From, f.To, f.DomainIDs)
 	if err != nil {
 		return nil, fmt.Errorf("senders: inventory: %w", err)
 	}

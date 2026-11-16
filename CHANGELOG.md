@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The API filters lists and statistics by several domains at once: `domain_id` can repeat or list IDs separated by commas.
+
 ### Changed
 
 - New look: a neutral grey canvas with white panels, black and white for actions and green, red and amber only for data and status, a redesigned dark theme, and the Geist and Geist Mono fonts, now bundled instead of relying on system fonts.

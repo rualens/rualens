@@ -25,6 +25,8 @@ curl -H "Authorization: Bearer $RUALENS_TOKEN" \
   -o records.csv
 ```
 
+List and statistics endpoints share the same filters: `from` and `to` (`YYYY-MM-DD`, inclusive, 30 days up to today by default) and `domain_id`, which can repeat or list several IDs separated by commas (`domain_id=ID1,ID2`); without it every domain is included.
+
 A token:
 
 - reaches only the organization it was created in; other organizations answer 404;

@@ -91,10 +91,10 @@ func FailuresByIP(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filt
 		FROM (
 			SELECT domain_id, source_ip, `+failSplitSQL+`
 			FROM daily_stats
-			WHERE org_id = $1 AND day BETWEEN $2 AND $3 AND ($4::uuid IS NULL OR domain_id = $4)
+			WHERE org_id = $1 AND day BETWEEN $2 AND $3 AND ($4::uuid[] IS NULL OR domain_id = ANY($4))
 			  AND ($5::inet[] IS NULL OR source_ip = ANY($5)) AND NOT (dkim_aligned OR spf_aligned)
 			GROUP BY domain_id, source_ip) st (domain_id, source_ip, override, auth, noauth)
-		LEFT JOIN ip_info i ON i.ip = st.source_ip`, orgID, f.From, f.To, f.DomainID, ips)
+		LEFT JOIN ip_info i ON i.ip = st.source_ip`, orgID, f.From, f.To, f.DomainIDs, ips)
 	if err != nil {
 		return total, nil, fmt.Errorf("senders: failures: %w", err)
 	}
@@ -145,9 +145,9 @@ func TotalsFor(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter)
 			SELECT domain_id, source_ip, sum(messages),
 				coalesce(sum(messages) FILTER (WHERE dkim_aligned OR spf_aligned), 0), `+failSplitSQL+`
 			FROM daily_stats
-			WHERE org_id = $1 AND day BETWEEN $2 AND $3 AND ($4::uuid IS NULL OR domain_id = $4)
+			WHERE org_id = $1 AND day BETWEEN $2 AND $3 AND ($4::uuid[] IS NULL OR domain_id = ANY($4))
 			GROUP BY domain_id, source_ip) st (domain_id, source_ip, messages, compliant, override, auth, noauth)
-		LEFT JOIN ip_info i ON i.ip = st.source_ip`, orgID, f.From, f.To, f.DomainID)
+		LEFT JOIN ip_info i ON i.ip = st.source_ip`, orgID, f.From, f.To, f.DomainIDs)
 	if err != nil {
 		return t, fmt.Errorf("senders: totals: %w", err)
 	}

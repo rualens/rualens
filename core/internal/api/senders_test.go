@@ -92,6 +92,9 @@ func TestSenders(t *testing.T) {
 	if got := inventory("?domain_id=" + b.String()); len(got) != 2 || got["sendgrid"].Messages != 10 {
 		t.Errorf("filtered by domain = %v", got)
 	}
+	if got := inventory("?domain_id=" + a.String() + "&domain_id=" + b.String()); len(got) != 4 || got["sendgrid"].Messages != 80 {
+		t.Errorf("filtered by both domains = %v", got)
+	}
 
 	// Approvals: by provider for all domains, by range for one domain.
 	if code, _ := do(t, h, viewer, http.MethodPost, base+"/approved-senders", `{"provider":"sendgrid"}`); code != http.StatusForbidden {

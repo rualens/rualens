@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,16 +22,16 @@ import (
 
 // filters holds the common query parameters of list and stats endpoints.
 type filters struct {
-	From     time.Time // inclusive, UTC day
-	To       time.Time // inclusive, UTC day
-	DomainID *uuid.UUID
-	Limit    int
-	Offset   int
+	From      time.Time   // inclusive, UTC day
+	To        time.Time   // inclusive, UTC day
+	DomainIDs []uuid.UUID // nil for all domains
+	Limit     int
+	Offset    int
 }
 
 // senders returns the period and domain as a senders filter.
 func (f filters) senders() senders.Filter {
-	return senders.Filter{From: f.From, To: f.To, DomainID: f.DomainID}
+	return senders.Filter{From: f.From, To: f.To, DomainIDs: f.DomainIDs}
 }
 
 const dateLayout = "2006-01-02"
@@ -58,12 +59,18 @@ func parseFilters(r *http.Request) (filters, error) {
 	if f.To.Sub(f.From) > 3*366*24*time.Hour {
 		return f, badRequest("date range must not exceed three years")
 	}
-	if v := q.Get("domain_id"); v != "" {
-		id, err := uuid.Parse(v)
-		if err != nil {
-			return f, badRequest("invalid domain_id")
+	// domain_id can repeat, and each value can list several IDs separated by commas.
+	for _, v := range q["domain_id"] {
+		for s := range strings.SplitSeq(v, ",") {
+			if s = strings.TrimSpace(s); s == "" {
+				continue
+			}
+			id, err := uuid.Parse(s)
+			if err != nil {
+				return f, badRequest("invalid domain_id")
+			}
+			f.DomainIDs = append(f.DomainIDs, id)
 		}
-		f.DomainID = &id
 	}
 	if v := q.Get("limit"); v != "" {
 		if f.Limit, err = strconv.Atoi(v); err != nil || f.Limit < 1 || f.Limit > 500 {
@@ -116,12 +123,12 @@ func (s *Server) listReports(w http.ResponseWriter, r *http.Request) error {
 	}, `SELECT r.id, d.name, d.id, r.reporter_org, r.report_id, r.date_begin, r.date_end, r.policy_p,
 			r.record_count, r.message_count, r.compliant_count, r.created_at, count(*) OVER ()
 		FROM aggregate_reports r JOIN domains d ON d.id = r.domain_id
-		WHERE r.org_id = $1 AND ($2::uuid IS NULL OR r.domain_id = $2)
+		WHERE r.org_id = $1 AND ($2::uuid[] IS NULL OR r.domain_id = ANY($2))
 		  AND r.date_begin >= $3 AND r.date_begin < $4::date + 1
 		  AND ($5 = '' OR r.reporter_org ILIKE '%' || $5 || '%')
 		ORDER BY r.date_begin DESC, r.id
 		LIMIT $6 OFFSET $7`,
-		orgFrom(ctx).ID, f.DomainID, f.From, f.To, reporter, f.Limit, f.Offset)
+		orgFrom(ctx).ID, f.DomainIDs, f.From, f.To, reporter, f.Limit, f.Offset)
 	if err != nil {
 		return err
 	}
@@ -146,11 +153,11 @@ func (s *Server) exportRecords(w http.ResponseWriter, r *http.Request, f filters
 		JOIN domains d ON d.id = r.domain_id
 		JOIN aggregate_records rec ON rec.report_id = r.id
 		LEFT JOIN ip_info i ON i.ip = rec.source_ip
-		WHERE r.org_id = $1 AND ($2::uuid IS NULL OR r.domain_id = $2)
+		WHERE r.org_id = $1 AND ($2::uuid[] IS NULL OR r.domain_id = ANY($2))
 		  AND r.date_begin >= $3 AND r.date_begin < $4::date + 1
 		  AND ($5 = '' OR r.reporter_org ILIKE '%' || $5 || '%')
 		ORDER BY r.date_begin DESC, r.id, rec.count DESC`,
-		orgFrom(r.Context()).ID, f.DomainID, f.From, f.To, reporter)
+		orgFrom(r.Context()).ID, f.DomainIDs, f.From, f.To, reporter)
 	if err != nil {
 		return err
 	}
@@ -334,12 +341,12 @@ func (s *Server) listForensic(w http.ResponseWriter, r *http.Request) error {
 			f.original_mail_from, f.original_from, f.original_subject, f.auth_failure, f.delivery_result,
 			f.redacted, f.created_at, count(*) OVER ()
 		FROM forensic_reports f
-		WHERE f.org_id = $1 AND ($2::uuid IS NULL OR f.domain_id = $2)
+		WHERE f.org_id = $1 AND ($2::uuid[] IS NULL OR f.domain_id = ANY($2))
 		  AND coalesce(f.arrival_date, f.created_at) >= $3
 		  AND coalesce(f.arrival_date, f.created_at) < $4::date + 1
 		ORDER BY coalesce(f.arrival_date, f.created_at) DESC, f.id
 		LIMIT $5 OFFSET $6`,
-		orgFrom(ctx).ID, f.DomainID, f.From, f.To, f.Limit, f.Offset)
+		orgFrom(ctx).ID, f.DomainIDs, f.From, f.To, f.Limit, f.Offset)
 	if err != nil {
 		return err
 	}
@@ -354,11 +361,11 @@ func (s *Server) exportForensic(w http.ResponseWriter, r *http.Request, f filter
 			f.original_from, f.original_subject, f.auth_failure, f.delivery_result, f.dkim_domain,
 			f.dkim_selector, f.spf_dns, f.identity_alignment, f.auth_results, f.redacted::text
 		FROM forensic_reports f LEFT JOIN ip_info i ON i.ip = f.source_ip
-		WHERE f.org_id = $1 AND ($2::uuid IS NULL OR f.domain_id = $2)
+		WHERE f.org_id = $1 AND ($2::uuid[] IS NULL OR f.domain_id = ANY($2))
 		  AND coalesce(f.arrival_date, f.created_at) >= $3
 		  AND coalesce(f.arrival_date, f.created_at) < $4::date + 1
 		ORDER BY coalesce(f.arrival_date, f.created_at) DESC, f.id`,
-		orgFrom(r.Context()).ID, f.DomainID, f.From, f.To)
+		orgFrom(r.Context()).ID, f.DomainIDs, f.From, f.To)
 	if err != nil {
 		return err
 	}
