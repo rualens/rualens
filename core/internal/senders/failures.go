@@ -69,7 +69,8 @@ func classify(s failSplit, approved bool, provider string) Failures {
 	return f
 }
 
-func approvedBy(approvals []Approval, src Source) bool {
+// Approved reports whether one of the approvals covers a source.
+func Approved(approvals []Approval, src Source) bool {
 	for _, a := range approvals {
 		if a.covers(src) {
 			return true
@@ -107,7 +108,7 @@ func FailuresByIP(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filt
 		s        failSplit
 	)
 	_, err = pgx.ForEachRow(rows, []any{&domainID, &ip, &provider, &ptr, &s.Override, &s.Auth, &s.NoAuth}, func() error {
-		c := classify(s, approvedBy(approvals, Source{domainID, provider, ip, ptr}), provider)
+		c := classify(s, Approved(approvals, Source{domainID, provider, ip, ptr}), provider)
 		total.add(c)
 		x := byIP[ip]
 		x.add(c)
@@ -162,7 +163,7 @@ func TotalsFor(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter)
 	_, err = pgx.ForEachRow(rows, []any{&domainID, &ip, &provider, &ptr, &messages, &compliant, &s.Override, &s.Auth, &s.NoAuth}, func() error {
 		t.Messages += messages
 		t.Compliant += compliant
-		if approvedBy(approvals, Source{domainID, provider, ip, ptr}) {
+		if Approved(approvals, Source{domainID, provider, ip, ptr}) {
 			t.ApprovedMessages += messages
 			t.ApprovedCompliant += compliant
 		} else {

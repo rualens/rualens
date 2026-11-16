@@ -50,7 +50,7 @@ Thresholds are set on the organization's rule for each type (`PATCH /api/v1/orgs
 
 | Type | Fires when | Subject | Thresholds (default) |
 |---|---|---|---|
-| `new_failing_sender` | An IP sent mail failing both DKIM and SPF alignment on the last complete UTC day, and sent nothing for the organization in the lookback period before. Resolves once that day leaves the window. | IP | `min_messages` (10), `lookback_days` (30) |
+| `new_failing_sender` | An IP sent mail failing both DKIM and SPF alignment on the last complete UTC day, and sent nothing for the organization in the lookback period before. Mail for a domain the IP is approved for (by provider, IP range or reverse DNS domain) does not count. Resolves once that day leaves the window. | IP | `min_messages` (10), `lookback_days` (30) |
 | `pass_rate_drop` | A domain's DMARC pass rate on the last complete UTC day is lower than its rate over the 7 days before by at least `drop_points`, and both periods have at least `min_messages`. With less volume, as while the day's reports are still arriving, an open alert stays open unchanged. | Domain id | `drop_points` (10), `min_messages` (100) |
 | `missing_reports` | The latest aggregate report of a domain covers a period that ended more than `days` ago. Domains that never received a report are ignored. Resolves when a newer report arrives. | Domain id | `days` (3) |
 | `source_failure` | An enabled report source's last fetch failed and it has not fetched successfully for `hours` (counted from its creation if it never did). Resolves after the next successful fetch. | Source id | `hours` (24) |
@@ -60,7 +60,7 @@ Thresholds are set on the organization's rule for each type (`PATCH /api/v1/orgs
 
 `details` by type:
 
-- `new_failing_sender`: `ip`, `day`, `messages` (failing messages that day), `domains`, and `ptr`, `asn`, `as_org`, `country` when known.
+- `new_failing_sender`: `ip`, `day`, `messages` (failing messages that day, for domains the IP is not approved for), `domains`, and `ptr`, `asn`, `as_org`, `country` when known.
 - `dns_change`: `domain_id`, `domain`, `record_type` (e.g. `dmarc` or `spf`), `name` (only for records with several names per domain, such as DKIM selectors), `previous` and `current` (lists of records, empty when none is published), `changed_at`.
 - `rollout_ready`: `domain_id`, `domain`, `step` (index of the current step), `next` (`policy` and `pct`), `record` (the DMARC record to publish: `type`, `name`, `value`).
 - `tls_failures`: `domain_id`, `domain`, `day`, `sessions`, `failed`, `failure_rate` (percent), `results` (failed sessions by `result_type`, such as `certificate-expired` or `starttls-not-supported`, largest first; `unspecified` counts failures reported without details).

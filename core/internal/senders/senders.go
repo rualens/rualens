@@ -215,7 +215,7 @@ func Inventory(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter)
 	byKey := map[string]*Sender{}
 	ips := map[string]map[netip.Addr]*IP{}
 	for _, x := range all {
-		approved := approvedBy(approvals, Source{x.domainID, x.provider, x.ip.IP, x.ip.PTR})
+		approved := Approved(approvals, Source{x.domainID, x.provider, x.ip.IP, x.ip.PTR})
 		if approved {
 			x.ip.Approved = x.ip.Messages
 		}
