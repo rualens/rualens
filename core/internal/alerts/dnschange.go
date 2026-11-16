@@ -120,7 +120,8 @@ func DNSRecordLabel(typ string) string {
 // each record whose value differs from the previous one. The first check of
 // a record stores its initial value. Lookup errors other than a missing
 // record, such as timeouts or SERVFAIL, store nothing: they are not changes.
-// A deleted domain is ignored.
+// A check without lookup errors sets the domain's dns_checked_at. A deleted
+// domain is ignored.
 func CheckDNS(ctx context.Context, db *pgxpool.Pool, r dnscheck.Resolver, domainID uuid.UUID) error {
 	var domain string
 	err := db.QueryRow(ctx, `SELECT name FROM domains WHERE id = $1`, domainID).Scan(&domain)
@@ -161,7 +162,11 @@ func CheckDNS(ctx context.Context, db *pgxpool.Pool, r dnscheck.Resolver, domain
 			}
 		}
 	}
-	return errors.Join(errs...)
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+	_, err = db.Exec(ctx, `UPDATE domains SET dns_checked_at = now() WHERE id = $1`, domainID)
+	return err
 }
 
 type dnsChangeParams struct {

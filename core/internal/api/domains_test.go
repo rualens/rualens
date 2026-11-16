@@ -123,3 +123,72 @@ func TestDKIMSelectorEndpoints(t *testing.T) {
 		t.Errorf("unknown domain: %d, want 404", code)
 	}
 }
+
+func TestDomainList(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	orgID, users := testOrg(t, pool)
+	h := testServer(t, pool, &config.Config{})
+
+	domain := func(name string) uuid.UUID {
+		t.Helper()
+		var id uuid.UUID
+		if err := pool.QueryRow(ctx, `INSERT INTO domains (org_id, name) VALUES ($1, $2) RETURNING id`, orgID, name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checked, none, never := domain("checked.example"), domain("none.example"), domain("never.example")
+	// The latest DMARC snapshot counts; the policy is lowercased.
+	exec(`INSERT INTO dns_snapshots (domain_id, record_type, records) VALUES ($1, 'dmarc', '{"v=DMARC1; p=none"}')`, checked)
+	exec(`INSERT INTO dns_snapshots (domain_id, record_type, records) VALUES ($1, 'dmarc', '{"v=DMARC1; p=Quarantine; rua=mailto:d@checked.example"}')`, checked)
+	exec(`UPDATE domains SET dns_checked_at = now() WHERE id = $1`, checked)
+	exec(`INSERT INTO dns_snapshots (domain_id, record_type, records) VALUES ($1, 'dmarc', '{}')`, none)
+	stat := func(dom uuid.UUID, daysAgo int, ip string, aligned bool, n int) {
+		t.Helper()
+		exec(`INSERT INTO daily_stats (org_id, domain_id, day, source_ip, disposition, dkim_aligned, spf_aligned, messages)
+			VALUES ($1, $2, current_date - $3::int, $4, 'none', $5, false, $6)`, orgID, dom, daysAgo, ip, aligned, n)
+	}
+	stat(checked, 2, "198.51.100.1", true, 10)
+	stat(checked, 2, "198.51.100.2", false, 5)
+	stat(checked, 1, "198.51.100.1", true, 7)
+	stat(checked, 40, "198.51.100.1", true, 100) // outside the 30 days
+
+	var list []struct {
+		ID           uuid.UUID `json:"id"`
+		Policy       *string   `json:"policy"`
+		DNSCheckedAt *string   `json:"dns_checked_at"`
+		Daily        []struct {
+			Day       string `json:"day"`
+			Messages  int64  `json:"messages"`
+			Compliant int64  `json:"compliant"`
+		} `json:"daily"`
+	}
+	if code, body := doJSON(t, h, users["viewer"], http.MethodGet, "/api/v1/orgs/"+orgID.String()+"/domains", ``, &list); code != http.StatusOK {
+		t.Fatalf("list: %d %s", code, body)
+	}
+	byID := map[uuid.UUID]int{}
+	for i, d := range list {
+		byID[d.ID] = i
+	}
+	c := list[byID[checked]]
+	if c.Policy == nil || *c.Policy != "quarantine" || c.DNSCheckedAt == nil {
+		t.Errorf("checked domain: policy %v, checked at %v", c.Policy, c.DNSCheckedAt)
+	}
+	if len(c.Daily) != 2 || c.Daily[0].Messages != 15 || c.Daily[0].Compliant != 10 || c.Daily[1].Messages != 7 ||
+		c.Daily[0].Day >= c.Daily[1].Day {
+		t.Errorf("daily = %+v", c.Daily)
+	}
+	if n := list[byID[none]]; n.Policy == nil || *n.Policy != "" || n.DNSCheckedAt != nil || n.Daily == nil || len(n.Daily) != 0 {
+		t.Errorf("domain without a record: %+v", n)
+	}
+	if n := list[byID[never]]; n.Policy != nil {
+		t.Errorf("never checked domain: policy %q", *n.Policy)
+	}
+}

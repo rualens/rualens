@@ -90,8 +90,19 @@ export interface Domain {
   messages_30d: number
   compliant_30d: number
   last_report_at: string | null
+  /** The p tag of the DMARC record at the last DNS check: empty when none is published, null before the first check. */
+  policy: string | null
+  dns_checked_at: string | null
+  /** Messages of the last 30 days, per day with mail, oldest first. */
+  daily: DomainDay[]
   /** The sources that receive the domain's reports; empty when none does. */
   sources: SourceLink[]
+}
+
+export interface DomainDay {
+  day: string
+  messages: number
+  compliant: number
 }
 
 /** Why a source is linked to a domain. */

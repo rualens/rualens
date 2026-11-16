@@ -5,6 +5,7 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -71,16 +72,35 @@ func TestCheckDNS(t *testing.T) {
 	}
 	dmarc1 := "dmarc=v=DMARC1; p=none; rua=mailto:d@example.com"
 	spf1 := "spf=v=spf1 include:b.example -all"
+	checkedAt := func() *time.Time {
+		t.Helper()
+		var at *time.Time
+		if err := f.pool.QueryRow(ctx, `SELECT dns_checked_at FROM domains WHERE id = $1`, id).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	if checkedAt() != nil {
+		t.Fatal("dns_checked_at set before the first check")
+	}
 
 	// Initial values, then no change.
 	check(false, dmarc1, spf1)
+	first := checkedAt()
+	if first == nil {
+		t.Fatal("dns_checked_at not set by a check")
+	}
 	check(false, dmarc1, spf1)
 
 	// A changed record adds a snapshot; transient errors add nothing.
 	r["_dmarc.example.com"] = []string{"v=DMARC1; p=reject; rua=mailto:d@example.com"}
 	r["example.com"] = nil
 	dmarc2 := "dmarc=v=DMARC1; p=reject; rua=mailto:d@example.com"
+	before := checkedAt()
 	check(true, dmarc1, spf1, dmarc2)
+	if at := checkedAt(); !at.Equal(*before) {
+		t.Errorf("dns_checked_at moved by a check with lookup errors: %v -> %v", before, at)
+	}
 
 	// Order does not matter; a removed record is a change.
 	r["example.com"] = []string{"v=spf1 include:a.example -all", "v=spf1 include:b.example -all"}

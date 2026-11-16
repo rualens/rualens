@@ -31,18 +31,43 @@ type domain struct {
 	Messages30d  int64      `json:"messages_30d"`
 	Compliant30d int64      `json:"compliant_30d"`
 	LastReportAt *time.Time `json:"last_report_at"`
+	// Policy is the p tag of the DMARC record at the last DNS check: empty
+	// when none is published, nil before the first check.
+	Policy       *string    `json:"policy"`
+	DNSCheckedAt *time.Time `json:"dns_checked_at"`
+	// Daily counts the messages of the last 30 days, per day with mail.
+	Daily []dayCounts `json:"daily"`
 	// Sources are the sources that receive the domain's reports, and why.
 	Sources []links.Link `json:"sources"`
 }
 
+// dayCounts are a domain's messages on one day.
+type dayCounts struct {
+	Day       string `json:"day"`
+	Messages  int64  `json:"messages"`
+	Compliant int64  `json:"compliant"`
+}
+
 func (s *Server) listDomains(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
+	var dmarc *[]string
 	domains, err := collect(ctx, s, func(row pgx.Rows) (domain, error) {
 		var d domain
-		return d, row.Scan(&d.ID, &d.Name, &d.CreatedAt, &d.Messages30d, &d.Compliant30d, &d.LastReportAt)
+		if err := row.Scan(&d.ID, &d.Name, &d.CreatedAt, &d.Messages30d, &d.Compliant30d, &d.LastReportAt,
+			&d.DNSCheckedAt, &dmarc); err != nil {
+			return d, err
+		}
+		if dmarc != nil {
+			d.Policy = new(dmarcPolicy(*dmarc))
+		}
+		d.Daily = []dayCounts{}
+		return d, nil
 	}, `SELECT d.id, d.name, d.created_at,
 			coalesce(st.messages, 0), coalesce(st.compliant, 0),
-			(SELECT max(date_end) FROM aggregate_reports r WHERE r.domain_id = d.id)
+			(SELECT max(date_end) FROM aggregate_reports r WHERE r.domain_id = d.id),
+			d.dns_checked_at,
+			(SELECT records FROM dns_snapshots sn WHERE sn.domain_id = d.id AND sn.record_type = 'dmarc' AND sn.name = ''
+				ORDER BY sn.id DESC LIMIT 1)
 		FROM domains d
 		LEFT JOIN (
 			SELECT domain_id, sum(messages) AS messages,
@@ -52,6 +77,29 @@ func (s *Server) listDomains(w http.ResponseWriter, r *http.Request) error {
 		WHERE d.org_id = $1
 		ORDER BY d.name`, orgFrom(ctx).ID)
 	if err != nil {
+		return err
+	}
+	byID := make(map[uuid.UUID]*domain, len(domains))
+	for i := range domains {
+		byID[domains[i].ID] = &domains[i]
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT domain_id, day::text, sum(messages), coalesce(sum(messages) FILTER (WHERE dkim_aligned OR spf_aligned), 0)
+		FROM daily_stats WHERE org_id = $1 AND day > current_date - 30
+		GROUP BY domain_id, day ORDER BY day`, orgFrom(ctx).ID)
+	if err != nil {
+		return err
+	}
+	var (
+		id  uuid.UUID
+		day dayCounts
+	)
+	if _, err := pgx.ForEachRow(rows, []any{&id, &day.Day, &day.Messages, &day.Compliant}, func() error {
+		if d := byID[id]; d != nil {
+			d.Daily = append(d.Daily, day)
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
 	all, err := links.ForOrg(ctx, s.db, orgFrom(ctx).ID)
@@ -67,6 +115,15 @@ func (s *Server) listDomains(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	return writeJSON(w, http.StatusOK, domains)
+}
+
+// dmarcPolicy returns the p tag of a domain's DMARC record, or "" when it
+// has none, or more than one, which receivers treat as none.
+func dmarcPolicy(records []string) string {
+	if len(records) != 1 {
+		return ""
+	}
+	return strings.ToLower(dnscheck.ParseTags(records[0])["p"])
 }
 
 func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) error {
@@ -90,6 +147,7 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	d.Daily = []dayCounts{}
 	// A new domain has received no reports yet; a rua match shows on the
 	// next listing, once its DMARC record is checked.
 	d.Sources = []links.Link{}
