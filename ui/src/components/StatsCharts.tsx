@@ -1,7 +1,7 @@
 import type { EChartsCoreOption } from 'echarts/core'
 import { useMemo } from 'react'
 
-import { baseOption, useChartTheme, type ChartTheme } from '../lib/chartTheme'
+import { axisStyle, baseOption, fadedArea, useChartTheme, type ChartTheme } from '../lib/chartTheme'
 import { fmtCompact, fmtNumber, ratio } from '../lib/format'
 import type { TimeseriesPoint } from '../lib/types'
 import { Chart } from './Chart'
@@ -10,22 +10,14 @@ const shortDay = (day: string) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
 function axes(t: ChartTheme, days: string[], percent = false): EChartsCoreOption {
+  const a = axisStyle(t)
   return {
-    xAxis: {
-      type: 'category',
-      data: days.map(shortDay),
-      axisLine: { lineStyle: { color: t.border } },
-      axisTick: { show: false },
-      axisLabel: { color: t.ink3, hideOverlap: true },
-    },
+    xAxis: { type: 'category', data: days.map(shortDay), axisLine: a.axisLine, axisTick: a.axisTick, axisLabel: a.axisLabel },
     yAxis: {
       type: 'value',
       max: percent ? 100 : undefined,
-      splitLine: { lineStyle: { color: t.grid } },
-      axisLabel: {
-        color: t.ink3,
-        formatter: percent ? '{value}%' : (v: number) => fmtCompact(v),
-      },
+      splitLine: a.splitLine,
+      axisLabel: { ...a.axisLabel, formatter: percent ? '{value}%' : (v: number) => fmtCompact(v) },
     },
   }
 }
@@ -34,21 +26,16 @@ export function VolumeChart({ data }: { data: TimeseriesPoint[] }) {
   const t = useChartTheme()
   const option = useMemo<EChartsCoreOption>(() => {
     const days = data.map((p) => p.day)
-    // A surface-colored border keeps a gap between stacked segments.
-    const bar = { type: 'bar', stack: 'total', barMaxWidth: 24, itemStyle: { borderColor: t.surface, borderWidth: 1 } }
+    // Every segment is rounded, and a surface-colored border keeps a gap between passed and failed.
+    const bar = { type: 'bar', stack: 'total', barMaxWidth: 22, barWidth: '62%' }
+    const item = (color: string) => ({ color, borderRadius: 4, borderColor: t.surface, borderWidth: 1.5 })
     return {
       ...baseOption(t),
       ...axes(t, days),
-      color: [t.series[0], t.series[1]],
-      tooltip: { ...(baseOption(t).tooltip as object), axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => fmtNumber(v) },
+      tooltip: { ...(baseOption(t).tooltip as object), axisPointer: { type: 'shadow', shadowStyle: { color: t.grid, opacity: 0.5 } }, valueFormatter: (v: number) => fmtNumber(v) },
       series: [
-        { ...bar, name: 'Pass', data: data.map((p) => p.compliant) },
-        {
-          ...bar,
-          name: 'Fail',
-          data: data.map((p) => p.messages - p.compliant),
-          itemStyle: { ...bar.itemStyle, borderRadius: [4, 4, 0, 0] },
-        },
+        { ...bar, name: 'Pass', data: data.map((p) => p.compliant), itemStyle: item(t.bar) },
+        { ...bar, name: 'Fail', data: data.map((p) => p.messages - p.compliant), itemStyle: item(t.critical) },
       ],
     }
   }, [data, t])
@@ -63,26 +50,48 @@ export interface ChartMarker {
 
 const noMarkers: ChartMarker[] = []
 
-export function RatesChart({ data, markers = noMarkers }: { data: TimeseriesPoint[]; markers?: ChartMarker[] }) {
+/**
+ * RatesChart shows the daily DMARC pass rate in the brand color with a faded area,
+ * DKIM and SPF alignment as thinner neutral lines, and the previous period dashed when given.
+ */
+export function RatesChart({
+  data,
+  markers = noMarkers,
+  previous,
+}: {
+  data: TimeseriesPoint[]
+  markers?: ChartMarker[]
+  previous?: (number | null)[]
+}) {
   const t = useChartTheme()
   const option = useMemo<EChartsCoreOption>(() => {
     const days = data.map((p) => p.day)
     // Days without data are gaps, not 0%.
     const rate = (f: (p: TimeseriesPoint) => number) =>
       data.map((p) => (p.messages ? Math.round(ratio(f(p), p.messages) * 1000) / 10 : null))
-    const line = { type: 'line', showSymbol: false, symbolSize: 8, connectNulls: false, lineStyle: { width: 2 } }
+    const line = (color: string, width: number) => ({
+      type: 'line',
+      showSymbol: false,
+      symbolSize: 7,
+      smooth: 0.25,
+      connectNulls: false,
+      lineStyle: { width, color },
+      itemStyle: { color },
+    })
     return {
       ...baseOption(t),
       ...axes(t, days, true),
-      color: t.series,
       tooltip: { ...(baseOption(t).tooltip as object), valueFormatter: (v: number | null) => (v == null ? '–' : `${v}%`) },
       series: [
-        { ...line, name: 'DMARC', data: rate((p) => p.compliant), markLine: markLine(t, days, markers) },
-        { ...line, name: 'DKIM aligned', data: rate((p) => p.dkim_aligned) },
-        { ...line, name: 'SPF aligned', data: rate((p) => p.spf_aligned) },
+        ...(previous
+          ? [{ ...line(t.ink3, 1.5), name: 'Previous period', data: previous, lineStyle: { width: 1.5, color: t.ink3, type: [4, 4] } }]
+          : []),
+        { ...line(t.ink2, 1.5), name: 'DKIM aligned', data: rate((p) => p.dkim_aligned) },
+        { ...line(t.ink3, 1.5), name: 'SPF aligned', data: rate((p) => p.spf_aligned) },
+        { ...line(t.brand, 2), name: 'DMARC', data: rate((p) => p.compliant), areaStyle: fadedArea(t.brand), markLine: markLine(t, days, markers) },
       ],
     }
-  }, [data, markers, t])
+  }, [data, markers, previous, t])
   return <Chart option={option} label="Line chart of daily DMARC, DKIM and SPF pass rates" />
 }
 
@@ -97,8 +106,8 @@ function markLine(t: ChartTheme, days: string[], markers: ChartMarker[]) {
   return {
     silent: true,
     symbol: 'none',
-    lineStyle: { color: t.ink3, type: 'dashed', width: 1 },
-    label: { color: t.ink3, fontSize: 11, position: 'insideEndTop', formatter: (p: { name: string }) => p.name },
+    lineStyle: { color: t.ink3, type: [2, 3], width: 1 },
+    label: { color: t.ink2, fontSize: 11, position: 'insideEndTop', formatter: (p: { name: string }) => p.name },
     data: [...byDay].map(([day, labels]) => ({ xAxis: shortDay(day), name: [...new Set(labels)].join(', ') })),
   }
 }
@@ -125,10 +134,20 @@ export function TLSRateChart({ data }: { data: TLSPoint[] }) {
       ...base,
       // Rates near 100% would draw a flat line on a full axis.
       yAxis: { ...(base.yAxis as object), min: Math.max(0, Math.floor((lowest - 5) / 10) * 10) },
-      color: t.series,
       tooltip: { ...(baseOption(t).tooltip as object), valueFormatter: (v: number | null) => (v == null ? '–' : `${v}%`) },
       series: [
-        { type: 'line', name: 'TLS success', data: rates, showSymbol: false, symbolSize: 8, connectNulls: false, lineStyle: { width: 2 } },
+        {
+          type: 'line',
+          name: 'TLS success',
+          data: rates,
+          showSymbol: false,
+          symbolSize: 7,
+          smooth: 0.25,
+          connectNulls: false,
+          lineStyle: { width: 2, color: t.brand },
+          itemStyle: { color: t.brand },
+          areaStyle: fadedArea(t.brand),
+        },
       ],
     }
   }, [data, t])
