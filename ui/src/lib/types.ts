@@ -151,7 +151,12 @@ export interface SourceLink {
 
 export interface DNSFinding {
   severity: 'error' | 'warning' | 'info'
+  /** Identifies the text, with params to fill it, for translations; empty on results stored before codes. */
+  code?: string
+  params?: Record<string, string>
   message: string
+  /** The include or redirect of the SPF record the finding comes from, when not the domain's own. */
+  term?: string
   // The corrected record, when the fix is mechanical.
   fix?: string
 }
@@ -501,7 +506,7 @@ export interface RolloutStatus {
   approved_compliant: number
   legit_failures: number
   ready: boolean
-  blockers: { code: string; message: string }[]
+  blockers: { code: string; params: Record<string, string>; message: string }[]
   next: RolloutStep | null
   next_record: DNSRecordSuggestion | null
 }

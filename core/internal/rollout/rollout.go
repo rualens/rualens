@@ -62,8 +62,12 @@ const (
 
 // Blocker is a reason the next step is not safe yet.
 type Blocker struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Code string `json:"code"`
+	// Params hold the values in Message, so clients can translate it:
+	// domain, days, min_days, rate and min_rate (fractions such as 0.97),
+	// or count.
+	Params  map[string]string `json:"params"`
+	Message string            `json:"message"`
 }
 
 // Record is a DNS record to publish.
@@ -145,7 +149,13 @@ func Assess(in Input) Status {
 	if st.Records == nil {
 		st.Records = []string{}
 	}
-	block := func(code, msg string) { st.Blockers = append(st.Blockers, Blocker{code, msg}) }
+	block := func(code, msg string, params ...string) {
+		b := Blocker{Code: code, Params: map[string]string{}, Message: msg}
+		for i := 0; i+1 < len(params); i += 2 {
+			b.Params[params[i]] = params[i+1]
+		}
+		st.Blockers = append(st.Blockers, b)
+	}
 	name := "_dmarc." + in.Domain
 	t := in.Totals
 	st.Messages, st.ApprovedMessages, st.ApprovedCompliant = t.Messages, t.ApprovedMessages, t.ApprovedCompliant
@@ -153,7 +163,7 @@ func Assess(in Input) Status {
 
 	switch {
 	case in.Records == nil:
-		block(BlockNotChecked, "The DMARC record of "+in.Domain+" has not been checked yet; it is checked every few hours.")
+		block(BlockNotChecked, "The DMARC record of "+in.Domain+" has not been checked yet; it is checked every few hours.", "domain", in.Domain)
 		return st
 	case len(in.Records) == 0:
 		// Monitoring is always safe to start.
@@ -185,26 +195,33 @@ func Assess(in Input) Status {
 
 	if st.DaysAtStep < MinDays {
 		block(BlockTooSoon, fmt.Sprintf("The current policy has applied for %d %s; wait at least %d days so reports show its effect.",
-			st.DaysAtStep, plural(st.DaysAtStep, "day", "days"), MinDays))
+			st.DaysAtStep, plural(st.DaysAtStep, "day", "days"), MinDays),
+			"days", strconv.Itoa(st.DaysAtStep), "min_days", strconv.Itoa(MinDays))
 	}
 	switch {
 	case t.Messages == 0:
-		block(BlockNoReports, fmt.Sprintf("No aggregate reports in the last %d days: readiness cannot be measured. Check that rua= points to an address RuaLens reads.", Window))
+		block(BlockNoReports, fmt.Sprintf("No aggregate reports in the last %d days: readiness cannot be measured. Check that rua= points to an address RuaLens reads.", Window),
+			"days", strconv.Itoa(Window))
 	case t.ApprovedMessages == 0:
 		block(BlockNoApproved, "No approved senders: approve the services that send your mail on the Senders page, so their pass rate can be measured.")
 	default:
 		if rate := float64(t.ApprovedCompliant) / float64(t.ApprovedMessages); rate < MinApprovedPassRate {
 			block(BlockApprovedFailing, fmt.Sprintf("Approved senders pass DMARC for %s of their mail; fix them until at least %s pass, or the next step will affect your own mail.",
-				percent(rate), percent(MinApprovedPassRate)))
+				percent(rate), percent(MinApprovedPassRate)),
+				"rate", fraction(rate), "min_rate", fraction(MinApprovedPassRate))
 		}
 	}
 	if t.Messages > 0 && float64(st.LegitFailures)/float64(t.Messages) > MaxLegitFailureShare {
 		block(BlockUnapprovedFails, fmt.Sprintf("%d failing messages come from senders that look legitimate but are not approved. "+
-			"Check them on the Senders page: approve and fix the ones you use.", st.LegitFailures))
+			"Check them on the Senders page: approve and fix the ones you use.", st.LegitFailures),
+			"count", strconv.FormatInt(st.LegitFailures, 10))
 	}
 	st.Ready = len(st.Blockers) == 0
 	return st
 }
+
+// fraction formats a rate for params, e.g. 0.9785.
+func fraction(r float64) string { return strconv.FormatFloat(r, 'f', 4, 64) }
 
 func plural(n int, one, many string) string {
 	if n == 1 {

@@ -3,7 +3,6 @@ package dnscheck
 import (
 	"bufio"
 	"context"
-	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -78,23 +77,24 @@ var stsIDRe = regexp.MustCompile(`^[A-Za-z0-9]{1,32}$`)
 // record. client must not follow redirects (RFC 8461 §3.3).
 func CheckMTASTS(ctx context.Context, r SPFResolver, client *http.Client, domain string) MTASTS {
 	m := MTASTS{Records: []string{}, Findings: []Finding{}, TLSRPT: TLSRPTRecord{Records: []string{}, RUA: []string{}}}
-	add := func(s Severity, msg string) { m.Findings = append(m.Findings, Finding{Severity: s, Message: msg}) }
+	add := func(s Severity, code string, params ...string) {
+		m.Findings = append(m.Findings, finding(s, code, params...))
+	}
 
 	txts, err := MTASTSRecords(ctx, r, domain)
 	switch {
 	case err != nil:
-		add(SeverityError, "DNS lookup failed: "+err.Error())
+		add(SeverityError, "lookup_failed", "error", err.Error())
 	case len(txts) == 0:
-		add(SeverityInfo, "No MTA-STS record at _mta-sts."+domain+": senders deliver to this domain without requiring TLS, "+
-			"so an attacker on the network can read or redirect inbound mail.")
+		add(SeverityInfo, "mtasts_missing", "domain", domain)
 	case len(txts) > 1:
 		m.Records = txts
-		add(SeverityError, "Multiple MTA-STS records; senders ignore MTA-STS.")
+		add(SeverityError, "mtasts_multiple")
 	default:
 		m.Records = txts
 		m.ID = ParseTags(txts[0])["id"]
 		if !stsIDRe.MatchString(m.ID) {
-			add(SeverityError, "Missing or invalid id= (1 to 32 letters and digits); change it whenever the policy changes.")
+			add(SeverityError, "mtasts_id_invalid")
 		}
 		m.PolicyURL = "https://mta-sts." + domain + "/.well-known/mta-sts.txt"
 		m.Policy = fetchSTSPolicy(ctx, client, m.PolicyURL, add)
@@ -106,49 +106,46 @@ func CheckMTASTS(ctx context.Context, r SPFResolver, client *http.Client, domain
 	return m
 }
 
-func fetchSTSPolicy(ctx context.Context, client *http.Client, url string, add func(Severity, string)) *STSPolicy {
+func fetchSTSPolicy(ctx context.Context, client *http.Client, url string, add addFunc) *STSPolicy {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		add(SeverityError, "Invalid policy URL: "+err.Error())
+		add(SeverityError, "mtasts_url_invalid", "error", err.Error())
 		return nil
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		add(SeverityError, "The policy at "+url+" cannot be fetched over HTTPS with a valid certificate: "+err.Error())
+		add(SeverityError, "mtasts_fetch_failed", "url", url, "error", err.Error())
 		return nil
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		msg := fmt.Sprintf("The policy at %s returns HTTP %d", url, resp.StatusCode)
+		code := "mtasts_http_status"
 		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
-			msg += "; senders do not follow redirects"
+			code = "mtasts_redirect"
 		}
-		add(SeverityError, msg+".")
+		add(SeverityError, code, "url", url, "status", strconv.Itoa(resp.StatusCode))
 		return nil
 	}
-	if ct, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); ct != "text/plain" {
-		add(SeverityWarning, "The policy is served as "+contentTypeName(ct)+"; senders may expect text/plain.")
+	switch ct, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); ct {
+	case "text/plain":
+	case "":
+		add(SeverityWarning, "mtasts_content_type_missing")
+	default:
+		add(SeverityWarning, "mtasts_content_type", "type", ct)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, mtaSTSMaxPolicy+1))
 	if err != nil {
-		add(SeverityError, "Reading the policy failed: "+err.Error())
+		add(SeverityError, "mtasts_read_failed", "error", err.Error())
 		return nil
 	}
 	if len(body) > mtaSTSMaxPolicy {
-		add(SeverityError, "The policy is larger than 64 KB.")
+		add(SeverityError, "mtasts_too_large")
 		return nil
 	}
 	return parseSTSPolicy(string(body), add)
 }
 
-func contentTypeName(s string) string {
-	if s == "" {
-		return "no content type"
-	}
-	return s
-}
-
-func parseSTSPolicy(raw string, add func(Severity, string)) *STSPolicy {
+func parseSTSPolicy(raw string, add addFunc) *STSPolicy {
 	p := &STSPolicy{Raw: raw, MX: []string{}}
 	version := ""
 	sc := bufio.NewScanner(strings.NewReader(raw))
@@ -170,37 +167,37 @@ func parseSTSPolicy(raw string, add func(Severity, string)) *STSPolicy {
 		}
 	}
 	if version != "STSv1" {
-		add(SeverityError, "The policy lacks version: STSv1.")
+		add(SeverityError, "mtasts_version_missing")
 	}
 	switch p.Mode {
 	case "enforce":
 	case "testing":
-		add(SeverityWarning, "Mode testing: senders report TLS failures but still deliver. Switch to enforce once TLS reports are clean.")
+		add(SeverityWarning, "mtasts_testing")
 	case "none":
-		add(SeverityWarning, "Mode none: MTA-STS is turned off.")
+		add(SeverityWarning, "mtasts_mode_none")
 	default:
-		add(SeverityError, "Missing or invalid mode (enforce, testing or none).")
+		add(SeverityError, "mtasts_mode_invalid")
 	}
 	switch {
 	case p.MaxAge <= 0 || p.MaxAge > mtaSTSMaxAge:
-		add(SeverityError, fmt.Sprintf("Missing or invalid max_age (1 to %d seconds).", mtaSTSMaxAge))
+		add(SeverityError, "mtasts_max_age_invalid", "max", strconv.Itoa(mtaSTSMaxAge))
 	case p.MaxAge < mtaSTSMinAge:
-		add(SeverityWarning, "max_age under a day: senders forget the policy quickly. Use at least a week (604800) in enforce mode.")
+		add(SeverityWarning, "mtasts_max_age_short")
 	}
 	if len(p.MX) == 0 && p.Mode != "none" {
-		add(SeverityError, "The policy lists no mx hosts.")
+		add(SeverityError, "mtasts_mx_missing")
 	}
 	return p
 }
 
 // checkSTSPolicy checks that the policy's mx patterns cover every MX host.
-func checkSTSPolicy(ctx context.Context, r SPFResolver, domain string, p *STSPolicy, add func(Severity, string)) {
+func checkSTSPolicy(ctx context.Context, r SPFResolver, domain string, p *STSPolicy, add addFunc) {
 	if p.Mode == "none" || len(p.MX) == 0 {
 		return
 	}
 	mxs, err := r.LookupMX(ctx, domain)
 	if err != nil {
-		add(SeverityWarning, "Could not look up the MX hosts to compare with the policy: "+err.Error())
+		add(SeverityWarning, "mtasts_mx_lookup_failed", "error", err.Error())
 		return
 	}
 	for _, mx := range mxs {
@@ -210,7 +207,7 @@ func checkSTSPolicy(ctx context.Context, r SPFResolver, domain string, p *STSPol
 			if p.Mode == "testing" {
 				sev = SeverityWarning
 			}
-			add(sev, "MX host "+host+" is not listed in the policy; senders enforcing it will not deliver there.")
+			add(sev, "mtasts_mx_unlisted", "host", host)
 		}
 	}
 }
@@ -230,20 +227,20 @@ func stsMXMatch(patterns []string, host string) bool {
 	return false
 }
 
-func checkTLSRPT(ctx context.Context, r Resolver, domain string, m *MTASTS, add func(Severity, string)) {
+func checkTLSRPT(ctx context.Context, r Resolver, domain string, m *MTASTS, add addFunc) {
 	txts, err := TLSRPTRecords(ctx, r, domain)
 	switch {
 	case err != nil:
-		add(SeverityError, "TLS-RPT lookup failed: "+err.Error())
+		add(SeverityError, "tlsrpt_lookup_failed", "error", err.Error())
 		return
 	case len(txts) == 0:
 		if len(m.Records) > 0 {
-			add(SeverityWarning, "No TLS-RPT record at _smtp._tls."+domain+": you will not hear about TLS failures senders run into.")
+			add(SeverityWarning, "tlsrpt_missing", "domain", domain)
 		}
 		return
 	case len(txts) > 1:
 		m.TLSRPT.Records = txts
-		add(SeverityError, "Multiple TLS-RPT records; senders ignore them.")
+		add(SeverityError, "tlsrpt_multiple")
 		return
 	}
 	m.TLSRPT.Records = txts
@@ -253,12 +250,12 @@ func checkTLSRPT(ctx context.Context, r Resolver, domain string, m *MTASTS, add 
 		}
 	}
 	if len(m.TLSRPT.RUA) == 0 {
-		add(SeverityError, "The TLS-RPT record has no rua= destination for reports.")
+		add(SeverityError, "tlsrpt_rua_missing")
 	}
 	for _, u := range m.TLSRPT.RUA {
 		l := strings.ToLower(u)
 		if !strings.HasPrefix(l, "mailto:") && !strings.HasPrefix(l, "https://") {
-			add(SeverityError, "TLS-RPT destination "+u+" must be a mailto: or https: URI.")
+			add(SeverityError, "tlsrpt_rua_invalid", "uri", u)
 		}
 	}
 }

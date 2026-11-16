@@ -6,7 +6,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/base64"
-	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -38,56 +38,58 @@ func DKIMRecords(ctx context.Context, r Resolver, domain, selector string) ([]st
 // CheckDKIM looks up and evaluates the key of a selector.
 func CheckDKIM(ctx context.Context, r Resolver, domain, selector, source string) DKIMKey {
 	k := DKIMKey{Selector: selector, Source: source, Records: []string{}, Findings: []Finding{}}
-	add := func(s Severity, msg string) { k.Findings = append(k.Findings, Finding{Severity: s, Message: msg}) }
+	add := func(s Severity, code string, params ...string) {
+		k.Findings = append(k.Findings, finding(s, code, params...))
+	}
 	name := DKIMName(domain, selector)
 
 	txts, err := DKIMRecords(ctx, r, domain, selector)
 	if err != nil {
-		add(SeverityError, "DNS lookup failed: "+err.Error())
+		add(SeverityError, "lookup_failed", "error", err.Error())
 		return k
 	}
 	k.Records = append(k.Records, txts...)
 	switch {
 	case len(txts) == 0:
-		msg := "No DKIM key published at " + name + "."
+		code := "dkim_missing"
 		if source == "reports" {
-			msg += " Receivers saw signatures with this selector; they now fail DKIM."
+			code = "dkim_missing_reported"
 		}
-		add(SeverityError, msg)
+		add(SeverityError, code, "name", name)
 		return k
 	case len(txts) > 1:
-		add(SeverityError, "Multiple TXT records at "+name+"; receivers may pick either.")
+		add(SeverityError, "dkim_multiple", "name", name)
 		return k
 	}
 	checkDKIMKey(&k, txts[0], add)
 	return k
 }
 
-func checkDKIMKey(k *DKIMKey, record string, add func(Severity, string)) {
+func checkDKIMKey(k *DKIMKey, record string, add addFunc) {
 	tags := ParseTags(record)
 	if v, ok := tags["v"]; ok && v != "dkim1" {
-		add(SeverityError, "Invalid version v="+v+" (expected DKIM1).")
+		add(SeverityError, "dkim_version_invalid", "value", v)
 		return
 	}
 	for _, flag := range strings.Split(tags["t"], ":") {
 		if strings.TrimSpace(flag) == "y" {
 			k.Testing = true
-			add(SeverityWarning, "Test mode (t=y): receivers may treat signatures as unsigned. Remove t=y once DKIM works.")
+			add(SeverityWarning, "dkim_testing")
 		}
 	}
 	p, ok := rawTag(record, "p")
 	if !ok {
-		add(SeverityError, "Missing required p= tag with the public key.")
+		add(SeverityError, "dkim_p_missing")
 		return
 	}
 	if p == "" {
 		k.Revoked = true
-		add(SeverityWarning, "The key is revoked (empty p=): signatures with this selector fail.")
+		add(SeverityWarning, "dkim_revoked")
 		return
 	}
 	der, err := base64.StdEncoding.DecodeString(p)
 	if err != nil {
-		add(SeverityError, "The public key is not valid base64.")
+		add(SeverityError, "dkim_key_base64")
 		return
 	}
 	k.KeyType = tags["k"]
@@ -103,24 +105,24 @@ func checkDKIMKey(k *DKIMKey, record string, add func(Severity, string)) {
 			pub = key
 		}
 		if pub == nil {
-			add(SeverityError, "The public key is not a valid RSA key.")
+			add(SeverityError, "dkim_rsa_invalid")
 			return
 		}
 		k.KeyBits = pub.N.BitLen()
 		switch {
 		case k.KeyBits < 1024:
-			add(SeverityError, fmt.Sprintf("RSA key of %d bits: receivers reject keys under 1024 bits. Use 2048 bits.", k.KeyBits))
+			add(SeverityError, "dkim_rsa_weak", "bits", strconv.Itoa(k.KeyBits))
 		case k.KeyBits < 2048:
-			add(SeverityWarning, fmt.Sprintf("RSA key of %d bits: 2048 bits is recommended.", k.KeyBits))
+			add(SeverityWarning, "dkim_rsa_short", "bits", strconv.Itoa(k.KeyBits))
 		}
 	case "ed25519":
 		if len(der) != ed25519.PublicKeySize {
-			add(SeverityError, "The public key is not a valid Ed25519 key.")
+			add(SeverityError, "dkim_ed25519_invalid")
 			return
 		}
-		add(SeverityInfo, "Ed25519 key: not every receiver verifies it, so sign with an RSA key too.")
+		add(SeverityInfo, "dkim_ed25519")
 	default:
-		add(SeverityError, "Unknown key type k="+k.KeyType+".")
+		add(SeverityError, "dkim_key_type_unknown", "value", k.KeyType)
 	}
 }
 

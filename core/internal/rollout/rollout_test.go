@@ -2,6 +2,7 @@ package rollout
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -128,5 +129,11 @@ func TestAssess(t *testing.T) {
 	if st := Assess(in(none, 30, senders.Totals{Messages: 1000, ApprovedMessages: 1000, ApprovedCompliant: 979})); st.Blockers[0].Message !=
 		"Approved senders pass DMARC for 97.9% of their mail; fix them until at least 98% pass, or the next step will affect your own mail." {
 		t.Errorf("message = %q", st.Blockers[0].Message)
+	} else if p := st.Blockers[0].Params; p["rate"] != "0.9790" || p["min_rate"] != "0.9800" {
+		t.Errorf("params = %v", p)
+	}
+	if st := Assess(in(none, 2, healthy)); len(st.Blockers) != 1 || st.Blockers[0].Params["days"] != "2" ||
+		st.Blockers[0].Params["min_days"] != strconv.Itoa(MinDays) {
+		t.Errorf("too soon blocker = %+v", st.Blockers)
 	}
 }

@@ -29,6 +29,10 @@ Messages use [ICU MessageFormat](https://formatjs.github.io/docs/core-concepts/i
 - Use typographic apostrophes (’): a straight one can start a quoted section in ICU.
 - Do not write `<` in a message: ICU reads `<name>` as a tag. Pass text such as `_smtp._tls.<domain>` as a placeholder.
 
+## Messages from the API
+
+Text the API generates, such as DNS findings, rollout blockers and sender explanations, comes with a stable `code` and the `params` that fill it, next to the English `message`. The UI translates it from the code, with the params as placeholders, and shows the English message when the catalog has no text for the code (for example results stored before the code existed). In core, the English texts live next to the code that produces them, e.g. `core/internal/dnscheck/texts.go`.
+
 ## Adding a language
 
 1. Copy `ui/src/locales/en.json` to `ui/src/locales/<lang>.json` and translate the values. Keep the keys and the placeholders as they are.

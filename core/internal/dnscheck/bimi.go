@@ -47,19 +47,21 @@ func BIMIRecords(ctx context.Context, r Resolver, domain string) ([]string, erro
 // client, and checks the DMARC policy BIMI requires.
 func CheckBIMI(ctx context.Context, r Resolver, client *http.Client, domain string) BIMI {
 	b := BIMI{Records: []string{}, Findings: []Finding{}}
-	add := func(s Severity, msg string) { b.Findings = append(b.Findings, Finding{Severity: s, Message: msg}) }
+	add := func(s Severity, code string, params ...string) {
+		b.Findings = append(b.Findings, finding(s, code, params...))
+	}
 
 	txts, err := BIMIRecords(ctx, r, domain)
 	switch {
 	case err != nil:
-		add(SeverityError, "DNS lookup failed: "+err.Error())
+		add(SeverityError, "lookup_failed", "error", err.Error())
 		return b
 	case len(txts) == 0:
-		add(SeverityInfo, "No BIMI record at default._bimi."+domain+": mailbox providers show no logo for this domain.")
+		add(SeverityInfo, "bimi_missing", "domain", domain)
 		return b
 	case len(txts) > 1:
 		b.Records = txts
-		add(SeverityError, "Multiple BIMI records; mailbox providers ignore them.")
+		add(SeverityError, "bimi_multiple")
 		return b
 	}
 	b.Records = txts
@@ -69,11 +71,11 @@ func CheckBIMI(ctx context.Context, r Resolver, client *http.Client, domain stri
 	l, ok := rawTag(txts[0], "l")
 	switch {
 	case !ok:
-		add(SeverityError, "Missing l= tag with the logo URL.")
+		add(SeverityError, "bimi_logo_missing")
 	case l == "":
-		add(SeverityInfo, "Empty l=: the domain declines to show a logo.")
+		add(SeverityInfo, "bimi_logo_declined")
 	case !strings.HasPrefix(strings.ToLower(l), "https://"):
-		add(SeverityError, "The logo URL must use https.")
+		add(SeverityError, "bimi_logo_not_https")
 	default:
 		b.LogoURL = l
 		checkBIMILogo(ctx, client, &b, add)
@@ -81,9 +83,9 @@ func CheckBIMI(ctx context.Context, r Resolver, client *http.Client, domain stri
 
 	switch a, _ := rawTag(txts[0], "a"); {
 	case a == "":
-		add(SeverityInfo, "No certificate (a=): Gmail and Apple Mail only show logos backed by a VMC or CMC.")
+		add(SeverityInfo, "bimi_certificate_missing")
 	case !strings.HasPrefix(strings.ToLower(a), "https://"):
-		add(SeverityError, "The certificate URL must use https.")
+		add(SeverityError, "bimi_certificate_not_https")
 	default:
 		b.CertificateURL = a
 		checkBIMICertificate(ctx, client, &b, add)
@@ -93,29 +95,26 @@ func CheckBIMI(ctx context.Context, r Resolver, client *http.Client, domain stri
 
 // checkBIMIPolicy checks the DMARC policy BIMI requires: quarantine or
 // reject for all mail, subdomains included.
-func checkBIMIPolicy(ctx context.Context, r Resolver, domain string, add func(Severity, string)) {
+func checkBIMIPolicy(ctx context.Context, r Resolver, domain string, add addFunc) {
 	txts, err := DMARCRecords(ctx, r, domain)
 	if err != nil || len(txts) != 1 {
-		add(SeverityError, "BIMI requires a valid DMARC record with p=quarantine or p=reject.")
+		add(SeverityError, "bimi_dmarc_invalid")
 		return
 	}
 	tags := ParseTags(txts[0])
-	if p := tags["p"]; p != "quarantine" && p != "reject" {
-		add(SeverityError, "BIMI requires p=quarantine or p=reject; the policy is "+orNone(p)+".")
+	switch p := tags["p"]; p {
+	case "quarantine", "reject":
+	case "":
+		add(SeverityError, "bimi_policy_missing")
+	default:
+		add(SeverityError, "bimi_policy_weak", "policy", p)
 	}
 	if pct, ok := tags["pct"]; ok && pct != "100" {
-		add(SeverityError, "BIMI requires the policy to apply to all mail; remove pct="+pct+".")
+		add(SeverityError, "bimi_pct", "value", pct)
 	}
 	if sp := tags["sp"]; sp == "none" {
-		add(SeverityError, "BIMI requires subdomains to be protected too; sp=none is not allowed.")
+		add(SeverityError, "bimi_sp_none")
 	}
-}
-
-func orNone(s string) string {
-	if s == "" {
-		return "missing"
-	}
-	return s
 }
 
 // fetchSmall downloads url with client, at most bimiMaxFetch bytes.
@@ -140,17 +139,21 @@ func fetchSmall(ctx context.Context, client *http.Client, url string) (body []by
 	return body, ct, err
 }
 
-func checkBIMILogo(ctx context.Context, client *http.Client, b *BIMI, add func(Severity, string)) {
+func checkBIMILogo(ctx context.Context, client *http.Client, b *BIMI, add addFunc) {
 	body, ct, err := fetchSmall(ctx, client, b.LogoURL)
 	if err != nil {
-		add(SeverityError, "The logo cannot be fetched: "+err.Error()+".")
+		add(SeverityError, "bimi_logo_fetch_failed", "error", err.Error())
 		return
 	}
-	if ct != "image/svg+xml" {
-		add(SeverityWarning, "The logo is served as "+contentTypeName(ct)+" instead of image/svg+xml.")
+	switch ct {
+	case "image/svg+xml":
+	case "":
+		add(SeverityWarning, "bimi_logo_content_type_missing")
+	default:
+		add(SeverityWarning, "bimi_logo_content_type", "type", ct)
 	}
 	if len(body) > bimiLogoMaxSize {
-		add(SeverityWarning, fmt.Sprintf("The logo is %d KB; keep it under 32 KB.", len(body)>>10))
+		add(SeverityWarning, "bimi_logo_size", "size", strconv.Itoa(len(body)>>10))
 	}
 	if checkSVGTinyPS(body, add) && len(body) <= bimiLogoMaxSize {
 		b.Logo = base64.StdEncoding.EncodeToString(body)
@@ -159,7 +162,7 @@ func checkBIMILogo(ctx context.Context, client *http.Client, b *BIMI, add func(S
 
 // checkSVGTinyPS checks the basic SVG Tiny Portable/Secure constraints of a
 // BIMI logo and reports whether the file is an SVG at all.
-func checkSVGTinyPS(data []byte, add func(Severity, string)) bool {
+func checkSVGTinyPS(data []byte, add addFunc) bool {
 	dec := xml.NewDecoder(strings.NewReader(string(data)))
 	dec.Strict = false
 	root := true
@@ -171,7 +174,7 @@ func checkSVGTinyPS(data []byte, add func(Severity, string)) bool {
 			break
 		}
 		if err != nil {
-			add(SeverityError, "The logo is not valid SVG: "+err.Error()+".")
+			add(SeverityError, "bimi_logo_invalid_svg", "error", err.Error())
 			return false
 		}
 		el, ok := tok.(xml.StartElement)
@@ -182,7 +185,7 @@ func checkSVGTinyPS(data []byte, add func(Severity, string)) bool {
 		if root {
 			root = false
 			if name != "svg" {
-				add(SeverityError, "The logo is not an SVG image.")
+				add(SeverityError, "bimi_logo_not_svg")
 				return false
 			}
 			checkSVGRoot(el, add)
@@ -204,70 +207,70 @@ func checkSVGTinyPS(data []byte, add func(Severity, string)) bool {
 		}
 	}
 	if root {
-		add(SeverityError, "The logo is empty.")
+		add(SeverityError, "bimi_logo_empty")
 		return false
 	}
 	if !hasTitle {
-		add(SeverityError, "The logo needs a <title> element with the brand name.")
+		add(SeverityError, "bimi_logo_title")
 	}
 	if scripts {
-		add(SeverityError, "The logo contains scripts or embedded content, which SVG Tiny PS forbids.")
+		add(SeverityError, "bimi_logo_scripts")
 	}
 	if external {
-		add(SeverityError, "The logo references external resources, which SVG Tiny PS forbids.")
+		add(SeverityError, "bimi_logo_external")
 	}
 	return true
 }
 
-func checkSVGRoot(el xml.StartElement, add func(Severity, string)) {
+func checkSVGRoot(el xml.StartElement, add addFunc) {
 	attrs := map[string]string{}
 	for _, a := range el.Attr {
 		attrs[strings.ToLower(a.Name.Local)] = strings.TrimSpace(a.Value)
 	}
 	if attrs["baseprofile"] != "tiny-ps" {
-		add(SeverityError, `The logo must be SVG Tiny PS: set baseProfile="tiny-ps" and version="1.2" on the <svg> element.`)
+		add(SeverityError, "bimi_logo_profile")
 	} else if attrs["version"] != "1.2" {
-		add(SeverityError, `The logo must set version="1.2" on the <svg> element.`)
+		add(SeverityError, "bimi_logo_version")
 	}
 	if _, ok := attrs["x"]; ok {
-		add(SeverityError, "The <svg> element must not have x or y attributes.")
+		add(SeverityError, "bimi_logo_position")
 	} else if _, ok := attrs["y"]; ok {
-		add(SeverityError, "The <svg> element must not have x or y attributes.")
+		add(SeverityError, "bimi_logo_position")
 	}
 	vb := strings.Fields(strings.ReplaceAll(attrs["viewbox"], ",", " "))
 	if len(vb) != 4 {
-		add(SeverityWarning, "The logo has no viewBox; mailbox providers expect a square image.")
+		add(SeverityWarning, "bimi_logo_viewbox")
 		return
 	}
 	w, errW := strconv.ParseFloat(vb[2], 64)
 	h, errH := strconv.ParseFloat(vb[3], 64)
 	if errW != nil || errH != nil || w != h {
-		add(SeverityError, "The logo must be square (equal viewBox width and height).")
+		add(SeverityError, "bimi_logo_square")
 	}
 }
 
-func checkBIMICertificate(ctx context.Context, client *http.Client, b *BIMI, add func(Severity, string)) {
+func checkBIMICertificate(ctx context.Context, client *http.Client, b *BIMI, add addFunc) {
 	body, _, err := fetchSmall(ctx, client, b.CertificateURL)
 	if err != nil {
-		add(SeverityError, "The certificate cannot be fetched: "+err.Error()+".")
+		add(SeverityError, "bimi_certificate_fetch_failed", "error", err.Error())
 		return
 	}
 	block, _ := pem.Decode(body)
 	if block == nil || block.Type != "CERTIFICATE" {
-		add(SeverityError, "The certificate is not a PEM file with a CERTIFICATE block.")
+		add(SeverityError, "bimi_certificate_not_pem")
 		return
 	}
 	cert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		add(SeverityError, "The certificate cannot be parsed: "+err.Error()+".")
+		add(SeverityError, "bimi_certificate_invalid", "error", err.Error())
 		return
 	}
 	end := cert.NotAfter.UTC()
 	b.CertificateEnd = &end
 	switch left := time.Until(end); {
 	case left < 0:
-		add(SeverityError, "The certificate expired on "+end.Format(time.DateOnly)+"; logos are no longer shown.")
+		add(SeverityError, "bimi_certificate_expired", "date", end.Format(time.DateOnly))
 	case left < 30*24*time.Hour:
-		add(SeverityWarning, "The certificate expires on "+end.Format(time.DateOnly)+"; renew it.")
+		add(SeverityWarning, "bimi_certificate_expiring", "date", end.Format(time.DateOnly))
 	}
 }

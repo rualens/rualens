@@ -3,9 +3,9 @@ package dnscheck
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -70,12 +70,12 @@ func AnalyzeSPF(ctx context.Context, r SPFResolver, domain string) SPFAnalysis {
 	txts, err := SPFRecords(ctx, r, domain)
 	switch {
 	case err != nil:
-		a.Findings = append(a.Findings, Finding{Severity: SeverityError, Message: "DNS lookup failed: " + err.Error()})
+		a.Findings = append(a.Findings, finding(SeverityError, "lookup_failed", "error", err.Error()))
 		return a
 	case len(txts) == 0:
 		return a
 	case len(txts) > 1:
-		a.Findings = append(a.Findings, Finding{Severity: SeverityError, Message: "Multiple SPF records found (permerror)."})
+		a.Findings = append(a.Findings, finding(SeverityError, "spf_multiple"))
 		return a
 	}
 	root := w.walk(ctx, domain, "", txts[0], []string{strings.ToLower(domain)})
@@ -83,18 +83,18 @@ func AnalyzeSPF(ctx context.Context, r SPFResolver, domain string) SPFAnalysis {
 	a.Lookups, a.VoidLookups = root.Total, w.void
 	switch {
 	case a.Lookups > SPFLookupLimit:
-		a.Findings = append(a.Findings, Finding{Severity: SeverityError, Message: fmt.Sprintf(
-			"%d DNS lookups, over the limit of %d: receivers return permerror and SPF fails for all mail.", a.Lookups, SPFLookupLimit)})
+		a.Findings = append(a.Findings, finding(SeverityError, "spf_lookups_over",
+			"lookups", strconv.Itoa(a.Lookups), "limit", strconv.Itoa(SPFLookupLimit)))
 	case a.Lookups > SPFLookupLimit-2:
-		a.Findings = append(a.Findings, Finding{Severity: SeverityWarning, Message: fmt.Sprintf(
-			"%d DNS lookups, close to the limit of %d: one more include may break SPF.", a.Lookups, SPFLookupLimit)})
+		a.Findings = append(a.Findings, finding(SeverityWarning, "spf_lookups_near",
+			"lookups", strconv.Itoa(a.Lookups), "limit", strconv.Itoa(SPFLookupLimit)))
 	}
 	if a.VoidLookups > SPFVoidLookupLimit {
-		a.Findings = append(a.Findings, Finding{Severity: SeverityError, Message: fmt.Sprintf(
-			"%d lookups return no answer, over the limit of %d (permerror).", a.VoidLookups, SPFVoidLookupLimit)})
+		a.Findings = append(a.Findings, finding(SeverityError, "spf_void_over",
+			"lookups", strconv.Itoa(a.VoidLookups), "limit", strconv.Itoa(SPFVoidLookupLimit)))
 	}
 	if w.queries >= spfMaxQueries {
-		a.Findings = append(a.Findings, Finding{Severity: SeverityWarning, Message: "The analysis stopped early: the record needs too many DNS queries."})
+		a.Findings = append(a.Findings, finding(SeverityWarning, "spf_stopped"))
 	}
 	return a
 }
@@ -102,15 +102,19 @@ func AnalyzeSPF(ctx context.Context, r SPFResolver, domain string) SPFAnalysis {
 // walk evaluates one record; path lists the domains from the root to it.
 func (w *spfWalker) walk(ctx context.Context, domain, term, record string, path []string) SPFNode {
 	n := SPFNode{Domain: domain, Term: term, Record: record, Findings: []Finding{}, Children: []SPFNode{}}
-	add := func(s Severity, msg string) { n.Findings = append(n.Findings, Finding{Severity: s, Message: msg}) }
+	add := func(s Severity, code string, params ...string) {
+		n.Findings = append(n.Findings, finding(s, code, params...))
+	}
 
 	// The domain's own record gets the corrected record with its findings.
 	fix := ""
 	if term == "" {
 		fix = spfFix(record)
 	}
-	addFix := func(s Severity, msg string) {
-		n.Findings = append(n.Findings, Finding{Severity: s, Message: msg, Fix: fix})
+	addFix := func(s Severity, code string, params ...string) {
+		f := finding(s, code, params...)
+		f.Fix = fix
+		n.Findings = append(n.Findings, f)
 	}
 
 	terms := strings.Fields(record)[1:]
@@ -118,7 +122,7 @@ func (w *spfWalker) walk(ctx context.Context, domain, term, record string, path 
 	hasAll := all >= 0
 	if hasAll {
 		if extra := slices.ContainsFunc(terms[all+1:], isAll); extra {
-			addFix(SeverityWarning, "More than one all mechanism; only the first one counts.")
+			addFix(SeverityWarning, "spf_multiple_all")
 		}
 		var after []string
 		for _, t := range terms[all+1:] {
@@ -127,7 +131,7 @@ func (w *spfWalker) walk(ctx context.Context, domain, term, record string, path 
 			}
 		}
 		if len(after) > 0 {
-			addFix(SeverityError, "Terms after the all mechanism are ignored: "+strings.Join(after, " ")+".")
+			addFix(SeverityError, "spf_after_all", "terms", strings.Join(after, " "))
 		}
 	}
 	own := map[string]bool{}
@@ -155,24 +159,24 @@ func (w *spfWalker) walk(ctx context.Context, domain, term, record string, path 
 		case "include", "redirect":
 			n.Lookups++
 			if name == "redirect" && hasAll {
-				addFix(SeverityWarning, "redirect="+arg+" is ignored because the record has an all mechanism.")
+				addFix(SeverityWarning, "spf_redirect_ignored", "target", arg)
 				continue
 			}
 			if arg == "" || macro {
 				if macro {
-					add(SeverityInfo, t+" uses a macro and is not resolved here.")
+					add(SeverityInfo, "spf_macro", "term", t)
 				}
 				continue
 			}
 			if containsFold(path, target) {
-				add(SeverityError, t+" includes a record that includes this one (loop, permerror).")
+				add(SeverityError, "spf_loop", "term", t)
 				continue
 			}
 			switch {
 			case own[target]:
-				addFix(SeverityWarning, target+" is included more than once; each include counts against the limit.")
+				addFix(SeverityWarning, "spf_duplicate_include", "target", target)
 			case w.included[target]:
-				add(SeverityWarning, target+" is included more than once; each include counts against the limit.")
+				add(SeverityWarning, "spf_duplicate_include", "target", target)
 			}
 			own[target] = true
 			w.included[target] = true
@@ -192,11 +196,11 @@ func (w *spfWalker) walk(ctx context.Context, domain, term, record string, path 
 				continue
 			}
 			if len(mxs) > spfMXLimit {
-				add(SeverityError, fmt.Sprintf("%s has %d MX records, over the limit of %d (permerror).", t, len(mxs), spfMXLimit))
+				add(SeverityError, "spf_mx_over", "term", t, "count", strconv.Itoa(len(mxs)), "limit", strconv.Itoa(spfMXLimit))
 			}
 		case "ptr":
 			n.Lookups++
-			add(SeverityWarning, "The ptr mechanism is deprecated and slow; receivers may skip it.")
+			add(SeverityWarning, "spf_ptr")
 		}
 	}
 	n.Total = n.Lookups
@@ -214,12 +218,12 @@ func (w *spfWalker) follow(ctx context.Context, target, term string, path []stri
 	txts, err := SPFRecords(ctx, w.r, target)
 	switch {
 	case err != nil:
-		return leaf(target, term, SeverityError, "DNS lookup failed (temperror): "+err.Error())
+		return leaf(target, term, finding(SeverityError, "spf_include_lookup_failed", "error", err.Error()))
 	case len(txts) == 0:
 		w.void++
-		return leaf(target, term, SeverityError, target+" has no SPF record (permerror).")
+		return leaf(target, term, finding(SeverityError, "spf_include_missing", "target", target))
 	case len(txts) > 1:
-		return leaf(target, term, SeverityError, target+" has multiple SPF records (permerror).")
+		return leaf(target, term, finding(SeverityError, "spf_include_multiple", "target", target))
 	}
 	return w.walk(ctx, target, term, txts[0], path)
 }
@@ -251,8 +255,8 @@ func (w *spfWalker) budget() bool {
 	return true
 }
 
-func leaf(domain, term string, s Severity, msg string) SPFNode {
-	return SPFNode{Domain: domain, Term: term, Findings: []Finding{{Severity: s, Message: msg}}, Children: []SPFNode{}}
+func leaf(domain, term string, f Finding) SPFNode {
+	return SPFNode{Domain: domain, Term: term, Findings: []Finding{f}, Children: []SPFNode{}}
 }
 
 func containsFold(list []string, s string) bool {

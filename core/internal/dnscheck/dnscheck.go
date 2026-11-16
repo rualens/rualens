@@ -22,7 +22,14 @@ const (
 
 type Finding struct {
 	Severity Severity `json:"severity"`
-	Message  string   `json:"message"`
+	// Code identifies the text in texts; Params fill it, so clients can
+	// translate it. Results stored before codes existed have none.
+	Code    string            `json:"code"`
+	Params  map[string]string `json:"params"`
+	Message string            `json:"message"`
+	// Term is the include or redirect of the SPF record a finding comes
+	// from, when it is not the domain's own record.
+	Term string `json:"term,omitempty"`
 	// Fix is the corrected record, when the fix is mechanical.
 	Fix string `json:"fix,omitempty"`
 }
@@ -92,56 +99,59 @@ func lookup(ctx context.Context, r Resolver, name, prefix string) ([]string, err
 
 func checkDMARC(ctx context.Context, r Resolver, domain string) Record {
 	rec := Record{Records: []string{}, Findings: []Finding{}}
-	add := func(s Severity, msg string) { rec.Findings = append(rec.Findings, Finding{Severity: s, Message: msg}) }
+	add := func(s Severity, code string, params ...string) {
+		rec.Findings = append(rec.Findings, finding(s, code, params...))
+	}
 
 	txts, err := DMARCRecords(ctx, r, domain)
 	if err != nil {
-		add(SeverityError, "DNS lookup failed: "+err.Error())
+		add(SeverityError, "lookup_failed", "error", err.Error())
 		return rec
 	}
 	rec.Records = append(rec.Records, txts...)
 	switch {
 	case len(txts) == 0:
-		rec.Findings = append(rec.Findings, Finding{Severity: SeverityError,
-			Message: "No DMARC record found at _dmarc." + domain + ".", Fix: FixDMARC("")})
+		f := finding(SeverityError, "dmarc_missing", "domain", domain)
+		f.Fix = FixDMARC("")
+		rec.Findings = append(rec.Findings, f)
 		return rec
 	case len(txts) > 1:
-		add(SeverityError, "Multiple DMARC records found; receivers will ignore all of them.")
+		add(SeverityError, "dmarc_multiple")
 		return rec
 	}
 
 	rec.Tags = ParseTags(txts[0])
 	fix := FixDMARC(txts[0])
-	addFix := func(s Severity, msg string) {
-		rec.Findings = append(rec.Findings, Finding{Severity: s, Message: msg, Fix: fix})
+	addFix := func(s Severity, code string, params ...string) {
+		f := finding(s, code, params...)
+		f.Fix = fix
+		rec.Findings = append(rec.Findings, f)
 	}
 	switch p := rec.Tags["p"]; p {
 	case "reject":
 	case "quarantine":
-		add(SeverityInfo, "Policy is quarantine; consider moving to reject once all legitimate sources pass.")
+		add(SeverityInfo, "dmarc_quarantine")
 	case "none":
-		add(SeverityWarning, "Policy is none (monitoring only): spoofed messages are not blocked.")
+		add(SeverityWarning, "dmarc_none")
 	case "":
-		addFix(SeverityError, "Missing required p= tag.")
+		addFix(SeverityError, "dmarc_p_missing")
 	default:
-		addFix(SeverityError, "Invalid policy p="+p+".")
+		addFix(SeverityError, "dmarc_p_invalid", "value", p)
 	}
 	if rec.Tags["rua"] == "" {
-		add(SeverityWarning, "No rua= tag: you will not receive aggregate reports.")
+		add(SeverityWarning, "dmarc_rua_missing")
 	}
-	for _, f := range checkReportDestinations(ctx, r, domain, rec.Tags) {
-		add(f.Severity, f.Message)
-	}
+	rec.Findings = append(rec.Findings, checkReportDestinations(ctx, r, domain, rec.Tags)...)
 	if pct, ok := rec.Tags["pct"]; ok {
 		if n, err := strconv.Atoi(pct); err != nil || n < 0 || n > 100 {
-			addFix(SeverityError, "Invalid pct="+pct+".")
+			addFix(SeverityError, "dmarc_pct_invalid", "value", pct)
 		} else if n < 100 {
-			add(SeverityInfo, "pct="+pct+": the policy applies only to part of the failing mail.")
+			add(SeverityInfo, "dmarc_pct_partial", "value", pct)
 		}
 	}
 	for _, k := range []string{"adkim", "aspf"} {
 		if v, ok := rec.Tags[k]; ok && v != "r" && v != "s" {
-			addFix(SeverityError, "Invalid "+k+"="+v+" (expected r or s).")
+			addFix(SeverityError, "dmarc_alignment_invalid", "tag", k, "value", v)
 		}
 	}
 	return rec
@@ -164,12 +174,9 @@ func checkReportDestinations(ctx context.Context, r Resolver, domain string, tag
 			txts, err := lookup(ctx, r, name, "v=dmarc1")
 			switch {
 			case err != nil:
-				findings = append(findings, Finding{Severity: SeverityWarning,
-					Message: "Could not check whether " + host + " accepts reports for this domain: " + err.Error()})
+				findings = append(findings, finding(SeverityWarning, "report_destination_unchecked", "host", host, "error", err.Error()))
 			case len(txts) == 0:
-				findings = append(findings, Finding{Severity: SeverityError,
-					Message: "Reports sent to " + host + " are not delivered: it does not accept reports for this domain. " +
-						host + " must publish a TXT record at " + name + " with the value \"v=DMARC1\"."})
+				findings = append(findings, finding(SeverityError, "report_destination_refused", "host", host, "name", name))
 			}
 		}
 	}
@@ -215,20 +222,22 @@ func organizationalDomain(domain string) string {
 
 func checkSPF(ctx context.Context, r SPFResolver, domain string) Record {
 	rec := Record{Records: []string{}, Findings: []Finding{}}
-	add := func(s Severity, msg string) { rec.Findings = append(rec.Findings, Finding{Severity: s, Message: msg}) }
+	add := func(s Severity, code string, params ...string) {
+		rec.Findings = append(rec.Findings, finding(s, code, params...))
+	}
 
 	txts, err := SPFRecords(ctx, r, domain)
 	if err != nil {
-		add(SeverityError, "DNS lookup failed: "+err.Error())
+		add(SeverityError, "lookup_failed", "error", err.Error())
 		return rec
 	}
 	rec.Records = append(rec.Records, txts...)
 	switch {
 	case len(txts) == 0:
-		add(SeverityWarning, "No SPF record found.")
+		add(SeverityWarning, "spf_missing")
 		return rec
 	case len(txts) > 1:
-		add(SeverityError, "Multiple SPF records found (permerror).")
+		add(SeverityError, "spf_multiple")
 		return rec
 	}
 
@@ -246,6 +255,7 @@ func checkSPF(ctx context.Context, r SPFResolver, domain string) Record {
 	nested = func(n SPFNode, root bool) {
 		for _, f := range n.Findings {
 			if !root {
+				f.Term = n.Term
 				f.Message = n.Term + ": " + f.Message
 			}
 			rec.Findings = append(rec.Findings, f)
@@ -258,17 +268,19 @@ func checkSPF(ctx context.Context, r SPFResolver, domain string) Record {
 		nested(*a.Root, true)
 	}
 	fix := spfFix(txts[0])
-	addFix := func(s Severity, msg string) {
-		rec.Findings = append(rec.Findings, Finding{Severity: s, Message: msg, Fix: fix})
+	addFix := func(s Severity, code string, params ...string) {
+		f := finding(s, code, params...)
+		f.Fix = fix
+		rec.Findings = append(rec.Findings, f)
 	}
 	switch all {
 	case "+all", "all":
-		addFix(SeverityError, "+all authorizes every host on the Internet to send mail for this domain.")
+		addFix(SeverityError, "spf_plus_all")
 	case "?all":
-		addFix(SeverityWarning, "?all (neutral) provides no protection.")
+		addFix(SeverityWarning, "spf_neutral_all")
 	case "":
 		if !strings.Contains(txts[0], "redirect=") {
-			addFix(SeverityWarning, "No all mechanism: unmatched senders default to neutral.")
+			addFix(SeverityWarning, "spf_no_all")
 		}
 	}
 	return rec
