@@ -6,6 +6,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { SuggestedRecord } from '../components/CopyButton'
 import { DataTable, ListToolbar, SearchInput } from '../components/DataTable'
 import { Filters } from '../components/Filters'
+import { SenderAvatar, SenderStatusCell } from '../components/SenderStatus'
 import {
   Badge,
   Button,
@@ -26,7 +27,7 @@ import {
 } from '../components/ui'
 import { api, qs } from '../lib/api'
 import { useExportCSV } from '../lib/export'
-import { failingTotal, failureClassLabel, failureClassTone, topFailureClass } from '../lib/failures'
+import { failureClassLabel, failureClassTone } from '../lib/failures'
 import { fmtDate, fmtNumber, fmtPercent, ratio } from '../lib/format'
 import { useDomains, useFilters, useOrg } from '../lib/hooks'
 import { senderConcerning, senderKindLabel } from '../lib/senders'
@@ -192,13 +193,6 @@ export default function SendersPage() {
   )
 }
 
-function SenderStatus({ s }: { s: Sender }) {
-  if (s.is_approved) return <Badge tone="good">Approved</Badge>
-  if (senderConcerning(s) > 0) return <Badge tone="critical">Unapproved, failing</Badge>
-  if (s.approved > 0) return <Badge tone="info">Partly approved</Badge>
-  return <Badge tone="neutral">Unapproved</Badge>
-}
-
 function SenderName({ s, open, onToggle }: { s: Sender; open: boolean; onToggle: () => void }) {
   const Toggle = open ? ChevronDown : ChevronRight
   return (
@@ -210,12 +204,7 @@ function SenderName({ s, open, onToggle }: { s: Sender; open: boolean; onToggle:
       onClick={onToggle}
     >
       <Toggle className="size-4 shrink-0 text-ink-3" aria-hidden />
-      <span
-        className="num grid size-8 shrink-0 place-items-center rounded-md border border-line bg-surface-2 text-xs text-ink-2"
-        aria-hidden
-      >
-        {s.name.charAt(0).toUpperCase()}
-      </span>
+      <SenderAvatar name={s.name} />
       <span className="min-w-0">
         <span className="block max-w-64 truncate font-medium" title={s.name}>
           {s.name}
@@ -227,20 +216,6 @@ function SenderName({ s, open, onToggle }: { s: Sender; open: boolean; onToggle:
         </span>
       </span>
     </button>
-  )
-}
-
-function SenderStatusCell({ s }: { s: Sender }) {
-  const top = topFailureClass(s.failures)
-  return (
-    <div className="flex flex-col items-end gap-1 sm:items-start">
-      <SenderStatus s={s} />
-      {top && (
-        <span className="text-xs text-ink-3">
-          {failingTotal(s.failures) > s.failures[top] ? `Mostly ${failureClassLabel[top].toLowerCase()}` : failureClassLabel[top]}
-        </span>
-      )}
-    </div>
   )
 }
 

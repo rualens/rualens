@@ -65,6 +65,17 @@ export function parsePeriod(params: URLSearchParams): Period {
   return parsePeriod(new URLSearchParams())
 }
 
+/** previousRange returns the period of the same length that ends the day before from. */
+export function previousRange(from: string, to: string): [string, string] {
+  const f = new Date(`${from}T00:00:00Z`)
+  const days = Math.round((new Date(`${to}T00:00:00Z`).getTime() - f.getTime()) / 86_400_000) + 1
+  return [isoDay(addDays(f, -days)), isoDay(addDays(f, -1))]
+}
+
+/** periodDays counts the days of a period, both ends included. */
+export const periodDays = (from: string, to: string) =>
+  Math.round((new Date(`${to}T00:00:00Z`).getTime() - new Date(`${from}T00:00:00Z`).getTime()) / 86_400_000) + 1
+
 const dayFmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
 const dayYearFmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 

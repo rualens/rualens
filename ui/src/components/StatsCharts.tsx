@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { axisStyle, baseOption, fadedArea, useChartTheme, type ChartTheme } from '../lib/chartTheme'
 import { fmtCompact, fmtNumber, ratio } from '../lib/format'
 import type { TimeseriesPoint } from '../lib/types'
+import { dailyRates, metricName, type RateMetric } from '../lib/rates'
 import { Chart } from './Chart'
 
 const shortDay = (day: string) =>
@@ -22,7 +23,10 @@ function axes(t: ChartTheme, days: string[], percent = false): EChartsCoreOption
   }
 }
 
-export function VolumeChart({ data }: { data: TimeseriesPoint[] }) {
+/** noLegend hides the legend of a chart whose panel already labels its series. */
+const noLegend = { legend: { show: false }, grid: { left: 4, right: 12, top: 12, bottom: 4, containLabel: true } }
+
+export function VolumeChart({ data, legend = true }: { data: TimeseriesPoint[]; legend?: boolean }) {
   const t = useChartTheme()
   const option = useMemo<EChartsCoreOption>(() => {
     const days = data.map((p) => p.day)
@@ -32,13 +36,14 @@ export function VolumeChart({ data }: { data: TimeseriesPoint[] }) {
     return {
       ...baseOption(t),
       ...axes(t, days),
+      ...(legend ? {} : noLegend),
       tooltip: { ...(baseOption(t).tooltip as object), axisPointer: { type: 'shadow', shadowStyle: { color: t.grid, opacity: 0.5 } }, valueFormatter: (v: number) => fmtNumber(v) },
       series: [
         { ...bar, name: 'Pass', data: data.map((p) => p.compliant), itemStyle: item(t.bar) },
         { ...bar, name: 'Fail', data: data.map((p) => p.messages - p.compliant), itemStyle: item(t.critical) },
       ],
     }
-  }, [data, t])
+  }, [data, legend, t])
   return <Chart option={option} label="Stacked bar chart of daily messages passing and failing DMARC" />
 }
 
@@ -53,22 +58,22 @@ const noMarkers: ChartMarker[] = []
 /**
  * RatesChart shows the daily DMARC pass rate in the brand color with a faded area,
  * DKIM and SPF alignment as thinner neutral lines, and the previous period dashed when given.
+ * With a metric, it shows only that rate in the brand color.
  */
 export function RatesChart({
   data,
   markers = noMarkers,
   previous,
+  metric,
 }: {
   data: TimeseriesPoint[]
   markers?: ChartMarker[]
   previous?: (number | null)[]
+  metric?: RateMetric
 }) {
   const t = useChartTheme()
   const option = useMemo<EChartsCoreOption>(() => {
     const days = data.map((p) => p.day)
-    // Days without data are gaps, not 0%.
-    const rate = (f: (p: TimeseriesPoint) => number) =>
-      data.map((p) => (p.messages ? Math.round(ratio(f(p), p.messages) * 1000) / 10 : null))
     const line = (color: string, width: number) => ({
       type: 'line',
       showSymbol: false,
@@ -81,18 +86,36 @@ export function RatesChart({
     return {
       ...baseOption(t),
       ...axes(t, days, true),
+      // With one metric, the panel labels the series.
+      ...(metric ? noLegend : {}),
       tooltip: { ...(baseOption(t).tooltip as object), valueFormatter: (v: number | null) => (v == null ? '–' : `${v}%`) },
       series: [
         ...(previous
           ? [{ ...line(t.ink3, 1.5), name: 'Previous period', data: previous, lineStyle: { width: 1.5, color: t.ink3, type: [4, 4] } }]
           : []),
-        { ...line(t.ink2, 1.5), name: 'DKIM aligned', data: rate((p) => p.dkim_aligned) },
-        { ...line(t.ink3, 1.5), name: 'SPF aligned', data: rate((p) => p.spf_aligned) },
-        { ...line(t.brand, 2), name: 'DMARC', data: rate((p) => p.compliant), areaStyle: fadedArea(t.brand), markLine: markLine(t, days, markers) },
+        // Days without data are gaps, not 0%.
+        ...(metric
+          ? []
+          : [
+              { ...line(t.ink2, 1.5), name: 'DKIM aligned', data: dailyRates(data, 'dkim') },
+              { ...line(t.ink3, 1.5), name: 'SPF aligned', data: dailyRates(data, 'spf') },
+            ]),
+        {
+          ...line(t.brand, 2),
+          name: metricName[metric ?? 'dmarc'],
+          data: dailyRates(data, metric ?? 'dmarc'),
+          areaStyle: fadedArea(t.brand),
+          markLine: markLine(t, days, markers),
+        },
       ],
     }
-  }, [data, markers, previous, t])
-  return <Chart option={option} label="Line chart of daily DMARC, DKIM and SPF pass rates" />
+  }, [data, markers, previous, metric, t])
+  return (
+    <Chart
+      option={option}
+      label={metric ? `Line chart of the daily ${metricName[metric]} rate` : 'Line chart of daily DMARC, DKIM and SPF pass rates'}
+    />
+  )
 }
 
 // markLine draws a dashed vertical line on each marked day of the chart,

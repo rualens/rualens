@@ -281,7 +281,7 @@ export function Delta({ value, unit = '%', goodWhenUp = true }: { value: number;
       )}
     >
       {!flat && <Icon className="size-3" aria-hidden />}
-      {value > 0 ? '+' : value < 0 ? '−' : ''}
+      {flat ? '' : value > 0 ? '+' : '−'}
       {Math.abs(value).toFixed(1)}
       {unit === 'pt' ? ' pt' : '%'}
     </span>
@@ -307,6 +307,39 @@ export function Sparkline({ values, className }: { values: (number | null)[]; cl
   )
 }
 
+/** Segmented picks one of a few options, such as the metric a chart shows. */
+export function Segmented<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string
+  options: { value: T; label: string }[]
+  value: T
+  onChange: (v: T) => void
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md bg-surface-2 p-0.5">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={o.value === value}
+          onClick={() => onChange(o.value)}
+          className={clsx(
+            'h-7 rounded-[5px] px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:h-9',
+            o.value === value ? 'bg-surface text-ink shadow-xs' : 'text-ink-3 hover:text-ink',
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 /** Kpi is a headline figure. A tone colors only the number, for outcome KPIs; volume KPIs stay neutral. */
 export function Kpi({
   label,
@@ -323,8 +356,8 @@ export function Kpi({
 }) {
   return (
     <div className="min-w-0 rounded-lg bg-surface px-5 py-4">
-      <div className="flex items-center justify-between gap-2 text-[13px] text-ink-2">
-        <span className="truncate">{label}</span>
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[13px] text-ink-2">
+        <span className="min-w-0">{label}</span>
         {delta}
       </div>
       <div
