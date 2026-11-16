@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - New look: a neutral grey canvas with white panels, black and white for actions and green, red and amber only for data and status, a redesigned dark theme, and the Geist and Geist Mono fonts, now bundled instead of relying on system fonts.
+- Dialogs, menus and controls are rebuilt on accessible components (focus trap, Escape, focus return): dialogs open as full-height sheets on phones, touch targets are at least 44 px, pass-rate meters are colored by threshold, status pills use soft backgrounds, and loading shows placeholders instead of spinners.
 
 ## [0.5.0] - 2026-11-14
 

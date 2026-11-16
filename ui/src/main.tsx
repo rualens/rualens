@@ -6,6 +6,7 @@ import { AuthProvider } from 'react-oidc-context'
 import { BrowserRouter } from 'react-router'
 
 import App from './App'
+import { Toaster } from './components/ui/sonner'
 import { ApiError, fetchConfig, setUserManager } from './lib/api'
 import { ConfigContext } from './lib/hooks'
 import { initTheme } from './lib/theme'
@@ -57,6 +58,7 @@ async function start() {
             <BrowserRouter>
               <App />
             </BrowserRouter>
+            <Toaster />
           </QueryClientProvider>
         </AuthProvider>
       </ConfigContext>

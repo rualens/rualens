@@ -53,3 +53,8 @@ export function policyTone(p: string): Tone {
 
 /** Tone for the severity of a DNS finding. */
 export const severityTone: Record<string, Tone> = { error: 'critical', warning: 'warning', info: 'info' }
+
+/** meterTone colors a pass rate (0–1) the same way everywhere: ≥90% good, ≥70% warning, otherwise critical. */
+export function meterTone(rate: number): 'good' | 'warning' | 'critical' {
+  return rate >= 0.9 ? 'good' : rate >= 0.7 ? 'warning' : 'critical'
+}
