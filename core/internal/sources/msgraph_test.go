@@ -78,6 +78,10 @@ func (g *fakeGraph) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": map[string]string{"code": "TooManyRequests"}})
 		return
 	}
+	if r.URL.Path == "/v1.0/me" {
+		writeJSON(w, http.StatusOK, map[string]any{"mail": nil, "userPrincipalName": "dmarc@tenant.example"})
+		return
+	}
 	path, ok := strings.CutPrefix(r.URL.Path, "/v1.0/me/")
 	if !ok {
 		path, ok = strings.CutPrefix(r.URL.Path, "/v1.0/users/shared@example.com/")

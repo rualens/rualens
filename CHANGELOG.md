@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Sources can delete every processed message once its reports are stored (`delete_processed`), so a mailbox used only for DMARC reports stays empty. Unreadable reports and messages whose import failed stay in place.
+- RuaLens tells which source receives the reports of each domain: from the reports that arrived, from the `rua` address of the domain's DMARC record, or from a list of domains set on the source by hand for aliases and forwards. The sources and domains APIs return these links, and a domain linked by hand that receives no reports is flagged.
 - New failing sender alerts and their webhook payloads include the DKIM and SPF results of the failing messages: the authenticated domain, the result, whether it aligns with the From domain, and how many messages.
 - The API filters lists and statistics by several domains at once: `domain_id` can repeat or list IDs separated by commas.
 - Approve a reverse DNS group at once: every server whose reverse DNS is that domain or a subdomain of it counts as approved, including servers seen later (`ptr_domain` in the approved senders API).

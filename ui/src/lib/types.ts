@@ -77,6 +77,27 @@ export interface Domain {
   messages_30d: number
   compliant_30d: number
   last_report_at: string | null
+  /** The sources that receive the domain's reports; empty when none does. */
+  sources: SourceLink[]
+}
+
+/** Why a source is linked to a domain. */
+export type SourceLinkReason =
+  /** Reports of the domain arrived from the source in the last 30 days. */
+  | 'reports'
+  /** The rua address of the domain's DMARC record is the source's mailbox. */
+  | 'rua'
+  /** Linked by hand, for aliases and forwards. */
+  | 'manual'
+
+export interface SourceLink {
+  source_id: string
+  source_name: string
+  domain_id: string
+  domain_name: string
+  reasons: SourceLinkReason[]
+  /** Set for a domain linked by hand whose reports did not arrive from the source recently. */
+  warning?: string
 }
 
 export interface DNSFinding {
@@ -219,6 +240,10 @@ interface SourceBase {
   // Set when the provider rejected the OAuth authorization.
   needs_reconnect: boolean
   created_at: string
+  /** The domains whose reports the source receives, and why. */
+  domains: SourceLink[]
+  /** The domains linked by hand; replaced by sending manual_domain_ids. */
+  manual_domain_ids: string[]
 }
 
 export type IMAPSource = SourceBase & { kind: 'imap'; config: IMAPConfig }

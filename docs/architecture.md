@@ -33,6 +33,16 @@ The `core` binary runs in one of several modes, so each part can be scaled on it
    The original XML is kept, gzip-compressed, for download.
 6. **Enrich.** New source IPs are queued for reverse DNS and GeoIP/ASN lookups. Results are cached for 30 days in `ip_info`, which is shared across tenants because it only holds public information.
 
+### Domains and sources
+
+`internal/links` tells which source receives the reports of each domain, so the UI can flag domains whose reports reach no connected mailbox. A domain is linked to a source when:
+
+- reports of the domain arrived from the source in the last 30 days (`aggregate_reports.source_id`);
+- an address in the `rua` tag of the domain's DMARC record, as of the last DNS check, is the source's mailbox. A `+tag` in the local part is ignored. The mailbox is the IMAP user name when it is an address, the Microsoft 365 shared mailbox, or otherwise the account address the worker asks Gmail or Microsoft Graph for after a successful fetch (`sources.mailbox_address`);
+- the domain is in the source's manual list (`source_domains`), for addresses that reach the mailbox through an alias or a forward. A domain linked by hand that received no reports from the source recently carries a warning to check the forward.
+
+The sources API returns each source's linked domains with the reasons and its manual list (`manual_domain_ids`, which create and update accept); the domains API returns the linked sources.
+
 ## Data model
 
 ```

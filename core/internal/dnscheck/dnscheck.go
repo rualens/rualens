@@ -180,17 +180,27 @@ func checkReportDestinations(ctx context.Context, r Resolver, domain string, tag
 // lowercased.
 func mailtoHosts(uris string) []string {
 	var hosts []string
+	for _, addr := range MailtoAddresses(uris) {
+		hosts = append(hosts, addr[strings.LastIndex(addr, "@")+1:])
+	}
+	return hosts
+}
+
+// MailtoAddresses returns the addresses of the mailto: URIs in a rua or ruf
+// value, lowercased and without size limits.
+func MailtoAddresses(uris string) []string {
+	var addrs []string
 	for _, u := range strings.Split(uris, ",") {
 		u = strings.TrimSpace(u)
 		if len(u) < len("mailto:") || !strings.EqualFold(u[:len("mailto:")], "mailto:") {
 			continue
 		}
 		addr, _, _ := strings.Cut(u[len("mailto:"):], "!") // drop the size limit
-		if at := strings.LastIndex(addr, "@"); at >= 0 && at < len(addr)-1 {
-			hosts = append(hosts, strings.TrimSuffix(strings.ToLower(addr[at+1:]), "."))
+		if at := strings.LastIndex(addr, "@"); at > 0 && at < len(addr)-1 {
+			addrs = append(addrs, strings.TrimSuffix(strings.ToLower(addr), "."))
 		}
 	}
-	return hosts
+	return addrs
 }
 
 // organizationalDomain returns the registrable part of a domain, e.g.

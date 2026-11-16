@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/rualens/rualens/core/internal/jobs"
+	"github.com/rualens/rualens/core/internal/links"
 	"github.com/rualens/rualens/core/internal/sources"
 )
 
@@ -31,6 +32,10 @@ type source struct {
 	LastError           string          `json:"last_error"`
 	NeedsReconnect      bool            `json:"needs_reconnect"`
 	CreatedAt           time.Time       `json:"created_at"`
+	// Domains are the domains whose reports the source receives, and why.
+	Domains []links.Link `json:"domains"`
+	// ManualDomainIDs are the domains linked to the source by hand.
+	ManualDomainIDs []uuid.UUID `json:"manual_domain_ids"`
 }
 
 // defaultPollInterval is how often a new source is checked, in seconds,
@@ -55,7 +60,85 @@ func (s *Server) listSources(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if err := s.addSourceLinks(ctx, orgFrom(ctx).ID, list); err != nil {
+		return err
+	}
 	return writeJSON(w, http.StatusOK, list)
+}
+
+// addSourceLinks fills in the linked and manual domains of sources.
+func (s *Server) addSourceLinks(ctx context.Context, orgID uuid.UUID, list []source) error {
+	all, err := links.ForOrg(ctx, s.db, orgID)
+	if err != nil {
+		return err
+	}
+	rows, err := s.db.Query(ctx, `
+		SELECT sd.source_id, sd.domain_id FROM source_domains sd JOIN domains d ON d.id = sd.domain_id
+		WHERE d.org_id = $1 ORDER BY d.name`, orgID)
+	if err != nil {
+		return err
+	}
+	manual := map[uuid.UUID][]uuid.UUID{}
+	var sourceID, domainID uuid.UUID
+	if _, err := pgx.ForEachRow(rows, []any{&sourceID, &domainID}, func() error {
+		manual[sourceID] = append(manual[sourceID], domainID)
+		return nil
+	}); err != nil {
+		return err
+	}
+	for i := range list {
+		list[i].Domains, list[i].ManualDomainIDs = []links.Link{}, []uuid.UUID{}
+		for _, l := range all {
+			if l.SourceID == list[i].ID {
+				list[i].Domains = append(list[i].Domains, l)
+			}
+		}
+		if ids := manual[list[i].ID]; ids != nil {
+			list[i].ManualDomainIDs = ids
+		}
+	}
+	return nil
+}
+
+// sourceResponse returns a source with its links.
+func (s *Server) sourceResponse(ctx context.Context, orgID, id uuid.UUID) (source, error) {
+	src, err := s.getSource(ctx, orgID, id)
+	if err != nil {
+		return src, err
+	}
+	list := []source{src}
+	err = s.addSourceLinks(ctx, orgID, list)
+	return list[0], err
+}
+
+// checkDomainIDs refuses domain ids outside the organization.
+func (s *Server) checkDomainIDs(ctx context.Context, orgID uuid.UUID, ids []uuid.UUID) error {
+	if len(ids) > 1000 {
+		return badRequest("manual_domain_ids lists too many domains")
+	}
+	var n int
+	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM domains WHERE org_id = $1 AND id = ANY($2)`, orgID, ids).Scan(&n); err != nil {
+		return err
+	}
+	unique := map[uuid.UUID]bool{}
+	for _, id := range ids {
+		unique[id] = true
+	}
+	if n != len(unique) {
+		return badRequest("manual_domain_ids has an unknown domain")
+	}
+	return nil
+}
+
+// setManualDomains replaces the domains linked to a source by hand.
+func setManualDomains(ctx context.Context, tx pgx.Tx, sourceID uuid.UUID, ids []uuid.UUID) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM source_domains WHERE source_id = $1 AND NOT (domain_id = ANY($2))`, sourceID, ids); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `
+		INSERT INTO source_domains (source_id, domain_id) SELECT $1, unnest($2::uuid[])
+		ON CONFLICT DO NOTHING`, sourceID, ids)
+	return err
 }
 
 func (s *Server) getSource(ctx context.Context, orgID, id uuid.UUID) (source, error) {
@@ -73,6 +156,8 @@ type sourceInput struct {
 	Secret              json.RawMessage `json:"secret"`
 	Enabled             *bool           `json:"enabled"`
 	PollIntervalSeconds *int            `json:"poll_interval_seconds"`
+	// ManualDomainIDs replaces the domains linked by hand when set.
+	ManualDomainIDs *[]uuid.UUID `json:"manual_domain_ids"`
 }
 
 func (in *sourceInput) validateCommon() error {
@@ -118,19 +203,33 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) error {
 
 	ctx := r.Context()
 	orgID := orgFrom(ctx).ID
+	if in.ManualDomainIDs != nil {
+		if err := s.checkDomainIDs(ctx, orgID, *in.ManualDomainIDs); err != nil {
+			return err
+		}
+	}
 	id := uuid.New()
 	// The ciphertext is bound to the source id.
 	secret, err := s.box.Seal(in.Secret, id[:])
 	if err != nil {
 		return err
 	}
-	if _, err := s.db.Exec(ctx, `
-		INSERT INTO sources (id, org_id, name, kind, config, secret, enabled, poll_interval_seconds)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-		id, orgID, *in.Name, in.Kind, in.Config, secret, enabled, interval); err != nil {
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO sources (id, org_id, name, kind, config, secret, enabled, poll_interval_seconds)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			id, orgID, *in.Name, in.Kind, in.Config, secret, enabled, interval); err != nil {
+			return err
+		}
+		if in.ManualDomainIDs != nil {
+			return setManualDomains(ctx, tx, id, *in.ManualDomainIDs)
+		}
+		return nil
+	})
+	if err != nil {
 		return err
 	}
-	src, err := s.getSource(ctx, orgID, id)
+	src, err := s.sourceResponse(ctx, orgID, id)
 	if err != nil {
 		return err
 	}
@@ -177,24 +276,41 @@ func (s *Server) updateSource(w http.ResponseWriter, r *http.Request) error {
 		return badRequest("%v", err)
 	}
 
+	if in.ManualDomainIDs != nil {
+		if err := s.checkDomainIDs(ctx, orgID, *in.ManualDomainIDs); err != nil {
+			return err
+		}
+	}
+
 	// Changing the configuration may point to another mailbox: reset the
-	// cursor so its messages are read from the start.
+	// cursor so its messages are read from the start, and the address the
+	// worker detected.
 	resetState := len(in.Config) > 0 && string(in.Config) != string(cur.Config)
-	if _, err := s.db.Exec(ctx, `
-		UPDATE sources SET
-			name = coalesce($3, name),
-			config = $4,
-			secret = coalesce($5, secret),
-			enabled = coalesce($6, enabled),
-			poll_interval_seconds = coalesce($7, poll_interval_seconds),
-			state = CASE WHEN $8 THEN '{}'::jsonb ELSE state END,
-			next_poll_at = CASE WHEN $8 THEN now() ELSE next_poll_at END,
-			updated_at = now()
-		WHERE id = $1 AND org_id = $2`,
-		id, orgID, in.Name, cfg, secret, in.Enabled, in.PollIntervalSeconds, resetState); err != nil {
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `
+			UPDATE sources SET
+				name = coalesce($3, name),
+				config = $4,
+				secret = coalesce($5, secret),
+				enabled = coalesce($6, enabled),
+				poll_interval_seconds = coalesce($7, poll_interval_seconds),
+				state = CASE WHEN $8 THEN '{}'::jsonb ELSE state END,
+				next_poll_at = CASE WHEN $8 THEN now() ELSE next_poll_at END,
+				mailbox_address = CASE WHEN $8 THEN '' ELSE mailbox_address END,
+				updated_at = now()
+			WHERE id = $1 AND org_id = $2`,
+			id, orgID, in.Name, cfg, secret, in.Enabled, in.PollIntervalSeconds, resetState); err != nil {
+			return err
+		}
+		if in.ManualDomainIDs != nil {
+			return setManualDomains(ctx, tx, id, *in.ManualDomainIDs)
+		}
+		return nil
+	})
+	if err != nil {
 		return err
 	}
-	src, err := s.getSource(ctx, orgID, id)
+	src, err := s.sourceResponse(ctx, orgID, id)
 	if err != nil {
 		return err
 	}

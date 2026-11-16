@@ -252,11 +252,12 @@ func (w *Worker) handleFetch(ctx context.Context, t *asynq.Task) error {
 }
 
 type sourceRow struct {
-	orgID  uuid.UUID
-	kind   string
-	config json.RawMessage
-	secret []byte
-	state  json.RawMessage
+	orgID   uuid.UUID
+	kind    string
+	config  json.RawMessage
+	secret  []byte
+	state   json.RawMessage
+	address string
 }
 
 // FetchSource collects and ingests new messages from a source.
@@ -267,8 +268,8 @@ func (w *Worker) FetchSource(ctx context.Context, sourceID uuid.UUID) error {
 		UPDATE sources SET running_since = now()
 		WHERE id = $1 AND enabled
 		  AND (running_since IS NULL OR running_since < now() - make_interval(secs => $2))
-		RETURNING org_id, kind, config, secret, state`, sourceID, leaseTimeout.Seconds(),
-	).Scan(&src.orgID, &src.kind, &src.config, &src.secret, &src.state)
+		RETURNING org_id, kind, config, secret, state, mailbox_address`, sourceID, leaseTimeout.Seconds(),
+	).Scan(&src.orgID, &src.kind, &src.config, &src.secret, &src.state, &src.address)
 	if errors.Is(err, pgx.ErrNoRows) {
 		slog.Info("source busy, disabled or deleted; skipping", "source", sourceID)
 		return nil
@@ -279,7 +280,7 @@ func (w *Worker) FetchSource(ctx context.Context, sourceID uuid.UUID) error {
 
 	log := slog.With("source", sourceID, "org", src.orgID, "kind", src.kind)
 	stats := map[string]int{}
-	newState, newSecret, runErr := w.fetch(ctx, sourceID, src, func(ctx context.Context, msg sources.Message) (sources.Result, error) {
+	newState, newSecret, address, runErr := w.fetch(ctx, sourceID, src, func(ctx context.Context, msg sources.Message) (sources.Result, error) {
 		outcomes, err := w.ingestor.Ingest(ctx, src.orgID, &sourceID, "message "+msg.ID, msg.Data)
 		if err != nil {
 			return sources.ResultInvalid, err
@@ -308,9 +309,10 @@ func (w *Worker) FetchSource(ctx context.Context, sourceID uuid.UUID) error {
 			last_success_at = CASE WHEN $2 = 'ok' THEN now() ELSE last_success_at END,
 			state = COALESCE($4, state),
 			secret = CASE WHEN $5::bytea IS NOT NULL AND secret = $6 THEN $5 ELSE secret END,
-			needs_reconnect = $7
+			needs_reconnect = $7,
+			mailbox_address = CASE WHEN $8 <> '' THEN $8 ELSE mailbox_address END
 		WHERE id = $1`, sourceID, status, lastErr, newState, newSecret, src.secret,
-		errors.Is(runErr, sources.ErrReconnect)); err != nil {
+		errors.Is(runErr, sources.ErrReconnect), address); err != nil {
 		return fmt.Errorf("jobs: save source state: %w", err)
 	}
 	// Connector errors (bad credentials, unreachable host) are reported on the
@@ -334,24 +336,36 @@ func messageResult(outcomes []ingest.Outcome) sources.Result {
 
 // fetch runs the connector and returns the new state and, when the
 // connector rotated its credentials, the new sealed secret.
-func (w *Worker) fetch(ctx context.Context, sourceID uuid.UUID, src sourceRow, handle sources.Handler) (json.RawMessage, []byte, error) {
+// fetch runs the connector and returns its new state, its rotated secret,
+// and the address of its mailbox when it was unknown and could be found.
+func (w *Worker) fetch(ctx context.Context, sourceID uuid.UUID, src sourceRow, handle sources.Handler) (json.RawMessage, []byte, string, error) {
 	var secret []byte
 	if len(src.secret) > 0 {
 		var err error
 		if secret, err = w.box.Open(src.secret, sourceID[:]); err != nil {
-			return nil, nil, fmt.Errorf("decrypt credentials: %w", err)
+			return nil, nil, "", fmt.Errorf("decrypt credentials: %w", err)
 		}
 	}
 	conn, err := w.sources.New(src.kind, src.config, secret)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	state, err := conn.Fetch(ctx, src.state, handle)
+	var address string
+	if a, ok := conn.(sources.Addresser); ok && err == nil && src.address == "" &&
+		sources.ConfigAddress(src.kind, src.config) == "" {
+		// Only used to link domains to the source: a failure is not the
+		// fetch's.
+		if address, err = a.Address(ctx); err != nil {
+			slog.Warn("cannot read the mailbox address", "source", sourceID, "err", err)
+			err = nil
+		}
+	}
 	sealed, sealErr := SealUpdatedSecret(w.box, sourceID, conn)
 	if sealErr != nil && err == nil {
 		err = sealErr
 	}
-	return state, sealed, err
+	return state, sealed, address, err
 }
 
 // SealUpdatedSecret returns the sealed secret a connector rotated while it

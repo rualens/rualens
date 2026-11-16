@@ -78,7 +78,7 @@ func (g *fakeGmail) serve(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	switch {
 	case r.URL.Path == "/profile":
-		writeJSON(w, http.StatusOK, map[string]string{"historyId": strconv.Itoa(len(g.added))})
+		writeJSON(w, http.StatusOK, map[string]string{"historyId": strconv.Itoa(len(g.added)), "emailAddress": "Reports@Gmail.example"})
 	case r.URL.Path == "/labels" && r.Method == http.MethodGet:
 		var list []gmailLabel
 		for id, name := range g.labels {

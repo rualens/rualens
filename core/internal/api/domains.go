@@ -19,6 +19,7 @@ import (
 
 	"github.com/rualens/rualens/core/internal/alerts"
 	"github.com/rualens/rualens/core/internal/dnscheck"
+	"github.com/rualens/rualens/core/internal/links"
 )
 
 var domainRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
@@ -30,6 +31,8 @@ type domain struct {
 	Messages30d  int64      `json:"messages_30d"`
 	Compliant30d int64      `json:"compliant_30d"`
 	LastReportAt *time.Time `json:"last_report_at"`
+	// Sources are the sources that receive the domain's reports, and why.
+	Sources []links.Link `json:"sources"`
 }
 
 func (s *Server) listDomains(w http.ResponseWriter, r *http.Request) error {
@@ -50,6 +53,18 @@ func (s *Server) listDomains(w http.ResponseWriter, r *http.Request) error {
 		ORDER BY d.name`, orgFrom(ctx).ID)
 	if err != nil {
 		return err
+	}
+	all, err := links.ForOrg(ctx, s.db, orgFrom(ctx).ID)
+	if err != nil {
+		return err
+	}
+	for i := range domains {
+		domains[i].Sources = []links.Link{}
+		for _, l := range all {
+			if l.DomainID == domains[i].ID {
+				domains[i].Sources = append(domains[i].Sources, l)
+			}
+		}
 	}
 	return writeJSON(w, http.StatusOK, domains)
 }
@@ -75,6 +90,9 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	// A new domain has received no reports yet; a rua match shows on the
+	// next listing, once its DMARC record is checked.
+	d.Sources = []links.Link{}
 	return writeJSON(w, http.StatusCreated, d)
 }
 
