@@ -48,3 +48,22 @@ func TestKindOf(t *testing.T) {
 		}
 	}
 }
+
+func TestKey(t *testing.T) {
+	asn := int64(64500)
+	ip := netip.MustParseAddr("203.0.113.1")
+	for _, c := range []struct {
+		provider, ptr string
+		asn           *int64
+		want          string
+	}{
+		{"sendgrid", "o1.mail.sendgrid.net", &asn, "sendgrid"},
+		{"", "mx1.mail.example.co.uk", &asn, "example.co.uk"},
+		{"", "", &asn, "AS64500"},
+		{"", "", nil, "203.0.113.1"},
+	} {
+		if got := Key(c.provider, ip, c.ptr, c.asn); got != c.want {
+			t.Errorf("Key(%q, %q) = %q, want %q", c.provider, c.ptr, got, c.want)
+		}
+	}
+}

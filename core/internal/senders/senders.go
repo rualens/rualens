@@ -285,6 +285,12 @@ func Inventory(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter)
 	return out, nil
 }
 
+// Key returns the key of the sender an IP belongs to in the inventory, from
+// its provider, reverse DNS and AS number.
+func Key(provider string, ip netip.Addr, ptr string, asn *int64) string {
+	return groupKey(provider, IP{IP: ip, PTR: ptr, ASN: asn})
+}
+
 // groupKey returns the key of the sender an IP belongs to.
 func groupKey(provider string, ip IP) string {
 	switch {

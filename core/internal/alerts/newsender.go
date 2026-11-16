@@ -59,6 +59,9 @@ type NewSenderDetails struct {
 	ASN      *int64   `json:"asn"`
 	ASOrg    string   `json:"as_org"`
 	Country  string   `json:"country"`
+	// SenderKey is the key of the sender the IP belongs to in the senders
+	// inventory, which opens it at /senders/{key}.
+	SenderKey string `json:"sender_key"`
 	// DKIM and SPF are the results receivers reported for the failing
 	// messages, by authenticated domain and result.
 	DKIM []AuthResult `json:"dkim"`
@@ -119,7 +122,8 @@ func (newFailingSender) Evaluate(ctx context.Context, db *pgxpool.Pool, orgID uu
 		x := byIP[d.IP]
 		if x == nil {
 			x = &NewSenderDetails{IP: d.IP, Day: d.Day, PTR: d.PTR, ASOrg: d.ASOrg, Country: d.Country,
-				DKIM: []AuthResult{}, SPF: []AuthResult{}, domainIDs: map[uuid.UUID]bool{}}
+				SenderKey: senders.Key(provider, d.IP, d.PTR, d.ASN),
+				DKIM:      []AuthResult{}, SPF: []AuthResult{}, domainIDs: map[uuid.UUID]bool{}}
 			if d.ASN != nil {
 				x.ASN = new(*d.ASN)
 			}

@@ -44,6 +44,14 @@ func TestNewFailingSender(t *testing.T) {
 		d.ASN == nil || *d.ASN != 64500 || d.ASOrg != "Bad Net" || d.Country != "NL" {
 		t.Errorf("details = %+v", d)
 	}
+	// The sender key groups the IP as the senders inventory does: by the
+	// organizational domain of its reverse DNS, by its provider, or alone.
+	if k := d.SenderKey; k != "bad.example" {
+		t.Errorf("sender key = %q, want bad.example", k)
+	}
+	if k := got["203.0.113.5"].Details.(NewSenderDetails).SenderKey; k != "203.0.113.5" {
+		t.Errorf("sender key = %q, want the IP", k)
+	}
 	if s := got["203.0.113.1"].Summary; !strings.Contains(s, "203.0.113.1 (mx.bad.example)") ||
 		!strings.Contains(s, "example.com, example.org") || !strings.Contains(s, "50 messages") {
 		t.Errorf("summary = %q", s)
