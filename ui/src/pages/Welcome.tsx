@@ -1,15 +1,19 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight } from 'lucide-react'
+import { ArrowRight, Building2, LogOut, Mail } from 'lucide-react'
 import { useState } from 'react'
 import { useAuth } from 'react-oidc-context'
 import { Link, useNavigate } from 'react-router'
+import { toast } from 'sonner'
 
-import { Badge, Button, Card, CardHeader, ErrorBox, Field, Input, Spinner } from '../components/ui'
+import { RoleChip } from '../components/settings/Roles'
+import { OrgAvatar } from '../components/Sidebar'
+import { Button, Card, CardHeader, EmptyState, ErrorBox, Field, Input, Spinner } from '../components/ui'
 import { api } from '../lib/api'
+import { fmtRelative } from '../lib/format'
 import { useMe } from '../lib/hooks'
-import type { OrgSummary } from '../lib/types'
+import type { OrgSummary, PendingInvitation } from '../lib/types'
 
-/** Welcome lists the user's organizations and invitations and lets them create one. */
+/** Welcome is the full-screen start page: invitations, the user's organizations and creating one. */
 export default function WelcomePage() {
   const me = useMe()
   const auth = useAuth()
@@ -18,53 +22,95 @@ export default function WelcomePage() {
   const [name, setName] = useState('')
 
   const create = useMutation({
-    mutationFn: () => api.post<OrgSummary>('/orgs', { name }),
+    mutationFn: () => api.post<OrgSummary>('/orgs', { name: name.trim() }),
     onSuccess: async (org) => {
       await qc.invalidateQueries({ queryKey: ['me'] })
-      navigate(`/o/${org.id}/sources`)
+      // The dashboard of a new organization walks through the first steps.
+      navigate(`/o/${org.id}`)
     },
   })
   const resolve = useMutation({
-    mutationFn: (v: { id: string; accept: boolean }) => api.post(`/invitations/${v.id}/${v.accept ? 'accept' : 'decline'}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['me'] }),
+    mutationFn: (v: { invitation: PendingInvitation; accept: boolean }) =>
+      api.post(`/invitations/${v.invitation.id}/${v.accept ? 'accept' : 'decline'}`),
+    onSuccess: async (_, { invitation: i, accept }) => {
+      await qc.invalidateQueries({ queryKey: ['me'] })
+      if (accept) {
+        toast.success(`You joined ${i.org_name}`)
+        navigate(`/o/${i.org_id}`)
+      } else {
+        toast.success(`Invitation to ${i.org_name} declined`)
+      }
+    },
+    onError: (e) => toast.error(e.message),
   })
 
   if (me.isPending) return <Spinner />
-  if (me.error) return <div className="mx-auto mt-[15vh] max-w-md px-4"><ErrorBox error={me.error} /></div>
+  if (me.error)
+    return (
+      <div className="mx-auto mt-[15vh] max-w-md px-4">
+        <ErrorBox error={me.error} />
+      </div>
+    )
   const { user, orgs, invitations, org_creation } = me.data
+  const firstName = user.name?.split(' ')[0]
 
   return (
-    <div className="mx-auto max-w-lg px-4 py-[10vh]">
-      <div className="mb-8 flex items-center gap-2">
-        <img src="/favicon.svg" alt="" className="size-8" />
-        <span className="text-lg font-semibold">RuaLens</span>
-      </div>
-      <h1 className="text-xl font-semibold">Welcome{user.name ? `, ${user.name}` : ''}</h1>
-      <p className="mt-1 text-sm text-ink-2">Signed in as {user.email}</p>
+    <div className="min-h-dvh bg-bg">
+      <div className="mx-auto flex max-w-160 flex-col gap-4 px-4 pt-[8vh] pb-20">
+        <span className="flex items-center gap-2 text-[17px] font-semibold tracking-tight">
+          <img src="/favicon.svg" alt="" className="size-7" />
+          RuaLens
+        </span>
+        <header className="pt-3 pb-1">
+          <h1 className="text-[28px] leading-tight font-medium tracking-tight max-sm:text-2xl">
+            Welcome{firstName ? `, ${firstName}` : ''}
+          </h1>
+          <p className="mt-1 text-sm text-ink-2">Organizations hold domains, report sources and members.</p>
+        </header>
 
-      <div className="mt-6 space-y-5">
         {invitations.length > 0 && (
           <Card>
-            <CardHeader title="Invitations" />
+            <CardHeader
+              title="Invitations"
+              description={`${invitations.length} ${invitations.length === 1 ? 'organization invited' : 'organizations invited'} you.`}
+            />
             <ul>
-              {invitations.map((i) => (
-                <li key={i.id} className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 last:border-0">
-                  <div>
-                    <p className="text-sm font-medium">{i.org_name}</p>
-                    <Badge>{i.role}</Badge>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button size="sm" onClick={() => resolve.mutate({ id: i.id, accept: false })}>
-                      Decline
-                    </Button>
-                    <Button size="sm" variant="primary" onClick={() => resolve.mutate({ id: i.id, accept: true })}>
-                      Accept
-                    </Button>
-                  </div>
-                </li>
-              ))}
+              {invitations.map((i) => {
+                const busy = resolve.isPending && resolve.variables?.invitation.id === i.id
+                return (
+                  <li key={i.id} className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-3.5">
+                    <OrgAvatar org={{ name: i.org_name, logo_url: null }} className="size-9 text-xs" />
+                    <div className="min-w-0 flex-1 basis-48">
+                      <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                        {i.org_name} <RoleChip role={i.role} />
+                      </p>
+                      <p className="mt-0.5 text-[12.5px] text-ink-3 [overflow-wrap:anywhere]">
+                        {i.invited_by ? `Invited by ${i.invited_by}` : 'Invited'} · expires {fmtRelative(i.expires_at)}
+                      </p>
+                    </div>
+                    <div className="flex gap-2 max-sm:w-full max-sm:justify-end">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={resolve.isPending}
+                        onClick={() => resolve.mutate({ invitation: i, accept: false })}
+                      >
+                        Decline
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        loading={busy && resolve.variables?.accept}
+                        disabled={resolve.isPending}
+                        onClick={() => resolve.mutate({ invitation: i, accept: true })}
+                      >
+                        Accept
+                      </Button>
+                    </div>
+                  </li>
+                )
+              })}
             </ul>
-            {resolve.error && <div className="p-4"><ErrorBox error={resolve.error} /></div>}
           </Card>
         )}
 
@@ -73,12 +119,19 @@ export default function WelcomePage() {
             <CardHeader title="Your organizations" />
             <ul>
               {orgs.map((o) => (
-                <li key={o.id} className="border-b border-line last:border-0">
-                  <Link to={`/o/${o.id}`} className="flex items-center justify-between px-4 py-3 hover:bg-surface-2">
-                    <span className="text-sm font-medium">{o.name}</span>
-                    <span className="flex items-center gap-2 text-xs text-ink-3">
-                      {o.role} <ChevronRight className="size-4" />
+                <li key={o.id} className="border-t border-line">
+                  <Link
+                    to={`/o/${o.id}`}
+                    className="group flex items-center gap-3 px-5 py-3 hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
+                  >
+                    <OrgAvatar org={o} className="size-9 text-xs" />
+                    <span className="min-w-0 flex-1 leading-tight">
+                      <span className="block truncate text-sm font-medium">{o.name}</span>
+                      <span className="mt-0.5 block truncate text-[12.5px] text-ink-3">
+                        <span className="capitalize">{o.role}</span> · {o.domains} {o.domains === 1 ? 'domain' : 'domains'}
+                      </span>
                     </span>
+                    <ArrowRight className="size-4 shrink-0 text-ink-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
                   </Link>
                 </li>
               ))}
@@ -90,35 +143,51 @@ export default function WelcomePage() {
           <Card>
             <CardHeader
               title="Create an organization"
-              description="Organizations hold domains, report sources and members."
+              description={orgs.length ? 'For another company or team, with its own domains and members.' : 'Start with your company: you become its owner.'}
             />
             <form
-              className="space-y-3 px-4 py-4"
+              className="flex flex-wrap items-end gap-3 px-5 pb-5"
               onSubmit={(e) => {
                 e.preventDefault()
                 create.mutate()
               }}
             >
-              <Field label="Name">
-                <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Acme Inc." required maxLength={100} />
-              </Field>
-              <Button type="submit" variant="primary" loading={create.isPending}>
-                Create organization
+              <div className="min-w-52 flex-1">
+                <Field label="Name">
+                  <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Acme Corp" required maxLength={100} />
+                </Field>
+              </div>
+              <Button type="submit" variant="primary" loading={create.isPending} disabled={!name.trim()}>
+                <Building2 className="size-4" aria-hidden /> Create
               </Button>
-              {create.error && <ErrorBox error={create.error} />}
+              {create.error && (
+                <div className="w-full">
+                  <ErrorBox error={create.error} />
+                </div>
+              )}
             </form>
           </Card>
         ) : (
           orgs.length === 0 &&
           invitations.length === 0 && (
-            <p className="text-sm text-ink-2">
-              You are not a member of any organization yet. Ask an administrator to invite {user.email}.
-            </p>
+            <Card>
+              <EmptyState icon={<Mail />} title="No organization yet">
+                Ask an administrator of your organization to invite {user.email}. The invitation appears here after you sign in again.
+              </EmptyState>
+            </Card>
           )
         )}
-        <button className="text-sm text-ink-3 hover:text-ink" onClick={() => void auth.signoutRedirect()}>
-          Sign out
-        </button>
+
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pt-2 text-[13px] text-ink-3">
+          <span className="min-w-0 [overflow-wrap:anywhere]">Signed in as {user.email}</span>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 rounded hover:text-ink"
+            onClick={() => void auth.signoutRedirect()}
+          >
+            <LogOut className="size-3.5" aria-hidden /> Sign out
+          </button>
+        </p>
       </div>
     </div>
   )

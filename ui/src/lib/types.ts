@@ -37,11 +37,19 @@ export interface PendingInvitation {
   org_id: string
   org_name: string
   role: Role
+  /** The inviter's email, empty when unknown. */
+  invited_by: string
+  expires_at: string
+}
+
+/** MyOrg is an organization of the user, as /me lists it. */
+export interface MyOrg extends OrgSummary {
+  domains: number
 }
 
 export interface Me {
   user: User
-  orgs: OrgSummary[]
+  orgs: MyOrg[]
   invitations: PendingInvitation[]
   org_creation: boolean
 }

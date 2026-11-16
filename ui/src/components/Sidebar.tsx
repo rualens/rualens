@@ -127,7 +127,7 @@ export function SidebarContent({ collapsed = false, onToggle }: { collapsed?: bo
 }
 
 /** OrgAvatar shows the organization's logo, or its initials. */
-function OrgAvatar({ org, className }: { org?: OrgSummary; className?: string }) {
+export function OrgAvatar({ org, className }: { org?: Pick<OrgSummary, 'name' | 'logo_url'>; className?: string }) {
   const logo = useOrgLogo(org)
   if (logo) {
     return <img src={logo} alt="" className={clsx('size-7 shrink-0 rounded-md border border-line bg-white object-contain p-0.5', className)} />
