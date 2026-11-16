@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, KeyRound, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { toast } from 'sonner'
 
 import { api } from '../lib/api'
 import { fmtDate, fmtRelative } from '../lib/format'
 import { useOrg } from '../lib/hooks'
 import type { APIToken, APITokenCreated } from '../lib/types'
 import { CopyButton } from './CopyButton'
+import { RoleChip, RoleChoice } from './settings/Roles'
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, Field, Input, Modal, Select, Spinner, Table, Td, Th } from './ui'
 
 const docsURL = 'https://github.com/rualens/rualens/blob/main/docs/api-tokens.md'
@@ -19,6 +21,10 @@ const expiryPresets = [
   { value: 'custom', label: 'Custom date…' },
 ]
 
+/** curl is an example request with a token, to the organization's domains. */
+const curl = (orgId: string, token: string) =>
+  `curl -H "Authorization: Bearer ${token}" \\\n  ${location.origin}/api/v1/orgs/${orgId}/domains`
+
 /** APITokens lists the organization's API tokens and creates and revokes them; for admins and owners. */
 export function APITokens() {
   const { orgId, base } = useOrg()
@@ -26,6 +32,7 @@ export function APITokens() {
   const tokens = useQuery({ queryKey: ['api-tokens', orgId], queryFn: () => api.get<APIToken[]>(`${base}/api-tokens`) })
   const revoke = useMutation({
     mutationFn: (id: string) => api.delete(`${base}/api-tokens/${id}`),
+    onSuccess: () => toast.success('Token revoked'),
     onSettled: () => qc.invalidateQueries({ queryKey: ['api-tokens', orgId] }),
   })
   const [creating, setCreating] = useState(false)
@@ -78,7 +85,7 @@ export function APITokens() {
                     <div className="font-mono text-xs text-ink-3">rl_{t.prefix}_…</div>
                   </Td>
                   <Td>
-                    <Badge>{t.role}</Badge>
+                    <RoleChip role={t.role} />
                   </Td>
                   <Td>
                     <div>{fmtDate(t.created_at)}</div>
@@ -94,7 +101,8 @@ export function APITokens() {
                       variant="ghost"
                       aria-label={`Revoke ${t.name}`}
                       onClick={() =>
-                        confirm(`Revoke the token ${t.name}? Scripts using it stop working.`) && revoke.mutate(t.id)
+                        confirm(`Revoke the token ${t.name}? Scripts using it get 401 errors right away. This cannot be undone.`) &&
+                        revoke.mutate(t.id)
                       }
                     >
                       <Trash2 className="size-4" aria-hidden />
@@ -148,9 +156,13 @@ function CreateToken({ onClose }: { onClose: () => void }) {
             <Input readOnly value={value} className="w-full font-mono text-xs" onFocus={(e) => e.target.select()} aria-label="Token" />
             <CopyButton text={value} />
           </div>
-          <p className="text-xs text-ink-3">
-            Send it as a bearer token: <code className="font-mono">Authorization: Bearer {value.slice(0, 16)}…</code>
-          </p>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-ink-3">Send it as a bearer token, for example:</span>
+              <CopyButton text={curl(orgId, value)} />
+            </div>
+            <pre className="overflow-x-auto rounded-md bg-surface-2 p-3 font-mono text-xs whitespace-pre">{curl(orgId, `${value.slice(0, 16)}…`)}</pre>
+          </div>
         </div>
       </Modal>
     )
@@ -181,19 +193,11 @@ function CreateToken({ onClose }: { onClose: () => void }) {
         <Field label="Name" hint="What uses the token, e.g. Nightly export.">
           <Input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} className="w-full" />
         </Field>
-        <Field
-          label="Role"
-          hint={
-            role === 'viewer'
-              ? 'Read reports, senders and statistics.'
-              : 'Also change domains, sources, channels, alert rules and approved senders, and upload reports.'
-          }
-        >
-          <Select value={role} onChange={(e) => setRole(e.target.value as APIToken['role'])} className="w-full">
-            <option value="viewer">viewer</option>
-            <option value="admin">admin</option>
-          </Select>
-        </Field>
+        <div className="space-y-1.5">
+          <span className="text-sm font-medium">Role</span>
+          <RoleChoice value={role} roles={['viewer', 'admin']} onChange={(r) => setRole(r as APIToken['role'])} />
+          <p className="text-xs text-ink-3">Tokens cannot be owners, and cannot manage members, invitations, tokens or the organization itself.</p>
+        </div>
         <Field label="Expires">
           <Select value={expiry} onChange={(e) => setExpiry(e.target.value)} className="w-full">
             {expiryPresets.map((p) => (
@@ -208,9 +212,6 @@ function CreateToken({ onClose }: { onClose: () => void }) {
             <Input type="date" value={date} min={tomorrow} onChange={(e) => setDate(e.target.value)} required className="w-full" />
           </Field>
         )}
-        <p className="text-xs text-ink-3">
-          Tokens cannot manage members, invitations, tokens or the organization itself.
-        </p>
         {create.error && <ErrorBox error={create.error} />}
       </form>
     </Modal>

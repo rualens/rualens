@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
+import { toast } from 'sonner'
 
 import { api } from '../lib/api'
 import { fmtDate, fmtNumber } from '../lib/format'
@@ -8,6 +9,7 @@ import { useOrg } from '../lib/hooks'
 import { retentionLabel, retentionOptions, shortened, type RetentionKey } from '../lib/retention'
 import type { PrivacyStatus, RetentionSettings, RetentionStatus } from '../lib/types'
 import { Badge, Button, Card, CardHeader, ErrorBox, Select, Spinner } from './ui'
+import { Switch } from './ui/switch'
 
 const kinds: { key: RetentionKey; oldest: keyof RetentionStatus['oldest']; label: string; help: string }[] = [
   {
@@ -55,6 +57,7 @@ function Retention() {
     onSuccess: (st) => {
       qc.setQueryData(['retention', orgId], st)
       setDraft(null)
+      toast.success('Retention saved')
     },
   })
   return (
@@ -63,6 +66,7 @@ function Retention() {
         title="Data retention"
         description="How long RuaLens keeps each kind of data. Older data is deleted every day."
       />
+      {!isOwner && <p className="px-5 pb-3 text-xs text-ink-3">Only owners can change how long data is kept.</p>}
       {q.isPending ? (
         <Spinner />
       ) : q.error ? (
@@ -71,7 +75,7 @@ function Retention() {
         </div>
       ) : (
         <form
-          className="divide-y divide-line"
+          className="divide-y divide-line border-t border-line"
           onSubmit={(e) => {
             e.preventDefault()
             if (!draft) return
@@ -88,7 +92,7 @@ function Retention() {
             const value = (draft ?? q.data)[k.key]
             const oldest = q.data.oldest[k.oldest]
             return (
-              <div key={k.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+              <div key={k.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
                 <div className="min-w-0 flex-1 basis-64">
                   <div className="text-sm font-medium">{k.label}</div>
                   <div className="text-xs text-ink-3">
@@ -117,7 +121,7 @@ function Retention() {
             )
           })}
           {isOwner && (
-            <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-3 px-5 py-3">
               <Button type="submit" loading={save.isPending} disabled={!draft}>
                 Save
               </Button>
@@ -150,7 +154,9 @@ function Privacy() {
     onSuccess: (st) => {
       qc.setQueryData(['privacy', orgId], st)
       void qc.invalidateQueries({ queryKey: ['forensic', orgId] })
+      toast.success(st.forensic_redaction ? 'Redaction turned on' : 'Redaction turned off')
     },
+    onError: (e) => toast.error(e.message),
   })
   const toggle = (on: boolean) => {
     const message = on
@@ -160,7 +166,7 @@ function Privacy() {
   }
   return (
     <Card>
-      <CardHeader title="Privacy" />
+      <CardHeader title="Privacy" description="What failure reports keep about the messages they describe." />
       {q.isPending ? (
         <Spinner />
       ) : q.error ? (
@@ -168,14 +174,14 @@ function Privacy() {
           <ErrorBox error={q.error} />
         </div>
       ) : (
-        <div className="space-y-3 px-4 py-4">
-          <label className="flex items-start gap-3">
-            <input
-              type="checkbox"
-              className="mt-0.5"
+        <div className="space-y-3 px-5 pb-5">
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3">
+            <Switch
               checked={q.data.forensic_redaction}
               disabled={!isOwner || save.isPending}
-              onChange={(e) => toggle(e.target.checked)}
+              onCheckedChange={toggle}
+              aria-label="Redact personal data in failure reports"
+              className="mt-0.5"
             />
             <span>
               <span className="block text-sm font-medium">Redact personal data in failure reports</span>
@@ -185,7 +191,7 @@ function Privacy() {
                 domains, IPs and authentication results needed to fix failures stay.
               </span>
             </span>
-          </label>
+          </div>
           {q.data.forensic_redaction ? (
             q.data.unredacted_reports > 0 ? (
               <Badge tone="info">

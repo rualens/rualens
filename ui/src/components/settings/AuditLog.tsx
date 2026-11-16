@@ -1,21 +1,22 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ChevronDown, ChevronRight, History, KeyRound, User } from 'lucide-react'
+import { ChevronDown, ChevronRight, History, KeyRound, User } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 
-import { DataTable, ListToolbar } from '../components/DataTable'
-import { Badge, Button, Card, EmptyState, ErrorBox, Input, PageHeader, Select, Spinner } from '../components/ui'
-import { api, qs } from '../lib/api'
-import { auditActionLabel, auditActionTone, auditGroups, auditTarget } from '../lib/audit'
-import { fmtDateTime } from '../lib/format'
-import { useOrg } from '../lib/hooks'
-import { columnHelper } from '../lib/table'
-import type { APIToken, AuditEvent, AuditPage, Invitation, Member } from '../lib/types'
+import { DataTable, ListToolbar } from '../DataTable'
+import { Badge, Button, Card, EmptyState, ErrorBox, Input, Select, Spinner } from '../ui'
+import { api, qs } from '../../lib/api'
+import { auditActionLabel, auditActionTone, auditGroups, auditTarget } from '../../lib/audit'
+import { fmtDateTime } from '../../lib/format'
+import { useOrg } from '../../lib/hooks'
+import { columnHelper } from '../../lib/table'
+import type { APIToken, AuditEvent, AuditPage, Invitation, Member } from '../../lib/types'
 
 const pageSize = 50
 const col = columnHelper<AuditEvent>()
 
-export default function AuditLogPage() {
+/** AuditLog lists who changed what in the organization, for admins and owners. */
+export function AuditLog() {
   const { orgId, base, canAdmin } = useOrg()
   const [params, setParams] = useSearchParams()
   const filters = {
@@ -110,17 +111,9 @@ export default function AuditLogPage() {
     return () => io.disconnect()
   }, [hasNextPage, isFetchingNextPage, fetchNextPage])
 
-  const back = (
-    <Link to={`/o/${orgId}/settings`}>
-      <Button>
-        <ArrowLeft className="size-4" aria-hidden /> Settings
-      </Button>
-    </Link>
-  )
   if (!canAdmin) {
     return (
       <>
-        <PageHeader title="Audit log" actions={back} />
         <Card>
           <EmptyState icon={<History />} title="Only admins and owners can see the audit log" />
         </Card>
@@ -129,7 +122,6 @@ export default function AuditLogPage() {
   }
   return (
     <>
-      <PageHeader title="Audit log" description="Who changed what in this organization." actions={back} />
       <ListToolbar active={Object.values(filters).filter(Boolean).length} onReset={() => setParams({}, { replace: true })}>
         <ActorSelect value={filters.actor} onChange={(v) => setFilter('actor', v)} />
         <Select aria-label="Action" value={filters.action} onChange={(e) => setFilter('action', e.target.value)} className="max-w-56">

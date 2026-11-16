@@ -6,7 +6,6 @@ import { Layout } from './components/Layout'
 import { ErrorBox, Spinner } from './components/ui'
 import { useMe } from './lib/hooks'
 import AlertsPage from './pages/Alerts'
-import AuditLogPage from './pages/AuditLog'
 import DashboardPage from './pages/Dashboard'
 import DomainDetailPage from './pages/DomainDetail'
 import DomainsPage from './pages/Domains'
@@ -63,8 +62,8 @@ export default function App() {
         <Route path="senders" element={<SendersPage />} />
         <Route path="sources" element={<SourcesPage />} />
         <Route path="upload" element={<Navigate to="../reports?import=1" relative="path" replace />} />
-        <Route path="settings" element={<SettingsPage />} />
-        <Route path="settings/audit-log" element={<AuditLogPage />} />
+        <Route path="settings/audit-log" element={<AuditLogRedirect />} />
+        <Route path="settings/:section?" element={<SettingsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
@@ -87,4 +86,10 @@ function Home() {
   const org = me.data.orgs.find((o) => o.id === last) ?? me.data.orgs[0]
   if (!org || me.data.invitations.length > 0) return <Navigate to="/welcome" replace />
   return <Navigate to={`/o/${org.id}`} replace />
+}
+
+/** AuditLogRedirect keeps old links to the audit log page, with their filters, working. */
+function AuditLogRedirect() {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: '../audit', search }} relative="path" replace />
 }

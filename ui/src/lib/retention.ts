@@ -2,7 +2,7 @@ import type { RetentionSettings } from './types'
 
 export type RetentionKey = keyof RetentionSettings
 
-const presets = [30, 90, 180, 365, 730, 1095, 1825]
+const presets = [30, 60, 90, 180, 365, 730, 1095, 1825, 3650]
 const rawPresets = [7, 30, 90, 180, 365]
 
 /** retentionOptions lists the choices for a setting, null meaning forever, with the current value when custom. */
