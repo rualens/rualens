@@ -79,6 +79,11 @@ export const api = {
     const res = await request('POST', path, form)
     return res.json()
   },
+  /** putFile sends a file as the request body, with its media type. */
+  putFile: async <T>(path: string, file: File): Promise<T> =>
+    (await request('PUT', path, file, { 'Content-Type': file.type || 'application/octet-stream' })).json(),
+  /** blob fetches a binary body, such as an image that needs the access token. */
+  blob: async (path: string) => (await request('GET', path)).blob(),
   /** text fetches a text body, such as an original report. */
   text: async (path: string) => (await request('GET', path)).text(),
   download: async (path: string, fallbackName: string) => {

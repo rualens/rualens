@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Navigate, Outlet } from 'react-router'
 
 import { useOpenAlertCount } from '../lib/alerts'
+import { useBrandColor } from '../lib/brand'
 import { useMe, useOrg } from '../lib/hooks'
 import { useOnNavigate } from '../lib/navigation'
 import { openSearch } from '../lib/search'
@@ -33,6 +34,7 @@ export function Layout() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(storedCollapsed)
   const openAlerts = useOpenAlertCount()
+  useBrandColor(org?.brand_color)
   useOnNavigate(() => setMenuOpen(false))
   useEffect(() => {
     if (org) localStorage.setItem('rualens.org', org.id)

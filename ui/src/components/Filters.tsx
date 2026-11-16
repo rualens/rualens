@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 
 import { periodPresets, rangeLabel } from '../lib/filters'
 import { isoDay } from '../lib/format'
-import { useDomains, useFilters } from '../lib/hooks'
+import { useDomains, useFilters, useOrg } from '../lib/hooks'
 import { Button, Input } from './ui'
 import { Checkbox } from './ui/checkbox'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
@@ -177,7 +177,7 @@ function PeriodPicker({ from, to, current, onDone }: { from: string; to: string;
 const monthFmt = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const weekdayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'narrow', timeZone: 'UTC' })
 
-/** Calendar shows one month (Monday first) and highlights the selected range. */
+/** Calendar shows one month, from the organization's first day of the week, and highlights the selected range. */
 function Calendar({
   month,
   onMonth,
@@ -193,16 +193,18 @@ function Calendar({
 }) {
   const [y, m] = month.split('-').map(Number)
   const first = new Date(Date.UTC(y, m - 1, 1))
+  // Days to go back from the 1st to the first day of the week: Sunday is 0, Monday 1.
+  const weekStart = useOrg().org?.week_start === 'sunday' ? 0 : 1
   const shift = (n: number) => onMonth(isoDay(new Date(Date.UTC(y, m - 1 + n, 1))).slice(0, 7))
   const days = useMemo(() => {
     const start = new Date(Date.UTC(y, m - 1, 1))
-    start.setUTCDate(1 - ((start.getUTCDay() + 6) % 7))
+    start.setUTCDate(1 - ((start.getUTCDay() - weekStart + 7) % 7))
     return Array.from({ length: 42 }, (_, i) => {
       const d = new Date(start)
       d.setUTCDate(start.getUTCDate() + i)
       return d
     })
-  }, [y, m])
+  }, [y, m, weekStart])
   const [a, b] = range
   const end = b ?? a
   return (

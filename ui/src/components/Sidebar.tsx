@@ -17,11 +17,13 @@ import { useAuth } from 'react-oidc-context'
 import { NavLink, useLocation, useNavigate } from 'react-router'
 
 import { useOpenAlertCount } from '../lib/alerts'
+import { useOrgLogo } from '../lib/brand'
 import { globalFilterParams } from '../lib/filters'
 import { useDomains, useMe, useOrg } from '../lib/hooks'
 import { docsUrl, languages, nav, orgPath, type NavItem } from '../lib/nav'
 import { openSearch } from '../lib/search'
 import { setThemePref, useThemePref, type ThemePref } from '../lib/theme'
+import type { OrgSummary } from '../lib/types'
 import { CountBadge, Dropdown, MenuItem, MenuLabel, MenuSeparator } from './ui'
 
 const groups: (NavItem['group'] | undefined)[] = [undefined, 'Reports', 'Inventory', 'Setup']
@@ -124,7 +126,13 @@ export function SidebarContent({ collapsed = false, onToggle }: { collapsed?: bo
   )
 }
 
-function OrgAvatar({ name, className }: { name: string; className?: string }) {
+/** OrgAvatar shows the organization's logo, or its initials. */
+function OrgAvatar({ org, className }: { org?: OrgSummary; className?: string }) {
+  const logo = useOrgLogo(org)
+  if (logo) {
+    return <img src={logo} alt="" className={clsx('size-7 shrink-0 rounded-md border border-line bg-white object-contain p-0.5', className)} />
+  }
+  const name = org?.name ?? ''
   return (
     <span
       className={clsx(
@@ -157,7 +165,7 @@ function OrgSwitcher({ collapsed }: { collapsed: boolean }) {
       )}
       trigger={
         <>
-          <OrgAvatar name={org?.name ?? ''} />
+          <OrgAvatar org={org} />
           {!collapsed && (
             <>
               <span className="min-w-0 flex-1 leading-tight">

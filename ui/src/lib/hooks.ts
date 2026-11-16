@@ -3,7 +3,7 @@ import { createContext, useContext } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 
 import { api } from './api'
-import { defaultPeriod, parsePeriod } from './filters'
+import { defaultPeriod as fallbackPeriod, parsePeriod } from './filters'
 import type { Domain, Me, PublicConfig, Role } from './types'
 
 export const ConfigContext = createContext<PublicConfig | null>(null)
@@ -40,7 +40,9 @@ export function useOrg() {
  */
 export function useFilters() {
   const [params, setParams] = useSearchParams()
-  const period = parsePeriod(params)
+  // The organization's default period applies when the URL names none.
+  const defaultPeriod = useOrg().org?.default_period ?? fallbackPeriod
+  const period = parsePeriod(params, defaultPeriod)
   const domainIds = params.getAll('domain').filter(Boolean)
   const update = (next: { period?: string; from?: string; to?: string; domains?: string[]; domain?: string }) => {
     const p = new URLSearchParams(params)

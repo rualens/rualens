@@ -47,11 +47,11 @@ export interface Period {
  * parsePeriod reads the period from the URL: `period` names a preset, `from` and `to` a custom range.
  * `days=N`, used by older links, still selects the last N days.
  */
-export function parsePeriod(params: URLSearchParams): Period {
+export function parsePeriod(params: URLSearchParams, fallback = defaultPeriod): Period {
   const from = params.get('from')
   const to = params.get('to')
   if (isDay(from) && isDay(to) && from <= to) return { key: 'custom', from, to, label: rangeLabel(from, to) }
-  const key = params.get('period') ?? params.get('days') ?? defaultPeriod
+  const key = params.get('period') ?? params.get('days') ?? fallback
   const preset = periodPresets.find((p) => p.key === key)
   if (preset) {
     const [f, t] = preset.range()
