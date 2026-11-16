@@ -65,22 +65,32 @@ type pendingInvitation struct {
 	OrgID   uuid.UUID `json:"org_id"`
 	OrgName string    `json:"org_name"`
 	Role    string    `json:"role"`
+	// InvitedBy is the inviter's email, empty when unknown.
+	InvitedBy string    `json:"invited_by"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// myOrg is an organization of the caller, with how many domains it has.
+type myOrg struct {
+	orgSummary
+	Domains int `json:"domains"`
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	u := auth.UserFrom(ctx)
 
-	orgs, err := collect(ctx, s, func(row pgx.Rows) (orgSummary, error) {
+	orgs, err := collect(ctx, s, func(row pgx.Rows) (myOrg, error) {
 		var (
-			o           orgSummary
+			o           myOrg
 			color       *string
 			logoUpdated *time.Time
 		)
-		err := row.Scan(&o.ID, &o.Name, &o.Role, &color, &logoUpdated, &o.DefaultPeriod, &o.WeekStart)
+		err := row.Scan(&o.ID, &o.Name, &o.Role, &color, &logoUpdated, &o.DefaultPeriod, &o.WeekStart, &o.Domains)
 		o.scan(o.ID, color, logoUpdated)
 		return o, err
-	}, `SELECT o.id, o.name, m.role, `+brandingColumns+` FROM memberships m JOIN organizations o ON o.id = m.org_id
+	}, `SELECT o.id, o.name, m.role, `+brandingColumns+`, (SELECT count(*) FROM domains d WHERE d.org_id = o.id)
+		FROM memberships m JOIN organizations o ON o.id = m.org_id
 		WHERE m.user_id = $1 ORDER BY o.name`, u.ID)
 	if err != nil {
 		return err
@@ -91,8 +101,9 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) error {
 	if u.EmailVerified && u.Email != "" {
 		invitations, err = collect(ctx, s, func(row pgx.Rows) (pendingInvitation, error) {
 			var i pendingInvitation
-			return i, row.Scan(&i.ID, &i.OrgID, &i.OrgName, &i.Role)
-		}, `SELECT i.id, o.id, o.name, i.role FROM invitations i JOIN organizations o ON o.id = i.org_id
+			return i, row.Scan(&i.ID, &i.OrgID, &i.OrgName, &i.Role, &i.InvitedBy, &i.ExpiresAt)
+		}, `SELECT i.id, o.id, o.name, i.role, coalesce(u.email, ''), i.expires_at
+			FROM invitations i JOIN organizations o ON o.id = i.org_id LEFT JOIN users u ON u.id = i.invited_by
 			WHERE i.email = $1 AND i.expires_at > now() AND NOT EXISTS (
 				SELECT 1 FROM memberships m WHERE m.org_id = i.org_id AND m.user_id = $2)
 			ORDER BY i.created_at`, u.Email, u.ID)

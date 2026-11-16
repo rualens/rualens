@@ -146,12 +146,15 @@ func TestOrgBranding(t *testing.T) {
 		t.Errorf("png served as %s", rec.Header().Get("Content-Type"))
 	}
 
-	// /me carries the branding for the organization switcher.
+	// /me carries the branding for the organization switcher, and the number of domains.
+	if _, err := pool.Exec(context.Background(), `INSERT INTO domains (org_id, name) VALUES ($1, 'a.example'), ($1, 'b.example')`, orgID); err != nil {
+		t.Fatal(err)
+	}
 	var me struct {
-		Orgs []orgSummary `json:"orgs"`
+		Orgs []myOrg `json:"orgs"`
 	}
 	if code, body := doJSON(t, h, viewer, http.MethodGet, "/api/v1/me", ``, &me); code != http.StatusOK || len(me.Orgs) != 1 ||
-		me.Orgs[0].BrandColor == nil || me.Orgs[0].LogoURL == nil {
+		me.Orgs[0].BrandColor == nil || me.Orgs[0].LogoURL == nil || me.Orgs[0].Domains != 2 {
 		t.Errorf("me: %d %s", code, body)
 	}
 

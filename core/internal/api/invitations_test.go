@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -203,8 +204,17 @@ func TestInvitationExpiry(t *testing.T) {
 	if renewed := invitations().Invitations[0]; renewed.ID != inv.ID || time.Until(renewed.ExpiresAt) < invitationTTL-time.Minute {
 		t.Errorf("renewed = %+v", renewed)
 	}
-	if _, body := asInvitee(http.MethodGet, "/api/v1/me"); !strings.Contains(body, inv.ID.String()) {
-		t.Errorf("/me does not offer the renewed invitation: %s", body)
+	var me struct {
+		Invitations []struct {
+			ID        uuid.UUID `json:"id"`
+			InvitedBy string    `json:"invited_by"`
+			ExpiresAt time.Time `json:"expires_at"`
+		} `json:"invitations"`
+	}
+	if code, body := asInvitee(http.MethodGet, "/api/v1/me"); code != http.StatusOK || json.Unmarshal([]byte(body), &me) != nil ||
+		len(me.Invitations) != 1 || me.Invitations[0].ID != inv.ID || me.Invitations[0].InvitedBy != "admin@example.com" ||
+		time.Until(me.Invitations[0].ExpiresAt) < invitationTTL-time.Minute {
+		t.Errorf("/me does not offer the renewed invitation with its inviter and expiry: %s", body)
 	}
 	if code, body := asInvitee(http.MethodPost, "/api/v1/invitations/"+inv.ID.String()+"/accept"); code/100 != 2 {
 		t.Errorf("accept renewed: %d %s", code, body)
