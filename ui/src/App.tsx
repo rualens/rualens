@@ -19,7 +19,6 @@ import SettingsPage from './pages/Settings'
 import SourcesPage from './pages/Sources'
 import TLSPage from './pages/TLS'
 import TLSReportDetailPage from './pages/TLSReportDetail'
-import UploadPage from './pages/Upload'
 import WelcomePage from './pages/Welcome'
 
 export default function App() {
@@ -63,7 +62,7 @@ export default function App() {
         <Route path="domains/:domainId" element={<DomainDetailPage />} />
         <Route path="senders" element={<SendersPage />} />
         <Route path="sources" element={<SourcesPage />} />
-        <Route path="upload" element={<UploadPage />} />
+        <Route path="upload" element={<Navigate to="../reports?import=1" relative="path" replace />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="settings/audit-log" element={<AuditLogPage />} />
       </Route>

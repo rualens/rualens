@@ -8,7 +8,6 @@ import {
   ScrollText,
   Send,
   Settings,
-  Upload,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -23,8 +22,6 @@ export interface NavItem {
   group?: 'Reports' | 'Inventory' | 'Setup'
   /** Uses the global period and domain filters, so links to it carry them. */
   filtered?: boolean
-  /** Reached through search only, not the sidebar. */
-  searchOnly?: boolean
   admin?: boolean
 }
 
@@ -38,7 +35,6 @@ export const nav: NavItem[] = [
   { to: 'senders', filtered: true, label: 'Senders', icon: Send, group: 'Inventory' },
   { to: 'sources', label: 'Sources', icon: Inbox, group: 'Setup' },
   { to: 'settings', label: 'Settings', icon: Settings, group: 'Setup' },
-  { to: 'upload', label: 'Upload reports', icon: Upload, searchOnly: true, admin: true },
 ]
 
 export const orgPath = (orgId: string, to: string) => `/o/${orgId}${to ? `/${to}` : ''}`

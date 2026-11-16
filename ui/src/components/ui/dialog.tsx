@@ -48,7 +48,7 @@ export function DialogHeader({ title, description }: { title: string; descriptio
           <DialogPrimitive.Description className="sr-only">{title}</DialogPrimitive.Description>
         )}
       </div>
-      <DialogPrimitive.Close className="grid size-8 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-surface-2 hover:text-ink pointer-coarse:size-11" aria-label="Close">
+      <DialogPrimitive.Close className="grid size-8 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:size-11" aria-label="Close">
         <XIcon className="size-4" />
       </DialogPrimitive.Close>
     </div>

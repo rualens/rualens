@@ -1,15 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
-import { ScrollText } from 'lucide-react'
+import { ScrollText, Upload } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import { DataTable, ListToolbar, SearchInput, Truncate } from '../components/DataTable'
 import { Filters } from '../components/Filters'
-import { Badge, Card, EmptyState, ErrorBox, PageHeader, Pagination, RateBar, Spinner } from '../components/ui'
+import { Badge, Button, Card, EmptyState, ErrorBox, PageHeader, Pagination, RateBar, Spinner } from '../components/ui'
 import { api, qs } from '../lib/api'
 import { useExportCSV } from '../lib/export'
 import { fmtDate, fmtNumber, fmtPercent, policyTone, ratio } from '../lib/format'
 import { useFilters, useOrg } from '../lib/hooks'
+import { useDialogParam } from '../lib/navigation'
 import { columnHelper } from '../lib/table'
 import type { Page, ReportSummary } from '../lib/types'
 
@@ -17,7 +18,8 @@ const col = columnHelper<ReportSummary>()
 const noReports: ReportSummary[] = []
 
 export default function ReportsPage() {
-  const { orgId, base } = useOrg()
+  const { orgId, base, canAdmin } = useOrg()
+  const importDialog = useDialogParam('import')
   const f = useFilters()
   const [params, setParams] = useSearchParams()
   const offset = Number(params.get('offset') ?? 0)
@@ -80,7 +82,18 @@ export default function ReportsPage() {
 
   return (
     <>
-      <PageHeader title="Aggregate reports" description="Daily summaries sent by receivers (rua)." secondary={[exportCSV]} />
+      <PageHeader
+        title="Aggregate reports"
+        description="Daily summaries sent by receivers (rua)."
+        secondary={[exportCSV]}
+        actions={
+          canAdmin && (
+            <Button onClick={() => importDialog.open()}>
+              <Upload aria-hidden /> Import reports
+            </Button>
+          )
+        }
+      />
       <ListToolbar
         active={f.active + (params.get('reporter') ? 1 : 0)}
         onReset={() => {

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, ChevronDown, Inbox, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Inbox, Pencil, Plus, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
@@ -24,6 +24,7 @@ import {
 import { api } from '../lib/api'
 import { fmtRelative } from '../lib/format'
 import { useConfig, useOrg } from '../lib/hooks'
+import { useDialogParam } from '../lib/navigation'
 import { sourceKindLabels, startOAuth } from '../lib/sources'
 import type { GmailConfig, GmailSource, GraphConfig, GraphSource, IMAPConfig, IMAPSource, Source } from '../lib/types'
 
@@ -32,7 +33,12 @@ type Editing = Source | { new: Source['kind'] }
 export default function SourcesPage() {
   const { orgId, base, canAdmin } = useOrg()
   const kinds = useConfig().features.source_kinds as Source['kind'][]
-  const [editing, setEditing] = useState<Editing | null>(null)
+  const [editingState, setEditing] = useState<Editing | null>(null)
+  // The command palette links here with ?add=<kind>.
+  const addParam = useDialogParam('add')
+  const importDialog = useDialogParam('import')
+  const addKind = kinds.find((k) => k === addParam.value)
+  const editing = editingState ?? (canAdmin && addKind ? { new: addKind } : null)
   const sources = useQuery({
     queryKey: ['sources', orgId],
     queryFn: () => api.get<Source[]>(`${base}/sources`),
@@ -46,37 +52,43 @@ export default function SourcesPage() {
         title="Sources"
         description="Mailboxes that receive your DMARC reports. They are checked periodically for new reports."
         actions={
-          canAdmin &&
-          (kinds.length > 1 ? (
-            <Dropdown
-              label="Add source"
-              align="end"
-              triggerClassName="h-9 bg-accent px-3.5 font-medium text-accent-ink hover:opacity-85"
-              trigger={
-                <>
-                  <Plus className="size-4" /> Add source <ChevronDown className="size-4" />
-                </>
-              }
-            >
-              {(close) =>
-                kinds.map((k) => (
-                  <MenuItem
-                    key={k}
-                    onClick={() => {
-                      close()
-                      setEditing({ new: k })
-                    }}
-                  >
-                    {sourceKindLabels[k]}
-                  </MenuItem>
-                ))
-              }
-            </Dropdown>
-          ) : (
-            <Button variant="primary" onClick={() => setEditing({ new: 'imap' })}>
-              <Plus className="size-4" /> Add IMAP mailbox
-            </Button>
-          ))
+          canAdmin && (
+            <>
+              <Button onClick={() => importDialog.open()}>
+                <Upload aria-hidden /> Import files
+              </Button>
+              {kinds.length > 1 ? (
+                <Dropdown
+                  label="Add source"
+                  align="end"
+                  triggerClassName="h-9 bg-accent px-3.5 font-medium text-accent-ink hover:opacity-85"
+                  trigger={
+                    <>
+                      <Plus className="size-4" /> Add source <ChevronDown className="size-4" />
+                    </>
+                  }
+                >
+                  {(close) =>
+                    kinds.map((k) => (
+                      <MenuItem
+                        key={k}
+                        onClick={() => {
+                          close()
+                          setEditing({ new: k })
+                        }}
+                      >
+                        {sourceKindLabels[k]}
+                      </MenuItem>
+                    ))
+                  }
+                </Dropdown>
+              ) : (
+                <Button variant="primary" onClick={() => setEditing({ new: 'imap' })}>
+                  <Plus className="size-4" /> Add IMAP mailbox
+                </Button>
+              )}
+            </>
+          )
         }
       />
       <OAuthResult />
@@ -108,7 +120,15 @@ export default function SourcesPage() {
           </Table>
         )}
       </Card>
-      {editing && <SourceModal editing={editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <SourceModal
+          editing={editing}
+          onClose={() => {
+            setEditing(null)
+            if (addParam.isOpen) addParam.close()
+          }}
+        />
+      )}
     </>
   )
 }

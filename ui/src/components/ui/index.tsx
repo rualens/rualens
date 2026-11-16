@@ -450,6 +450,7 @@ export function Modal({
   children,
   footer,
   wide,
+  closeOnNavigate = true,
 }: {
   open: boolean
   title: string
@@ -458,8 +459,10 @@ export function Modal({
   children: ReactNode
   footer?: ReactNode
   wide?: 'md' | 'lg' | 'xl'
+  /** False for dialogs driven by a URL parameter, which the navigation itself opens and closes. */
+  closeOnNavigate?: boolean
 }) {
-  useOnNavigate(() => open && onClose())
+  useOnNavigate(() => closeOnNavigate && open && onClose())
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent wide={wide}>

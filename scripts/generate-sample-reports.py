@@ -2,7 +2,7 @@
 """Generate synthetic DMARC aggregate reports for demos and development.
 
 Writes a zip archive with one report per receiver, domain and day, which can
-be uploaded on the Upload page. Only reserved example domains and
+be imported with the Import reports dialog. Only reserved example domains and
 documentation IP ranges (RFC 5737 / RFC 3849) are used.
 
     scripts/generate-sample-reports.py --days 60 --out sample-reports.zip

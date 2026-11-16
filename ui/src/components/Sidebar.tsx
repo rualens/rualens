@@ -88,7 +88,7 @@ export function SidebarContent({ collapsed = false, onToggle }: { collapsed?: bo
           <div key={g ?? 'top'} className="flex flex-col gap-px">
             {g && !collapsed && <div className="px-2.5 pb-1.5 text-[11px] font-medium tracking-[0.06em] text-ink-3 uppercase">{g}</div>}
             {nav
-              .filter((n) => n.group === g && !n.searchOnly && (!n.admin || canAdmin))
+              .filter((n) => n.group === g && (!n.admin || canAdmin))
               .map((n) => (
                 <NavLink
                   key={n.label}

@@ -8,6 +8,7 @@ import { Button, Card, EmptyState, ErrorBox, Field, Input, Modal, PageHeader, Ra
 import { api } from '../lib/api'
 import { fmtNumber, fmtPercent, fmtRelative, ratio } from '../lib/format'
 import { useDomains, useOrg } from '../lib/hooks'
+import { useDialogParam } from '../lib/navigation'
 import { columnHelper } from '../lib/table'
 import type { Domain } from '../lib/types'
 
@@ -22,7 +23,7 @@ const sortOptions = [
 export default function DomainsPage() {
   const { orgId, canAdmin } = useOrg()
   const domains = useDomains()
-  const [adding, setAdding] = useState(false)
+  const addDialog = useDialogParam('add')
   const [search, setSearch] = useState('')
   const [sorting, setSorting] = useState(sortOptions[0].sorting)
 
@@ -81,7 +82,7 @@ export default function DomainsPage() {
         description="Domains are added automatically when reports for them arrive. Add them ahead of time to check their DNS. Open a domain for its records and trends."
         actions={
           canAdmin && (
-            <Button variant="primary" onClick={() => setAdding(true)}>
+            <Button variant="primary" onClick={() => addDialog.open()}>
               <Plus /> Add domain
             </Button>
           )
@@ -105,7 +106,7 @@ export default function DomainsPage() {
             title="No domains yet"
             action={
               canAdmin && (
-                <Button variant="primary" onClick={() => setAdding(true)}>
+                <Button variant="primary" onClick={() => addDialog.open()}>
                   <Plus /> Add domain
                 </Button>
               )
@@ -125,7 +126,7 @@ export default function DomainsPage() {
           />
         )}
       </Card>
-      <AddDomainModal open={adding} onClose={() => setAdding(false)} />
+      <AddDomainModal open={addDialog.isOpen && canAdmin} onClose={addDialog.close} />
     </>
   )
 }
@@ -170,6 +171,7 @@ function AddDomainModal({ open, onClose }: { open: boolean; onClose: () => void 
     <Modal
       open={open}
       onClose={onClose}
+      closeOnNavigate={false}
       title="Add domain"
       footer={
         <>

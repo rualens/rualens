@@ -10,11 +10,13 @@ import { Button, Card, CardHeader, EmptyState, ErrorBox, PageHeader, RateBar, Sp
 import { api, qs } from '../lib/api'
 import { fmtCompact, fmtNumber, fmtPercent, ratio } from '../lib/format'
 import { useFilters, useOrg } from '../lib/hooks'
+import { useDialogParam } from '../lib/navigation'
 import type { DomainStat, Page, SourceStat, StatsSummary, TimeseriesPoint } from '../lib/types'
 
 export default function DashboardPage() {
   const { orgId, base, canAdmin } = useOrg()
   const f = useFilters()
+  const importDialog = useDialogParam('import')
   const q = qs(f.query)
   const location = useLocation()
 
@@ -36,15 +38,13 @@ export default function DashboardPage() {
       ) : summary.data && summary.data.messages === 0 ? (
         <Card>
           <EmptyState icon={<BarChart3 className="size-8" />} title="No report data in this period">
-            Reports appear here once a source collects them, or after you upload report files.
+            Reports appear here once a source collects them, or after you import report files.
             {canAdmin && (
               <div className="mt-4 flex justify-center gap-2">
                 <Link to={`/o/${orgId}/sources`}>
                   <Button variant="primary">Add a source</Button>
                 </Link>
-                <Link to={`/o/${orgId}/upload`}>
-                  <Button>Upload reports</Button>
-                </Link>
+                <Button onClick={() => importDialog.open()}>Import reports</Button>
               </div>
             )}
           </EmptyState>

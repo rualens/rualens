@@ -54,7 +54,7 @@ export default function SendersPage() {
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [approving, setApproving] = useState<ApproveTarget | null>(null)
   const [managing, setManaging] = useState(false)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(() => new URLSearchParams(location.search).get('q') ?? '')
   const [sorting, setSorting] = useState(sortOptions[0].sorting)
   const exportCSV = useExportCSV(`${base}/senders`, q, 'senders')
 

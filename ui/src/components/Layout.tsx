@@ -7,7 +7,8 @@ import { useOpenAlertCount } from '../lib/alerts'
 import { useMe, useOrg } from '../lib/hooks'
 import { useOnNavigate } from '../lib/navigation'
 import { openSearch } from '../lib/search'
-import { Search } from './Search'
+import { CommandPalette } from './CommandPalette'
+import { ImportDialog } from './ImportDialog'
 import { SidebarContent, UserMenu } from './Sidebar'
 import { Sheet, SheetContent, SheetTitle } from './ui/sheet'
 import { CountBadge, ErrorBox, Spinner } from './ui'
@@ -97,7 +98,8 @@ export function Layout() {
           <Outlet />
         </main>
       </div>
-      <Search />
+      <CommandPalette />
+      <ImportDialog />
     </div>
   )
 }
