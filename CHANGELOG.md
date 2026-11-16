@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Sources return the account a Microsoft 365 or Gmail mailbox was connected as, and how many reports each source imported. Microsoft 365 sources now also ask for the User.Read permission, to read the signed-in account; existing sources show it after a reconnect.
 - IMAP folder paths can be separated by `/` on every server, also those whose folders are separated by `.`, such as `INBOX/DMARC/Processed`.
 - Organizations have a default period for their pages and a first day of the week, set with `PATCH /orgs/{orgID}` (`default_period`, `week_start`).
+- Invitations expire after 7 days; inviting the same address again or resending the email renews them. The member list shows who sent each invitation and when it expires, and the invitation email says how long it is valid.
 
 ### Changed
 

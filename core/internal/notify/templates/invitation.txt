@@ -1,6 +1,6 @@
 {{define "subject"}}{{with .Data.Inviter}}{{.}} invited you{{else}}You are invited{{end}} to {{.Data.Org}} on RuaLens{{end}}
 {{define "content"}}{{with .Data.Inviter}}{{.}} invited you{{else}}You have been invited{{end}} to join the {{.Data.Org}} organization on RuaLens with the {{.Data.Role}} role.
 
-To accept or decline, sign in at {{.PublicURL}} with this email address ({{.Data.Email}}). The invitation is shown after signing in.
+To accept or decline, sign in at {{.PublicURL}} with this email address ({{.Data.Email}}). The invitation is shown after signing in and expires in {{.Data.Days}} days.
 
 If you were not expecting this invitation, you can ignore this email.{{end}}

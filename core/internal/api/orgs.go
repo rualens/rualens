@@ -93,7 +93,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) error {
 			var i pendingInvitation
 			return i, row.Scan(&i.ID, &i.OrgID, &i.OrgName, &i.Role)
 		}, `SELECT i.id, o.id, o.name, i.role FROM invitations i JOIN organizations o ON o.id = i.org_id
-			WHERE i.email = $1 AND NOT EXISTS (
+			WHERE i.email = $1 AND i.expires_at > now() AND NOT EXISTS (
 				SELECT 1 FROM memberships m WHERE m.org_id = i.org_id AND m.user_id = $2)
 			ORDER BY i.created_at`, u.Email, u.ID)
 		if err != nil {
@@ -314,7 +314,15 @@ type invitation struct {
 	Email     string    `json:"email"`
 	Role      string    `json:"role"`
 	CreatedAt time.Time `json:"created_at"`
+	// ExpiresAt is when the invitation can no longer be accepted, unless it
+	// is renewed.
+	ExpiresAt time.Time `json:"expires_at"`
+	// InvitedBy is the email of the member who sent it, empty when unknown.
+	InvitedBy string `json:"invited_by"`
 }
+
+// invitationTTL is how long an invitation can be accepted after it is sent.
+const invitationTTL = 7 * 24 * time.Hour
 
 func (s *Server) listMembers(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
@@ -329,8 +337,10 @@ func (s *Server) listMembers(w http.ResponseWriter, r *http.Request) error {
 	}
 	invitations, err := collect(ctx, s, func(row pgx.Rows) (invitation, error) {
 		var i invitation
-		return i, row.Scan(&i.ID, &i.Email, &i.Role, &i.CreatedAt)
-	}, `SELECT id, email, role, created_at FROM invitations WHERE org_id = $1 ORDER BY created_at`, orgID)
+		return i, row.Scan(&i.ID, &i.Email, &i.Role, &i.CreatedAt, &i.ExpiresAt, &i.InvitedBy)
+	}, `SELECT i.id, i.email, i.role, i.created_at, i.expires_at, coalesce(u.email, '')
+		FROM invitations i LEFT JOIN users u ON u.id = i.invited_by
+		WHERE i.org_id = $1 ORDER BY i.created_at`, orgID)
 	if err != nil {
 		return err
 	}
@@ -360,10 +370,11 @@ func (s *Server) createInvitation(w http.ResponseWriter, r *http.Request) error 
 	}
 	var inv invitation
 	err = s.db.QueryRow(ctx, `
-		INSERT INTO invitations (org_id, email, role, invited_by) VALUES ($1, $2, $3, $4)
-		ON CONFLICT (org_id, email) DO UPDATE SET role = EXCLUDED.role
-		RETURNING id, email, role, created_at`,
-		o.ID, addr.Address, in.Role, auth.UserFrom(ctx).ID).Scan(&inv.ID, &inv.Email, &inv.Role, &inv.CreatedAt)
+		INSERT INTO invitations (org_id, email, role, invited_by, expires_at) VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5))
+		ON CONFLICT (org_id, email) DO UPDATE SET role = EXCLUDED.role, invited_by = EXCLUDED.invited_by, expires_at = EXCLUDED.expires_at
+		RETURNING id, email, role, created_at, expires_at, coalesce((SELECT email FROM users WHERE id = $4), '')`,
+		o.ID, addr.Address, in.Role, auth.UserFrom(ctx).ID, invitationTTL.Seconds()).
+		Scan(&inv.ID, &inv.Email, &inv.Role, &inv.CreatedAt, &inv.ExpiresAt, &inv.InvitedBy)
 	if err != nil {
 		return err
 	}
@@ -420,12 +431,12 @@ func (s *Server) sendInvitationEmail(ctx context.Context, orgID, id uuid.UUID) (
 	var email, roleName, orgName string
 	var prev *time.Time
 	err := s.db.QueryRow(ctx, `
-		UPDATE invitations i SET email_sent_at = now()
+		UPDATE invitations i SET email_sent_at = now(), expires_at = now() + make_interval(secs => $4)
 		FROM invitations old JOIN organizations o ON o.id = old.org_id
 		WHERE i.id = $1 AND i.org_id = $2 AND old.id = i.id
 			AND (i.email_sent_at IS NULL OR i.email_sent_at < now() - make_interval(secs => $3))
 		RETURNING old.email_sent_at, i.email, i.role, o.name`,
-		id, orgID, invitationEmailInterval.Seconds()).Scan(&prev, &email, &roleName, &orgName)
+		id, orgID, invitationEmailInterval.Seconds(), invitationTTL.Seconds()).Scan(&prev, &email, &roleName, &orgName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -440,6 +451,7 @@ func (s *Server) sendInvitationEmail(ctx context.Context, orgID, id uuid.UUID) (
 	}
 	msg, err := s.renderer.Render("invitation", []string{email}, map[string]string{
 		"Org": orgName, "Inviter": inviter, "Role": roleName, "Email": email,
+		"Days": strconv.Itoa(int(invitationTTL.Hours() / 24)),
 	})
 	if err == nil {
 		err = s.emails.EnqueueEmail(ctx, msg)
@@ -492,8 +504,9 @@ func (s *Server) resolveInvitation(w http.ResponseWriter, r *http.Request, accep
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		var orgID uuid.UUID
 		var roleName string
-		err := tx.QueryRow(ctx, `DELETE FROM invitations WHERE id = $1 AND email = $2 RETURNING org_id, role`,
-			id, u.Email).Scan(&orgID, &roleName)
+		// An expired invitation can be declined but not accepted.
+		err := tx.QueryRow(ctx, `DELETE FROM invitations WHERE id = $1 AND email = $2 AND (NOT $3 OR expires_at > now())
+			RETURNING org_id, role`, id, u.Email, accept).Scan(&orgID, &roleName)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNotFound
 		}

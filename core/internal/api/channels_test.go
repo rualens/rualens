@@ -106,7 +106,9 @@ func testServer(t *testing.T, pool *pgxpool.Pool, cfg *config.Config, opts ...fu
 				writeError(w, r, errUnauthorized)
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(auth.WithUser(r.Context(), &auth.User{ID: id})))
+			// X-Test-Email signs in with a verified email address.
+			u := &auth.User{ID: id, Email: r.Header.Get("X-Test-Email"), EmailVerified: r.Header.Get("X-Test-Email") != ""}
+			next.ServeHTTP(w, r.WithContext(auth.WithUser(r.Context(), u)))
 		})
 	})
 }

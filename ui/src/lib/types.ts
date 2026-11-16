@@ -87,6 +87,10 @@ export interface Invitation {
   email: string
   role: Role
   created_at: string
+  /** When it can no longer be accepted; inviting again or resending renews it. */
+  expires_at: string
+  /** The email of the member who sent it, empty when unknown. */
+  invited_by: string
 }
 
 export interface Domain {

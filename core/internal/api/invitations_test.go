@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/rualens/rualens/core/internal/config"
@@ -63,7 +66,7 @@ func TestInvitationEmails(t *testing.T) {
 	}
 	msg := q.msgs[0]
 	if msg.To[0] != "Invitee@Example.com" || !strings.Contains(msg.Subject, "test") ||
-		!strings.Contains(msg.Text, "viewer role") || !strings.Contains(msg.Text, "https://dmarc.example.com") {
+		!strings.Contains(msg.Text, "viewer role") || !strings.Contains(msg.Text, "expires in 7 days") || !strings.Contains(msg.Text, "https://dmarc.example.com") {
 		t.Errorf("email = %+v", msg)
 	}
 	resend := base + "/" + inv["id"].(string) + "/resend"
@@ -132,5 +135,78 @@ func TestInvitationEmailsDisabled(t *testing.T) {
 	}
 	if q.count() != 0 {
 		t.Errorf("queued %d emails without SMTP", q.count())
+	}
+}
+
+func TestInvitationExpiry(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	orgID, users := testOrg(t, pool)
+	h := testServer(t, pool, &config.Config{})
+	base := "/api/v1/orgs/" + orgID.String()
+	admin := users["admin"]
+	pool.Exec(ctx, `UPDATE users SET email = 'admin@example.com' WHERE id = $1`, admin)
+	invitee := uuid.New()
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, issuer, subject, email) VALUES ($1, 'test', $2, 'late@example.com')`,
+		invitee, invitee.String()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, invitee) })
+	// asInvitee sends a request as the invited user, with a verified email.
+	asInvitee := func(method, path string) (int, string) {
+		t.Helper()
+		req := httptest.NewRequest(method, path, nil)
+		req.Header.Set("X-Test-User", invitee.String())
+		req.Header.Set("X-Test-Email", "late@example.com")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	type list struct {
+		Invitations []struct {
+			ID        uuid.UUID `json:"id"`
+			ExpiresAt time.Time `json:"expires_at"`
+			InvitedBy string    `json:"invited_by"`
+		} `json:"invitations"`
+	}
+	invitations := func() list {
+		t.Helper()
+		var l list
+		if code, body := doJSON(t, h, admin, http.MethodGet, base+"/members", ``, &l); code != http.StatusOK || len(l.Invitations) != 1 {
+			t.Fatalf("members: %d %s", code, body)
+		}
+		return l
+	}
+
+	if code, _ := do(t, h, admin, http.MethodPost, base+"/invitations", `{"email":"late@example.com","role":"viewer"}`); code != http.StatusCreated {
+		t.Fatalf("invite: %d", code)
+	}
+	inv := invitations().Invitations[0]
+	if d := time.Until(inv.ExpiresAt); d < invitationTTL-time.Minute || d > invitationTTL || inv.InvitedBy != "admin@example.com" {
+		t.Errorf("invitation expires in %v, invited by %q", d, inv.InvitedBy)
+	}
+
+	// Expired: still listed for admins, not offered at sign-in, not accepted.
+	pool.Exec(ctx, `UPDATE invitations SET expires_at = now() - interval '1 minute' WHERE id = $1`, inv.ID)
+	invitations()
+	if _, body := asInvitee(http.MethodGet, "/api/v1/me"); strings.Contains(body, inv.ID.String()) {
+		t.Errorf("/me offers the expired invitation: %s", body)
+	}
+	if code, _ := asInvitee(http.MethodPost, "/api/v1/invitations/"+inv.ID.String()+"/accept"); code != http.StatusNotFound {
+		t.Errorf("accept expired: %d, want 404", code)
+	}
+
+	// Inviting again renews it.
+	if code, _ := do(t, h, admin, http.MethodPost, base+"/invitations", `{"email":"late@example.com","role":"admin"}`); code != http.StatusCreated {
+		t.Fatalf("invite again: %d", code)
+	}
+	if renewed := invitations().Invitations[0]; renewed.ID != inv.ID || time.Until(renewed.ExpiresAt) < invitationTTL-time.Minute {
+		t.Errorf("renewed = %+v", renewed)
+	}
+	if _, body := asInvitee(http.MethodGet, "/api/v1/me"); !strings.Contains(body, inv.ID.String()) {
+		t.Errorf("/me does not offer the renewed invitation: %s", body)
+	}
+	if code, body := asInvitee(http.MethodPost, "/api/v1/invitations/"+inv.ID.String()+"/accept"); code/100 != 2 {
+		t.Errorf("accept renewed: %d %s", code, body)
 	}
 }
