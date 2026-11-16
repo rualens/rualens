@@ -429,10 +429,10 @@ function DomainsPanel({ stats, selected }: { stats: DomainStat[]; selected: stri
 const col = columnHelper<Sender>()
 const maxSenders = 6
 
-/** senderHref opens the Senders page searching for a sender, with the current filters. */
+/** senderHref opens a sender's details on the Senders page, with the current filters. */
 function senderHref(orgId: string, search: string, s: Sender) {
   const p = new URLSearchParams(search)
-  p.set('q', s.key)
+  p.set('sender', s.key)
   return `/o/${orgId}/senders?${p}`
 }
 
@@ -448,7 +448,7 @@ function TopSenders({ senders }: { senders?: Sender[] }) {
           meta: { primary: true },
           cell: ({ row: { original: s } }) => (
             <Link to={href(s)} className="flex max-w-full items-center gap-2.5">
-              <SenderAvatar name={s.name} />
+              <SenderAvatar s={s} />
               <span className="min-w-0">
                 <span className="block max-w-64 truncate font-medium" title={s.name}>
                   {s.name}

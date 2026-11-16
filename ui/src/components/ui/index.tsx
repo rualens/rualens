@@ -265,11 +265,24 @@ export function Badge({ tone = 'neutral', children, icon = true }: { tone?: Tone
   )
 }
 
-/** Delta shows a change against the previous period; green or red depends on which direction is good. */
-export function Delta({ value, unit = '%', goodWhenUp = true }: { value: number; unit?: '%' | 'pt'; goodWhenUp?: boolean }) {
+/**
+ * Delta shows a change against the previous period; green or red depends on which direction is good,
+ * and neutral changes, neither good nor bad, stay grey.
+ */
+export function Delta({
+  value,
+  unit = '%',
+  goodWhenUp = true,
+  neutral,
+}: {
+  value: number
+  unit?: '%' | 'pt'
+  goodWhenUp?: boolean
+  neutral?: boolean
+}) {
   if (!Number.isFinite(value)) return null
   const flat = Math.abs(value) < 0.05
-  const good = flat ? null : value > 0 === goodWhenUp
+  const good = flat || neutral ? null : value > 0 === goodWhenUp
   const Icon = value > 0 ? ArrowUpRight : ArrowDownRight
   return (
     <span
@@ -315,12 +328,12 @@ export function Segmented<T extends string>({
   onChange,
 }: {
   label: string
-  options: { value: T; label: string }[]
+  options: { value: T; label: ReactNode }[]
   value: T
   onChange: (v: T) => void
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md bg-surface-2 p-0.5">
+    <div role="radiogroup" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-md bg-surface-2 p-0.5">
       {options.map((o) => (
         <button
           key={o.value}
@@ -329,7 +342,7 @@ export function Segmented<T extends string>({
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
           className={clsx(
-            'h-7 rounded-[5px] px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:h-9',
+            'h-7 shrink-0 rounded-[5px] px-3 text-xs font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:h-9',
             o.value === value ? 'bg-surface text-ink shadow-xs' : 'text-ink-3 hover:text-ink',
           )}
         >

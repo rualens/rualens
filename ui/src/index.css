@@ -320,3 +320,26 @@ body {
     radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 0.14), transparent) left / 12px 100% no-repeat scroll,
     radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.14), transparent) right / 12px 100% no-repeat scroll;
 }
+
+/* Provider logos are grey at rest and in color while their row or link is hovered. */
+.brand-logo {
+  filter: grayscale(1);
+  opacity: 0.7;
+  transition:
+    filter 0.15s,
+    opacity 0.15s;
+}
+:is(tr, a):hover .brand-logo {
+  filter: none;
+  opacity: 1;
+}
+
+/* Actions shown only while their row is hovered or focused, on devices that can hover. */
+@media (hover: hover) {
+  .data-table tr .row-hover-action {
+    opacity: 0;
+  }
+  .data-table tr:is(:hover, :focus-within) .row-hover-action {
+    opacity: 1;
+  }
+}

@@ -36,11 +36,23 @@ export function SheetContent({
   )
 }
 
-export function SheetHeader({ title, description, children }: { title: string; description?: string; children?: React.ReactNode }) {
+export function SheetHeader({
+  title,
+  description,
+  icon,
+  children,
+}: {
+  title: string
+  description?: string
+  /** Shown before the title, such as an avatar. */
+  icon?: React.ReactNode
+  children?: React.ReactNode
+}) {
   return (
     <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
-      <div className="min-w-0">
-        <SheetPrimitive.Title className="text-base font-medium">{title}</SheetPrimitive.Title>
+      {icon}
+      <div className="min-w-0 flex-1">
+        <SheetPrimitive.Title className="text-base font-medium break-words">{title}</SheetPrimitive.Title>
         {description ? (
           <SheetPrimitive.Description className="mt-0.5 text-sm text-ink-3">{description}</SheetPrimitive.Description>
         ) : (
