@@ -173,4 +173,46 @@ func TestListAlerts(t *testing.T) {
 			t.Errorf("GET %s: %d, want 400", q, code)
 		}
 	}
+	// One alert, with the notifications sent for it.
+	var id uuid.UUID
+	if err := pool.QueryRow(context.Background(), `
+		UPDATE alerts SET notifications = '[{"state":"open","at":"2026-11-01T10:00:00Z","channels":["Ops"]}]'
+		WHERE org_id = $1 AND subject = 'b' RETURNING id`, orgID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	var a struct {
+		alerts.Alert
+		Notifications []alerts.Notification `json:"notifications"`
+	}
+	if code, _ := doJSON(t, h, users["viewer"], http.MethodGet, base+"/"+id.String(), ``, &a); code != http.StatusOK {
+		t.Fatalf("GET alert: %d", code)
+	}
+	if a.Subject != "b" || a.State != alerts.StateOpen || len(a.Notifications) != 1 || a.Notifications[0].Channels[0] != "Ops" {
+		t.Errorf("alert = %+v", a)
+	}
+	// The list carries them too, and an empty list for alerts never notified.
+	var p struct {
+		Items []struct {
+			Subject       string                `json:"subject"`
+			Notifications []alerts.Notification `json:"notifications"`
+		} `json:"items"`
+	}
+	doJSON(t, h, users["viewer"], http.MethodGet, base, ``, &p)
+	for _, x := range p.Items {
+		if want := map[bool]int{true: 1, false: 0}[x.Subject == "b"]; x.Notifications == nil || len(x.Notifications) != want {
+			t.Errorf("%s: notifications = %v", x.Subject, x.Notifications)
+		}
+	}
+	// Unknown, malformed and other organizations' alerts are not found.
+	otherOrg, _ := testOrg(t, pool)
+	var other uuid.UUID
+	if err := pool.QueryRow(context.Background(), `
+		INSERT INTO alerts (org_id, type, subject, summary) VALUES ($1, 'stub', 'x', 'X') RETURNING id`, otherOrg).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []string{uuid.NewString(), "nope", other.String()} {
+		if code, _ := do(t, h, users["viewer"], http.MethodGet, base+"/"+x, ``); code != http.StatusNotFound {
+			t.Errorf("GET alert %s: %d, want 404", x, code)
+		}
+	}
 }

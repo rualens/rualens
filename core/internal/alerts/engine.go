@@ -34,6 +34,14 @@ type Alert struct {
 	ResolvedAt *time.Time      `json:"resolved_at"`
 }
 
+// Notification is a notification sent for an alert: the state notified,
+// when, and the names of the channels it was sent to.
+type Notification struct {
+	State    string    `json:"state"`
+	At       time.Time `json:"at"`
+	Channels []string  `json:"channels"`
+}
+
 // AlertColumns are the columns of Alert, in field order.
 const AlertColumns = `id, type, subject, summary, details, state, opened_at, resolved_at`
 
@@ -189,12 +197,24 @@ func (e *Engine) notifyPending(ctx context.Context, orgID uuid.UUID) error {
 		if tag.RowsAffected() == 0 || (p.notifiedState == "none" && p.State == StateResolved) {
 			continue
 		}
-		if err := e.send(ctx, org, p.Alert); err != nil {
+		channels, err := e.send(ctx, org, p.Alert)
+		if err != nil {
 			if _, rerr := e.db.Exec(context.WithoutCancel(ctx), `UPDATE alerts SET notified_state = $2 WHERE id = $1`,
 				p.ID, p.notifiedState); rerr != nil {
 				slog.Warn("release alert notification", "alert", p.ID, "error", rerr)
 			}
 			return fmt.Errorf("notify alert %s: %w", p.ID, err)
+		}
+		if len(channels) == 0 {
+			continue
+		}
+		// The notification is queued; failing to record it only leaves it out
+		// of the alert's timeline.
+		if _, err := e.db.Exec(ctx, `
+			UPDATE alerts SET notifications = notifications ||
+				jsonb_build_array(jsonb_build_object('state', $2::text, 'at', now(), 'channels', $3::text[]))
+			WHERE id = $1`, p.ID, p.State, channels); err != nil {
+			slog.Warn("record alert notification", "alert", p.ID, "error", err)
 		}
 	}
 	return nil
@@ -203,36 +223,37 @@ func (e *Engine) notifyPending(ctx context.Context, orgID uuid.UUID) error {
 const timeLayout = "2006-01-02 15:04 UTC"
 
 // send queues the notification of an alert's current state to the channels
-// of its rule.
-func (e *Engine) send(ctx context.Context, org notify.EventOrg, a Alert) error {
+// of its rule, and returns the names of those channels.
+func (e *Engine) send(ctx context.Context, org notify.EventOrg, a Alert) ([]string, error) {
 	rows, err := e.db.Query(ctx, `
-		SELECT c.id, c.kind, c.config FROM alert_rule_channels rc
+		SELECT c.id, c.name, c.kind, c.config FROM alert_rule_channels rc
 		JOIN notification_channels c ON c.id = rc.channel_id
 		WHERE rc.org_id = $1 AND rc.type = $2 ORDER BY c.id`, org.ID, a.Type)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	type target struct {
 		id     uuid.UUID
+		name   string
 		kind   string
 		config json.RawMessage
 	}
 	targets, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (target, error) {
 		var t target
-		return t, row.Scan(&t.id, &t.kind, &t.config)
+		return t, row.Scan(&t.id, &t.name, &t.kind, &t.config)
 	})
 	if err != nil || len(targets) == 0 {
-		return err
+		return nil, err
 	}
 
-	url := fmt.Sprintf("%s/o/%s/alerts", e.publicURL, org.ID)
+	url := fmt.Sprintf("%s/o/%s/alerts?alert=%s", e.publicURL, org.ID, a.ID)
 	eventType := EventOpened
 	if a.State == StateResolved {
 		eventType = EventResolved
 	}
 	body, err := notify.NewEvent(eventType, org, map[string]any{"alert": a, "url": url})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	data := map[string]string{
 		"Org": org.Name, "State": a.State, "Summary": a.Summary, "URL": url,
@@ -247,20 +268,24 @@ func (e *Engine) send(ctx context.Context, org notify.EventOrg, a Alert) error {
 		case notify.ChannelEmail:
 			var cfg notify.EmailConfig
 			if err := json.Unmarshal(t.config, &cfg); err != nil {
-				return fmt.Errorf("channel %s: %w", t.id, err)
+				return nil, fmt.Errorf("channel %s: %w", t.id, err)
 			}
 			msg, err := e.renderer.Render("alert", cfg.Recipients, data)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			if err := e.notifier.EnqueueEmail(ctx, msg); err != nil {
-				return err
+				return nil, err
 			}
 		case notify.ChannelWebhook:
 			if err := e.notifier.EnqueueWebhook(ctx, t.id, eventType, body); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
-	return nil
+	names := make([]string, len(targets))
+	for i, t := range targets {
+		names[i] = t.name
+	}
+	return names, nil
 }

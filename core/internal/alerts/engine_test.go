@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -188,6 +190,20 @@ func (f *engineFixture) open(t *testing.T) map[string]uuid.UUID {
 	return out
 }
 
+// notifications returns the notifications recorded for an alert, with the
+// channels sorted by name.
+func (f *engineFixture) notifications(t *testing.T, id uuid.UUID) []Notification {
+	t.Helper()
+	var n []Notification
+	if err := f.pool.QueryRow(context.Background(), `SELECT notifications FROM alerts WHERE id = $1`, id).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range n {
+		slices.Sort(x.Channels)
+	}
+	return n
+}
+
 // count tallies notifications by event and subject.
 func count(s []sent) map[string]int {
 	out := map[string]int{}
@@ -215,6 +231,11 @@ func TestEngineTransitions(t *testing.T) {
 	if got["alert.opened a"] != 1 || got["alert.opened b"] != 1 || got["email"] != 2 || len(got) != 3 {
 		t.Errorf("notifications = %v", got)
 	}
+	// The notification is recorded with the channels it went to.
+	if n := f.notifications(t, open["a"]); len(n) != 1 || n[0].State != StateOpen || n[0].At.IsZero() ||
+		strings.Join(n[0].Channels, ",") != "Hook,Ops" {
+		t.Errorf("recorded notifications = %+v", n)
+	}
 
 	// Still firing: nothing changes and nothing is sent again.
 	f.evaluate(t)
@@ -234,6 +255,9 @@ func TestEngineTransitions(t *testing.T) {
 	got = count(f.notifier.take())
 	if got["alert.resolved a"] != 1 || got["email"] != 1 || len(got) != 2 {
 		t.Errorf("notifications = %v", got)
+	}
+	if n := f.notifications(t, open["a"]); len(n) != 2 || n[1].State != StateResolved || n[1].At.Before(n[0].At) {
+		t.Errorf("recorded notifications = %+v", n)
 	}
 	var resolvedAt *string
 	if err := f.pool.QueryRow(context.Background(),

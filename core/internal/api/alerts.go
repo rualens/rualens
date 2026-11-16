@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -96,6 +97,37 @@ func (s *Server) updateAlertRule(w http.ResponseWriter, r *http.Request) error {
 	return errNotFound
 }
 
+// alertJSON is an alert with the notifications sent for it.
+type alertJSON struct {
+	alerts.Alert
+	Notifications []alerts.Notification `json:"notifications"`
+}
+
+const alertJSONColumns = alerts.AlertColumns + `, notifications`
+
+func scanAlert(row pgx.Row, a *alertJSON, extra ...any) error {
+	return row.Scan(append([]any{&a.ID, &a.Type, &a.Subject, &a.Summary, &a.Details, &a.State, &a.OpenedAt,
+		&a.ResolvedAt, &a.Notifications}, extra...)...)
+}
+
+func (s *Server) getAlert(w http.ResponseWriter, r *http.Request) error {
+	id, err := uuid.Parse(chi.URLParam(r, "alertID"))
+	if err != nil {
+		return errNotFound
+	}
+	ctx := r.Context()
+	var a alertJSON
+	err = scanAlert(s.db.QueryRow(ctx, `SELECT `+alertJSONColumns+` FROM alerts WHERE org_id = $1 AND id = $2`,
+		orgFrom(ctx).ID, id), &a)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errNotFound
+	}
+	if err != nil {
+		return err
+	}
+	return writeJSON(w, http.StatusOK, a)
+}
+
 func (s *Server) listAlerts(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
 	state := q.Get("state")
@@ -117,11 +149,10 @@ func (s *Server) listAlerts(w http.ResponseWriter, r *http.Request) error {
 
 	ctx := r.Context()
 	total := 0
-	items, err := collect(ctx, s, func(row pgx.Rows) (alerts.Alert, error) {
-		var a alerts.Alert
-		return a, row.Scan(&a.ID, &a.Type, &a.Subject, &a.Summary, &a.Details, &a.State, &a.OpenedAt,
-			&a.ResolvedAt, &total)
-	}, `SELECT `+alerts.AlertColumns+`, count(*) OVER () FROM alerts
+	items, err := collect(ctx, s, func(row pgx.Rows) (alertJSON, error) {
+		var a alertJSON
+		return a, scanAlert(row, &a, &total)
+	}, `SELECT `+alertJSONColumns+`, count(*) OVER () FROM alerts
 		WHERE org_id = $1 AND ($2 = '' OR state = $2) AND ($3 = '' OR type = $3)
 		ORDER BY state = 'open' DESC, opened_at DESC, id
 		LIMIT $4 OFFSET $5`,
@@ -129,5 +160,5 @@ func (s *Server) listAlerts(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return writeJSON(w, http.StatusOK, page[alerts.Alert]{Items: items, Total: total})
+	return writeJSON(w, http.StatusOK, page[alertJSON]{Items: items, Total: total})
 }

@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `GET /orgs/{orgID}/senders/{key}` returns a sender with the domains it sent as and the DKIM (with selector) and SPF results receivers reported for its mail, each marked aligned or not.
 - The domain list API returns each domain's DMARC policy at the last DNS check, when that check ran, and its messages per day over the last 30 days.
 - The aggregate reports API sorts by date, domain, reporter, messages, failed messages or pass rate (`sort`), keeps only reports with failures (`failing=true`, also in the CSV export), and tells for each record whether an approved sender covers it.
+- Alerts record each notification sent for them, with the time and the channels it went to, returned by the alerts API and by the new `GET /orgs/{orgID}/alerts/{alertID}`. Links in alert emails and webhooks open the alert itself.
 - Sources return the account a Microsoft 365 or Gmail mailbox was connected as, and how many reports each source imported. Microsoft 365 sources now also ask for the User.Read permission, to read the signed-in account; existing sources show it after a reconnect.
 - IMAP folder paths can be separated by `/` on every server, also those whose folders are separated by `.`, such as `INBOX/DMARC/Processed`.
 - Organizations have a default period for their pages and a first day of the week, set with `PATCH /orgs/{orgID}` (`default_period`, `week_start`).

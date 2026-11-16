@@ -165,6 +165,7 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.Get("/alert-rules", s.handle(s.listAlertRules))
 				r.With(requireRole(roleAdmin)).Patch("/alert-rules/{type}", s.handle(s.updateAlertRule))
 				r.Get("/alerts", s.handle(s.listAlerts))
+				r.Get("/alerts/{alertID}", s.handle(s.getAlert))
 
 				r.With(requireRole(roleAdmin)).Post("/uploads", s.handle(s.upload))
 
