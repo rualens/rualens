@@ -2,8 +2,12 @@ package alerts
 
 import (
 	"context"
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 func TestNewFailingSender(t *testing.T) {
@@ -88,6 +92,65 @@ func TestNewFailingSenderApproved(t *testing.T) {
 	// Below the minimum once the approved domain is left out.
 	if got := f.evaluate(newFailingSender{}, `{"min_messages":15,"lookback_days":30}`); len(got) != 1 || got["203.0.113.14"].Subject == "" {
 		t.Errorf("min 15: firing = %v, want 203.0.113.14", got)
+	}
+}
+
+func TestNewFailingSenderAuthResults(t *testing.T) {
+	f := newStatsFixture(t)
+	example, other := f.domain("example.com"), f.domain("example.org")
+	f.stats(example, 1, "203.0.113.21", false, false, 30)
+	f.stats(other, 1, "203.0.113.21", false, false, 5)
+	// Reports covering yesterday: the records behind the stats above, and a
+	// passing record that is left out.
+	report := func(domainID uuid.UUID, policy, adkim, id string, daysAgo int) uuid.UUID {
+		t.Helper()
+		var rid uuid.UUID
+		if err := f.pool.QueryRow(context.Background(), `
+			INSERT INTO aggregate_reports (org_id, domain_id, reporter_org, report_id, date_begin, date_end, policy_domain,
+				policy_adkim, record_count, message_count, compliant_count)
+			VALUES ($1, $2, 'google.com', $3, (now() AT TIME ZONE 'UTC')::date - $4::int, (now() AT TIME ZONE 'UTC')::date - $4::int + 1,
+				$5, $6, 1, 0, 0)
+			RETURNING id`, f.orgID, domainID, id, daysAgo, policy, adkim).Scan(&rid); err != nil {
+			t.Fatal(err)
+		}
+		return rid
+	}
+	record := func(rid uuid.UUID, count int, from string, aligned bool, dkim, spf string) {
+		t.Helper()
+		f.exec(`INSERT INTO aggregate_records (report_id, source_ip, count, disposition, dkim_aligned, spf_aligned, header_from, dkim_results, spf_results)
+			VALUES ($1, '203.0.113.21', $2, 'none', $3, false, $4, $5, $6)`, rid, count, aligned, from, dkim, spf)
+	}
+	r1 := report(example, "example.com", "r", "r1", 1)
+	record(r1, 20, "example.com", false, `[{"domain":"mail.example.com","result":"fail"}]`, `[{"domain":"bad.example","result":"pass"}]`)
+	record(r1, 10, "", false, `[{"domain":"Bad.Example.","result":"PASS"},{"domain":"example.com","result":"fail"}]`, `[{"domain":"bad.example","result":"pass"}]`)
+	record(r1, 99, "example.com", true, `[{"domain":"example.com","result":"pass"}]`, `[]`)
+	// Strict DKIM alignment: a subdomain does not align.
+	r2 := report(example, "example.com", "s", "r2", 1)
+	record(r2, 4, "example.com", false, `[{"domain":"mail.example.com","result":"fail"}]`, `[]`)
+	// Another day, and a domain the sender is not raised for below.
+	record(report(example, "example.com", "r", "r3", 3), 50, "example.com", false, `[{"domain":"old.example","result":"pass"}]`, `[]`)
+	record(report(other, "example.org", "r", "r4", 1), 5, "example.org", false, `[{"domain":"other.example","result":"pass"}]`, `[]`)
+	f.exec(`INSERT INTO approved_senders (org_id, domain_id, ip_range) VALUES ($1, $2, '203.0.113.21/32')`, f.orgID, other)
+
+	got := f.evaluate(newFailingSender{}, `{"min_messages":10,"lookback_days":30}`)
+	x, ok := got["203.0.113.21"]
+	if !ok {
+		t.Fatalf("firing = %v", got)
+	}
+	d := x.Details.(NewSenderDetails)
+	wantDKIM := []AuthResult{
+		{Domain: "mail.example.com", Result: "fail", Aligned: true, Messages: 20},
+		{Domain: "bad.example", Result: "pass", Aligned: false, Messages: 10},
+		{Domain: "example.com", Result: "fail", Aligned: true, Messages: 10},
+		{Domain: "mail.example.com", Result: "fail", Aligned: false, Messages: 4},
+	}
+	wantSPF := []AuthResult{{Domain: "bad.example", Result: "pass", Aligned: false, Messages: 30}}
+	if !slices.Equal(d.DKIM, wantDKIM) || !slices.Equal(d.SPF, wantSPF) {
+		t.Errorf("dkim = %+v\nspf = %+v", d.DKIM, d.SPF)
+	}
+	b, err := json.Marshal(d)
+	if err != nil || !strings.Contains(string(b), `"dkim":[{"domain":"mail.example.com","result":"fail","aligned":true,"messages":20}`) {
+		t.Errorf("json = %s, %v", b, err)
 	}
 }
 

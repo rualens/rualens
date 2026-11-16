@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- New failing sender alerts and their webhook payloads include the DKIM and SPF results of the failing messages: the authenticated domain, the result, whether it aligns with the From domain, and how many messages.
 - The API filters lists and statistics by several domains at once: `domain_id` can repeat or list IDs separated by commas.
 - Approve a reverse DNS group at once: every server whose reverse DNS is that domain or a subdomain of it counts as approved, including servers seen later (`ptr_domain` in the approved senders API).
 

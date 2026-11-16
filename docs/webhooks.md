@@ -60,7 +60,7 @@ Thresholds are set on the organization's rule for each type (`PATCH /api/v1/orgs
 
 `details` by type:
 
-- `new_failing_sender`: `ip`, `day`, `messages` (failing messages that day, for domains the IP is not approved for), `domains`, and `ptr`, `asn`, `as_org`, `country` when known.
+- `new_failing_sender`: `ip`, `day`, `messages` (failing messages that day, for domains the IP is not approved for), `domains`, and `ptr`, `asn`, `as_org`, `country` when known. `dkim` and `spf` list the results receivers reported for those messages, each with `domain`, `result`, `aligned` (the domain matches the From domain under the policy's alignment mode, whatever the result) and `messages`; alerts raised before RuaLens recorded them lack both fields.
 - `dns_change`: `domain_id`, `domain`, `record_type` (e.g. `dmarc` or `spf`), `name` (only for records with several names per domain, such as DKIM selectors), `previous` and `current` (lists of records, empty when none is published), `changed_at`.
 - `rollout_ready`: `domain_id`, `domain`, `step` (index of the current step), `next` (`policy` and `pct`), `record` (the DMARC record to publish: `type`, `name`, `value`).
 - `tls_failures`: `domain_id`, `domain`, `day`, `sessions`, `failed`, `failure_rate` (percent), `results` (failed sessions by `result_type`, such as `certificate-expired` or `starttls-not-supported`, largest first; `unspecified` counts failures reported without details).

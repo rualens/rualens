@@ -294,6 +294,30 @@ export interface Alert {
   resolved_at: string | null
 }
 
+/** A DKIM or SPF result reported for a sender's failing messages. */
+export interface AuthResult {
+  domain: string
+  result: string
+  /** The domain matches the From domain under the policy's alignment mode, whatever the result. */
+  aligned: boolean
+  messages: number
+}
+
+/** Details of a new_failing_sender alert. */
+export interface NewSenderDetails {
+  ip: string
+  day: string
+  messages: number
+  domains: string[]
+  ptr: string
+  asn: number | null
+  as_org: string
+  country: string
+  /** Absent on alerts raised before authentication results were recorded. */
+  dkim?: AuthResult[]
+  spf?: AuthResult[]
+}
+
 export interface NewFailingSenderDetails {
   ip: string
   day: string
