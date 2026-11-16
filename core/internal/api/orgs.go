@@ -2,11 +2,15 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"net/mail"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,6 +19,7 @@ import (
 
 	"github.com/rualens/rualens/core/internal/audit"
 	"github.com/rualens/rualens/core/internal/auth"
+	"github.com/rualens/rualens/core/internal/branding"
 	"github.com/rualens/rualens/core/internal/membership"
 )
 
@@ -22,6 +27,28 @@ type orgSummary struct {
 	ID   uuid.UUID `json:"id"`
 	Name string    `json:"name"`
 	Role string    `json:"role"`
+	orgBranding
+}
+
+// orgBranding is how an organization personalizes the app.
+type orgBranding struct {
+	// BrandColor is #rrggbb, null for the default.
+	BrandColor *string `json:"brand_color"`
+	// LogoURL serves the logo, null without one. It changes with the logo,
+	// so it can be cached.
+	LogoURL *string `json:"logo_url"`
+}
+
+// brandingColumns selects what orgBranding.scan reads, from organizations o.
+const brandingColumns = `o.brand_color, o.logo_updated_at`
+
+func (b *orgBranding) scan(orgID uuid.UUID, color *string, logoUpdated *time.Time) {
+	b.BrandColor = color
+	b.LogoURL = nil
+	if logoUpdated != nil {
+		u := "/api/v1/orgs/" + orgID.String() + "/logo?v=" + strconv.FormatInt(logoUpdated.UnixMilli(), 10)
+		b.LogoURL = &u
+	}
 }
 
 type pendingInvitation struct {
@@ -36,9 +63,15 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) error {
 	u := auth.UserFrom(ctx)
 
 	orgs, err := collect(ctx, s, func(row pgx.Rows) (orgSummary, error) {
-		var o orgSummary
-		return o, row.Scan(&o.ID, &o.Name, &o.Role)
-	}, `SELECT o.id, o.name, m.role FROM memberships m JOIN organizations o ON o.id = m.org_id
+		var (
+			o           orgSummary
+			color       *string
+			logoUpdated *time.Time
+		)
+		err := row.Scan(&o.ID, &o.Name, &o.Role, &color, &logoUpdated)
+		o.scan(o.ID, color, logoUpdated)
+		return o, err
+	}, `SELECT o.id, o.name, m.role, `+brandingColumns+` FROM memberships m JOIN organizations o ON o.id = m.org_id
 		WHERE m.user_id = $1 ORDER BY o.name`, u.ID)
 	if err != nil {
 		return err
@@ -120,33 +153,124 @@ func (s *Server) createOrg(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) getOrg(w http.ResponseWriter, r *http.Request) error {
 	o := orgFrom(r.Context())
-	var org struct {
-		ID        uuid.UUID `json:"id"`
-		Name      string    `json:"name"`
-		Role      string    `json:"role"`
-		CreatedAt time.Time `json:"created_at"`
-	}
-	if err := s.db.QueryRow(r.Context(), `SELECT id, name, created_at FROM organizations WHERE id = $1`, o.ID).
-		Scan(&org.ID, &org.Name, &org.CreatedAt); err != nil {
+	var (
+		org struct {
+			ID        uuid.UUID `json:"id"`
+			Name      string    `json:"name"`
+			Role      string    `json:"role"`
+			CreatedAt time.Time `json:"created_at"`
+			orgBranding
+		}
+		color       *string
+		logoUpdated *time.Time
+	)
+	if err := s.db.QueryRow(r.Context(), `SELECT o.id, o.name, o.created_at, `+brandingColumns+` FROM organizations o WHERE o.id = $1`, o.ID).
+		Scan(&org.ID, &org.Name, &org.CreatedAt, &color, &logoUpdated); err != nil {
 		return err
 	}
 	org.Role = roleName(o.Role)
+	org.scan(org.ID, color, logoUpdated)
 	return writeJSON(w, http.StatusOK, org)
 }
 
 func (s *Server) updateOrg(w http.ResponseWriter, r *http.Request) error {
-	var in orgInput
+	var in struct {
+		Name *string `json:"name"`
+		// BrandColor is #rrggbb, or null to go back to the default.
+		BrandColor json.RawMessage `json:"brand_color"`
+	}
 	if err := readJSON(r, &in); err != nil {
 		return err
 	}
-	if err := in.validate(); err != nil {
-		return err
+	if in.Name != nil {
+		name := orgInput{Name: *in.Name}
+		if err := name.validate(); err != nil {
+			return err
+		}
+		in.Name = &name.Name
 	}
-	if _, err := s.db.Exec(r.Context(), `UPDATE organizations SET name = $2 WHERE id = $1`,
-		orgFrom(r.Context()).ID, in.Name); err != nil {
+	setColor, color := len(in.BrandColor) > 0, (*string)(nil)
+	if setColor && string(in.BrandColor) != "null" {
+		var c string
+		if err := json.Unmarshal(in.BrandColor, &c); err != nil {
+			return badRequest("brand_color must be a string or null")
+		}
+		c, err := branding.NormalizeColor(c)
+		if err != nil {
+			return badRequest("%v", err)
+		}
+		color = &c
+	}
+	if _, err := s.db.Exec(r.Context(), `
+		UPDATE organizations SET name = coalesce($2, name), brand_color = CASE WHEN $3 THEN $4 ELSE brand_color END
+		WHERE id = $1`, orgFrom(r.Context()).ID, in.Name, setColor, color); err != nil {
 		return err
 	}
 	return s.getOrg(w, r)
+}
+
+// putLogo replaces the organization's logo with the request body, whose
+// Content-Type is its media type.
+func (s *Server) putLogo(w http.ResponseWriter, r *http.Request) error {
+	data, err := io.ReadAll(io.LimitReader(r.Body, branding.MaxLogoBytes+1))
+	if err != nil {
+		return badRequest("cannot read the logo: %v", err)
+	}
+	contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	data, err = branding.CheckLogo(contentType, data)
+	if errors.Is(err, branding.ErrTooLarge) {
+		return &apiError{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Message: err.Error()}
+	}
+	if err != nil {
+		return badRequest("%v", err)
+	}
+	if _, err := s.db.Exec(r.Context(), `UPDATE organizations SET logo = $2, logo_type = $3, logo_updated_at = now() WHERE id = $1`,
+		orgFrom(r.Context()).ID, data, contentType); err != nil {
+		return err
+	}
+	return s.getOrg(w, r)
+}
+
+func (s *Server) deleteLogo(w http.ResponseWriter, r *http.Request) error {
+	if _, err := s.db.Exec(r.Context(), `UPDATE organizations SET logo = NULL, logo_type = NULL, logo_updated_at = NULL WHERE id = $1`,
+		orgFrom(r.Context()).ID); err != nil {
+		return err
+	}
+	return s.getOrg(w, r)
+}
+
+// getLogo serves the logo. It is sent with its stored type, never sniffed,
+// and a policy that keeps an SVG from loading or running anything even when
+// opened on its own.
+func (s *Server) getLogo(w http.ResponseWriter, r *http.Request) error {
+	var (
+		data        []byte
+		contentType *string
+		updated     *time.Time
+	)
+	if err := s.db.QueryRow(r.Context(), `SELECT logo, logo_type, logo_updated_at FROM organizations WHERE id = $1`,
+		orgFrom(r.Context()).ID).Scan(&data, &contentType, &updated); err != nil {
+		return err
+	}
+	if contentType == nil || updated == nil {
+		return errNotFound
+	}
+	etag := `"` + strconv.FormatInt(updated.UnixMilli(), 10) + `"`
+	h := w.Header()
+	h.Set("Content-Type", *contentType)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+	h.Set("Content-Disposition", "inline")
+	// Members only: shared caches must not keep it. The URL changes with the
+	// logo, so browsers can keep it a long time.
+	h.Set("Cache-Control", "private, max-age=31536000, immutable")
+	h.Set("ETag", etag)
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return nil
+	}
+	_, err := w.Write(data)
+	return err
 }
 
 func (s *Server) deleteOrg(w http.ResponseWriter, r *http.Request) error {

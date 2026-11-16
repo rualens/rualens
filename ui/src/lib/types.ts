@@ -19,6 +19,13 @@ export interface OrgSummary {
   id: string
   name: string
   role: Role
+  /** #rrggbb, null for the default. Drives the charts. */
+  brand_color: string | null
+  /**
+   * Serves the logo, null without one; it changes with the logo. The endpoint
+   * needs the access token, so fetch it rather than using it as an <img> src.
+   */
+  logo_url: string | null
 }
 
 export interface PendingInvitation {
@@ -37,6 +44,12 @@ export interface Me {
 
 export interface Org extends OrgSummary {
   created_at: string
+}
+
+/** PATCH /orgs/{orgID}: fields left out keep their value; a null brand_color resets it. */
+export interface OrgUpdate {
+  name?: string
+  brand_color?: string | null
 }
 
 export type MembershipSource = 'manual' | 'idp'

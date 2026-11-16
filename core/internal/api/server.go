@@ -108,6 +108,9 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.Get("/", s.handle(s.getOrg))
 				r.With(requireUser, requireRole(roleAdmin)).Patch("/", s.handle(s.updateOrg))
 				r.With(requireUser, requireRole(roleOwner)).Delete("/", s.handle(s.deleteOrg))
+				r.Get("/logo", s.handle(s.getLogo))
+				r.With(requireUser, requireRole(roleAdmin)).Put("/logo", s.handle(s.putLogo))
+				r.With(requireUser, requireRole(roleAdmin)).Delete("/logo", s.handle(s.deleteLogo))
 
 				r.Get("/settings/retention", s.handle(s.getRetention))
 				r.With(requireUser, requireRole(roleOwner)).Patch("/settings/retention", s.handle(s.updateRetention))
