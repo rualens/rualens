@@ -26,6 +26,10 @@ export interface OrgSummary {
    * needs the access token, so fetch it rather than using it as an <img> src.
    */
   logo_url: string | null
+  /** The period preset pages open with, such as 30. */
+  default_period: string
+  /** The first day of the week in the date picker. */
+  week_start: 'monday' | 'sunday'
 }
 
 export interface PendingInvitation {
@@ -50,6 +54,8 @@ export interface Org extends OrgSummary {
 export interface OrgUpdate {
   name?: string
   brand_color?: string | null
+  default_period?: string
+  week_start?: 'monday' | 'sunday'
 }
 
 export type MembershipSource = 'manual' | 'idp'

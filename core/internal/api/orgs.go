@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net/http"
 	"net/mail"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -37,10 +38,18 @@ type orgBranding struct {
 	// LogoURL serves the logo, null without one. It changes with the logo,
 	// so it can be cached.
 	LogoURL *string `json:"logo_url"`
+	// DefaultPeriod is the period preset pages open with, such as 30.
+	DefaultPeriod string `json:"default_period"`
+	// WeekStart is the first day of the week, monday or sunday.
+	WeekStart string `json:"week_start"`
 }
 
-// brandingColumns selects what orgBranding.scan reads, from organizations o.
-const brandingColumns = `o.brand_color, o.logo_updated_at`
+// brandingColumns selects, from organizations o, the colour and logo time
+// orgBranding.scan reads, then the default period and week start.
+const brandingColumns = `o.brand_color, o.logo_updated_at, o.default_period, o.week_start`
+
+// periodPresets are the period presets of the UI.
+var periodPresets = []string{"7", "30", "90", "this-month", "last-month", "365"}
 
 func (b *orgBranding) scan(orgID uuid.UUID, color *string, logoUpdated *time.Time) {
 	b.BrandColor = color
@@ -68,7 +77,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) error {
 			color       *string
 			logoUpdated *time.Time
 		)
-		err := row.Scan(&o.ID, &o.Name, &o.Role, &color, &logoUpdated)
+		err := row.Scan(&o.ID, &o.Name, &o.Role, &color, &logoUpdated, &o.DefaultPeriod, &o.WeekStart)
 		o.scan(o.ID, color, logoUpdated)
 		return o, err
 	}, `SELECT o.id, o.name, m.role, `+brandingColumns+` FROM memberships m JOIN organizations o ON o.id = m.org_id
@@ -165,7 +174,7 @@ func (s *Server) getOrg(w http.ResponseWriter, r *http.Request) error {
 		logoUpdated *time.Time
 	)
 	if err := s.db.QueryRow(r.Context(), `SELECT o.id, o.name, o.created_at, `+brandingColumns+` FROM organizations o WHERE o.id = $1`, o.ID).
-		Scan(&org.ID, &org.Name, &org.CreatedAt, &color, &logoUpdated); err != nil {
+		Scan(&org.ID, &org.Name, &org.CreatedAt, &color, &logoUpdated, &org.DefaultPeriod, &org.WeekStart); err != nil {
 		return err
 	}
 	org.Role = roleName(o.Role)
@@ -177,7 +186,9 @@ func (s *Server) updateOrg(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		Name *string `json:"name"`
 		// BrandColor is #rrggbb, or null to go back to the default.
-		BrandColor json.RawMessage `json:"brand_color"`
+		BrandColor    json.RawMessage `json:"brand_color"`
+		DefaultPeriod *string         `json:"default_period"`
+		WeekStart     *string         `json:"week_start"`
 	}
 	if err := readJSON(r, &in); err != nil {
 		return err
@@ -188,6 +199,12 @@ func (s *Server) updateOrg(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		in.Name = &name.Name
+	}
+	if in.DefaultPeriod != nil && !slices.Contains(periodPresets, *in.DefaultPeriod) {
+		return badRequest("default_period must be one of %s", strings.Join(periodPresets, ", "))
+	}
+	if in.WeekStart != nil && *in.WeekStart != "monday" && *in.WeekStart != "sunday" {
+		return badRequest("week_start must be monday or sunday")
 	}
 	setColor, color := len(in.BrandColor) > 0, (*string)(nil)
 	if setColor && string(in.BrandColor) != "null" {
@@ -202,8 +219,9 @@ func (s *Server) updateOrg(w http.ResponseWriter, r *http.Request) error {
 		color = &c
 	}
 	if _, err := s.db.Exec(r.Context(), `
-		UPDATE organizations SET name = coalesce($2, name), brand_color = CASE WHEN $3 THEN $4 ELSE brand_color END
-		WHERE id = $1`, orgFrom(r.Context()).ID, in.Name, setColor, color); err != nil {
+		UPDATE organizations SET name = coalesce($2, name), brand_color = CASE WHEN $3 THEN $4 ELSE brand_color END,
+			default_period = coalesce($5, default_period), week_start = coalesce($6, week_start)
+		WHERE id = $1`, orgFrom(r.Context()).ID, in.Name, setColor, color, in.DefaultPeriod, in.WeekStart); err != nil {
 		return err
 	}
 	return s.getOrg(w, r)

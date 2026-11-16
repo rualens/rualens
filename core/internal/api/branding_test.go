@@ -59,6 +59,36 @@ func TestOrgBranding(t *testing.T) {
 		t.Errorf("rename keeps colour: %d %v", code, out)
 	}
 
+	// Default period and week start: validated, set apart from the rest, returned by /me.
+	for _, bad := range []string{`{"default_period":"14"}`, `{"week_start":"friday"}`} {
+		if code, _ := do(t, h, admin, http.MethodPatch, base+"/", bad); code != http.StatusBadRequest {
+			t.Errorf("%s: %d, want 400", bad, code)
+		}
+	}
+	if code, out := do(t, h, admin, http.MethodGet, base+"/", ``); code != http.StatusOK ||
+		out["default_period"] != "30" || out["week_start"] != "monday" {
+		t.Errorf("defaults: %d %v", code, out)
+	}
+	if code, out := do(t, h, admin, http.MethodPatch, base+"/", `{"default_period":"this-month","week_start":"sunday"}`); code != http.StatusOK ||
+		out["default_period"] != "this-month" || out["week_start"] != "sunday" || out["brand_color"] != "#1d4ed8" {
+		t.Errorf("set period and week start: %d %v", code, out)
+	}
+	var prefs struct {
+		Orgs []struct {
+			ID            uuid.UUID `json:"id"`
+			DefaultPeriod string    `json:"default_period"`
+			WeekStart     string    `json:"week_start"`
+		} `json:"orgs"`
+	}
+	if code, body := doJSON(t, h, viewer, http.MethodGet, "/api/v1/me", ``, &prefs); code != http.StatusOK {
+		t.Fatalf("me: %d %s", code, body)
+	}
+	for _, o := range prefs.Orgs {
+		if o.ID == orgID && (o.DefaultPeriod != "this-month" || o.WeekStart != "sunday") {
+			t.Errorf("me: %+v", o)
+		}
+	}
+
 	// Logo: admins only, type and size checked.
 	if rec := sendLogo(viewer, http.MethodPut, branding.TypePNG, img.Bytes()); rec.Code != http.StatusForbidden {
 		t.Errorf("viewer logo: %d, want 403", rec.Code)
@@ -146,7 +176,7 @@ func TestOrgBranding(t *testing.T) {
 		rows.Scan(&a)
 		actions = append(actions, a)
 	}
-	if got := strings.Join(actions, ","); got != "org.update,org.update,org.logo_update,org.logo_update,org.logo_delete,org.update" {
+	if got := strings.Join(actions, ","); got != "org.update,org.update,org.update,org.logo_update,org.logo_update,org.logo_delete,org.update" {
 		t.Errorf("audit = %s", got)
 	}
 }
