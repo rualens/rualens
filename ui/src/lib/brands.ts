@@ -68,6 +68,9 @@ function domainBrand(host: string): string | undefined {
   }
 }
 
+/** serviceLogo returns the URL of a mailbox provider's logo. */
+export const serviceLogo = (slug: 'gmail' | 'microsoft') => logos[`../assets/brands/${slug}.svg`]
+
 /** brandLogo returns the URL of a sender's logo, if it is a known brand. */
 export function brandLogo(s: Pick<Sender, 'kind' | 'key' | 'provider'>): string | undefined {
   const slug = (s.provider && byProvider.get(s.provider)) || (s.kind === 'domain' ? domainBrand(s.key) : undefined)

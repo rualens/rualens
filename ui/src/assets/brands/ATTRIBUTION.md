@@ -15,6 +15,7 @@ These logos identify the services that send mail as your domains. They come from
 | `gandi.svg` | Gandi | CC0-1.0 | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/gandi/default.svg |
 | `github.svg` | GitHub | CC0-1.0 | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/github/default.svg |
 | `gitlab.svg` | GitLab | CC0-1.0 | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/gitlab/default.svg |
+| `gmail.svg` | Gmail | CC0-1.0 | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/gmail/default.svg |
 | `godaddy.svg` | GoDaddy | CC0-1.0 | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/godaddy/light.svg |
 | `google.svg` | Google | CC0-1.0 | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/google/default.svg |
 | `google-cloud.svg` | Google Cloud | CC0-1.0 | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/google-cloud/default.svg |

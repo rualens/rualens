@@ -1,14 +1,26 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, ChevronDown, Inbox, Pencil, Plus, RefreshCw, Trash2, Upload } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import clsx from "clsx";
+import {
+  CheckCircle2,
+  Ellipsis,
+  Mail,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+  TriangleAlert,
+  Upload,
+  X,
+} from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router";
+import { toast } from "sonner";
 
 import {
   Badge,
   Button,
-  Card,
   Dropdown,
-  EmptyState,
   ErrorBox,
   Field,
   Input,
@@ -17,644 +29,1140 @@ import {
   PageHeader,
   Select,
   Spinner,
-  Table,
-  Td,
-  Th,
-} from '../components/ui'
-import { api } from '../lib/api'
-import { fmtRelative } from '../lib/format'
-import { useConfig, useOrg } from '../lib/hooks'
-import { useDialogParam } from '../lib/navigation'
-import { sourceKindLabels, startOAuth } from '../lib/sources'
-import type { GmailConfig, GmailSource, GraphConfig, GraphSource, IMAPConfig, IMAPSource, Source } from '../lib/types'
+} from "../components/ui";
+import { Switch } from "../components/ui/switch";
+import { api } from "../lib/api";
+import { serviceLogo } from "../lib/brands";
+import { fmtNumber, fmtRelative } from "../lib/format";
+import { useConfig, useDomains, useOrg } from "../lib/hooks";
+import { useDialogParam } from "../lib/navigation";
+import {
+  afterImport,
+  defaultMoveTo,
+  fmtInterval,
+  fmtUntil,
+  folderLabel,
+  folderPresets,
+  pollIntervals,
+  sourceKindLabels,
+  sourceStatus,
+  startOAuth,
+} from "../lib/sources";
+import type {
+  GraphSource,
+  IMAPConfig,
+  Source,
+  SourceLinkReason,
+} from "../lib/types";
 
-type Editing = Source | { new: Source['kind'] }
+type Kind = Source["kind"];
 
 export default function SourcesPage() {
-  const { orgId, base, canAdmin } = useOrg()
-  const kinds = useConfig().features.source_kinds as Source['kind'][]
-  const [editingState, setEditing] = useState<Editing | null>(null)
-  // The command palette links here with ?add=<kind>.
-  const addParam = useDialogParam('add')
-  const importDialog = useDialogParam('import')
-  const addKind = kinds.find((k) => k === addParam.value)
-  const editing = editingState ?? (canAdmin && addKind ? { new: addKind } : null)
+  const { orgId, base, canAdmin } = useOrg();
+  const kinds = useConfig().features.source_kinds as Kind[];
+  // ?add=<kind> opens the form for a new source, ?edit=<id> for an existing one. The command palette links to ?add.
+  const addParam = useDialogParam("add");
+  const editParam = useDialogParam("edit");
+  const importDialog = useDialogParam("import");
   const sources = useQuery({
-    queryKey: ['sources', orgId],
+    queryKey: ["sources", orgId],
     queryFn: () => api.get<Source[]>(`${base}/sources`),
     // Refresh while a fetch is running so its status updates.
-    refetchInterval: (q) => (q.state.data?.some((s) => s.running) ? 3000 : false),
-  })
+    refetchInterval: (q) =>
+      q.state.data?.some((s) => s.running) ? 3000 : false,
+  });
+  const editing = sources.data?.find((s) => s.id === editParam.value);
+  const addKind = kinds.find((k) => k === addParam.value) ?? kinds[0];
 
   return (
     <>
       <PageHeader
         title="Sources"
-        description="Mailboxes that receive your DMARC reports. They are checked periodically for new reports."
+        description="Mailboxes that receive your DMARC and TLS reports. They are checked periodically for new reports."
         actions={
           canAdmin && (
             <>
               <Button onClick={() => importDialog.open()}>
                 <Upload aria-hidden /> Import files
               </Button>
-              {kinds.length > 1 ? (
-                <Dropdown
-                  label="Add source"
-                  align="end"
-                  triggerClassName="h-9 bg-accent px-3.5 font-medium text-accent-ink hover:opacity-85"
-                  trigger={
-                    <>
-                      <Plus className="size-4" /> Add source <ChevronDown className="size-4" />
-                    </>
-                  }
-                >
-                  {(close) =>
-                    kinds.map((k) => (
-                      <MenuItem
-                        key={k}
-                        onClick={() => {
-                          close()
-                          setEditing({ new: k })
-                        }}
-                      >
-                        {sourceKindLabels[k]}
-                      </MenuItem>
-                    ))
-                  }
-                </Dropdown>
-              ) : (
-                <Button variant="primary" onClick={() => setEditing({ new: 'imap' })}>
-                  <Plus className="size-4" /> Add IMAP mailbox
-                </Button>
-              )}
+              <Button variant="primary" onClick={() => addParam.open(kinds[0])}>
+                <Plus aria-hidden /> Add source
+              </Button>
             </>
           )
         }
       />
       <OAuthResult />
       {sources.error && <ErrorBox error={sources.error} />}
-      <Card>
-        {sources.isPending ? (
-          <Spinner />
-        ) : sources.data?.length === 0 ? (
-          <EmptyState icon={<Inbox className="size-8" />} title="No sources yet">
-            Point the rua= (and optionally ruf=) address of your DMARC records to a mailbox, then add that mailbox here.
-            {!kinds.includes('msgraph') && ' Microsoft 365 mailboxes also work over IMAP.'}
-          </EmptyState>
-        ) : (
-          <Table>
-            <thead>
-              <tr>
-                <Th>Name</Th>
-                <Th>Mailbox</Th>
-                <Th>Status</Th>
-                <Th>Last run</Th>
-                <Th />
-              </tr>
-            </thead>
-            <tbody>
-              {sources.data?.map((s) => (
-                <SourceRow key={s.id} source={s} onEdit={() => setEditing(s)} />
-              ))}
-            </tbody>
-          </Table>
-        )}
-      </Card>
-      {editing && (
-        <SourceModal
-          editing={editing}
-          onClose={() => {
-            setEditing(null)
-            if (addParam.isOpen) addParam.close()
-          }}
+      {sources.isPending ? (
+        <Spinner />
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(320px,1fr))]">
+          {sources.data?.map((s) => (
+            <SourceCard
+              key={s.id}
+              source={s}
+              onEdit={() => editParam.open(s.id)}
+            />
+          ))}
+          {sources.data?.length === 0 && (
+            <div className="flex flex-col items-start justify-center gap-3 rounded-xl border-[1.5px] border-dashed border-line-strong p-5">
+              <ProviderIcon kind="imap" />
+              <b className="font-medium">No sources yet</b>
+              <p className="text-sm text-ink-2">
+                Point the rua address of your DMARC records to a mailbox, then
+                connect that mailbox here. RuaLens checks it for new reports.
+              </p>
+              {canAdmin && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => addParam.open(kinds[0])}
+                >
+                  <Plus className="size-3.5" aria-hidden /> Add source
+                </Button>
+              )}
+            </div>
+          )}
+          <div className="flex flex-col items-start justify-center gap-3 rounded-xl border-[1.5px] border-dashed border-line-strong p-5">
+            <span className="grid size-9.5 place-items-center rounded-[11px] border border-line bg-surface-2">
+              <Upload className="size-4.5" aria-hidden />
+            </span>
+            <b className="font-medium">No mailbox for a domain?</b>
+            <p className="text-sm text-ink-2">
+              Import report files you already have: DMARC XML, TLS report JSON,
+              .gz, .zip or whole .eml messages.
+            </p>
+            {canAdmin && (
+              <Button size="sm" onClick={() => importDialog.open()}>
+                Import files
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+      {canAdmin && addParam.isOpen && (
+        <SourceForm
+          key={`new-${addKind}`}
+          kind={addKind}
+          kinds={kinds}
+          onKind={(k) => addParam.open(k)}
+          onClose={addParam.close}
+        />
+      )}
+      {canAdmin && editing && (
+        <SourceForm
+          key={editing.id}
+          kind={editing.kind}
+          source={editing}
+          onClose={editParam.close}
         />
       )}
     </>
-  )
-}
-
-function SourceModal({ editing, onClose }: { editing: Editing; onClose: () => void }) {
-  const kind = 'new' in editing ? editing.new : editing.kind
-  const source = 'new' in editing ? null : editing
-  if (kind === 'imap') return <IMAPSourceModal source={source as IMAPSource | null} onClose={onClose} />
-  return <OAuthSourceModal kind={kind} source={source as GraphSource | GmailSource | null} onClose={onClose} />
+  );
 }
 
 /** OAuthResult reports the outcome of a provider authorization, then clears it from the URL. */
 function OAuthResult() {
-  const { orgId, base } = useOrg()
-  const qc = useQueryClient()
-  const [params, setParams] = useSearchParams()
+  const { orgId, base } = useOrg();
+  const qc = useQueryClient();
+  const [params, setParams] = useSearchParams();
   // Read once: the parameters are removed from the URL below.
-  const [result] = useState(() => ({ connected: params.get('oauth_connected'), error: params.get('oauth_error') }))
+  const [result] = useState(() => ({
+    connected: params.get("oauth_connected"),
+    error: params.get("oauth_error"),
+  }));
 
   useEffect(() => {
-    const connected = params.get('oauth_connected')
-    if (!connected && !params.has('oauth_error')) return
-    const p = new URLSearchParams(params)
-    p.delete('oauth_connected')
-    p.delete('oauth_error')
-    setParams(p, { replace: true })
+    const connected = params.get("oauth_connected");
+    if (!connected && !params.has("oauth_error")) return;
+    const p = new URLSearchParams(params);
+    p.delete("oauth_connected");
+    p.delete("oauth_error");
+    setParams(p, { replace: true });
     if (connected) {
       // Start the first sync instead of waiting for the scheduler.
       void api
         .post(`${base}/sources/${connected}/sync`)
         .catch(() => {})
-        .then(() => qc.invalidateQueries({ queryKey: ['sources', orgId] }))
+        .then(() => qc.invalidateQueries({ queryKey: ["sources", orgId] }));
     }
-  }, [params, setParams, base, orgId, qc])
+  }, [params, setParams, base, orgId, qc]);
 
   if (result.error) {
     return (
       <div className="mb-4">
         <ErrorBox error={`The mailbox was not connected: ${result.error}`} />
       </div>
-    )
+    );
   }
-  if (!result.connected) return null
+  if (!result.connected) return null;
   return (
-    <p role="status" className="mb-4 flex items-start gap-2 rounded-md border border-line bg-surface p-3 text-sm">
+    <p
+      role="status"
+      className="mb-4 flex items-start gap-2 rounded-md border border-line bg-surface p-3 text-sm"
+    >
       <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-good" aria-hidden />
-      <span>Mailbox connected. The first sync has started.</span>
+      <span>Mailbox connected. The first check has started.</span>
     </p>
-  )
+  );
 }
 
-function SourceStatus({ s }: { s: Source }) {
-  if (!s.enabled) return <Badge>disabled</Badge>
-  if (s.needs_reconnect) return <Badge tone="warning">reconnect needed</Badge>
-  if (s.running) return <Badge tone="info">running</Badge>
-  if (s.last_status === 'error') return <Badge tone="critical">error</Badge>
-  if (s.last_status === 'ok') return <Badge tone="good">ok</Badge>
-  return <Badge>pending</Badge>
-}
-
-function SourceRow({ source: s, onEdit }: { source: Source; onEdit: () => void }) {
-  const { orgId, base, canAdmin } = useOrg()
-  const qc = useQueryClient()
-  const invalidate = () => qc.invalidateQueries({ queryKey: ['sources', orgId] })
-  const sync = useMutation({ mutationFn: () => api.post(`${base}/sources/${s.id}/sync`), onSuccess: invalidate })
-  const remove = useMutation({ mutationFn: () => api.delete(`${base}/sources/${s.id}`), onSuccess: invalidate })
-  const reconnect = useMutation({ mutationFn: () => startOAuth(base, s.kind, { source_id: s.id }) })
+/** ProviderIcon is the logo of a source's provider, or an envelope for IMAP. */
+function ProviderIcon({ kind, className }: { kind: Kind; className?: string }) {
   return (
-    <tr className="align-top">
-      <Td className="font-medium">{s.name}</Td>
-      <Td className="text-xs text-ink-2">
-        <SourceMailbox s={s} />
-      </Td>
-      <Td>
-        <SourceStatus s={s} />
-        {s.last_status === 'error' && s.last_error && (
-          <div className="mt-1 max-w-80 text-xs break-words text-critical-ink">{s.last_error}</div>
-        )}
-        {reconnect.error && <div className="mt-1 max-w-80 text-xs text-critical-ink">{reconnect.error.message}</div>}
-      </Td>
-      <Td className="text-xs text-ink-2">
-        <div>{fmtRelative(s.last_run_at)}</div>
-        <div className="text-ink-3">every {Math.round(s.poll_interval_seconds / 60)} min</div>
-      </Td>
-      <Td className="text-right whitespace-nowrap">
-        {canAdmin && (
-          <>
-            {s.needs_reconnect && s.kind !== 'imap' ? (
-              <Button size="sm" variant="primary" onClick={() => reconnect.mutate()} loading={reconnect.isPending}>
-                <RefreshCw className="size-3.5" /> Reconnect
-              </Button>
-            ) : (
-              <Button size="sm" onClick={() => sync.mutate()} loading={sync.isPending} disabled={!s.enabled || s.running}>
-                <RefreshCw className="size-3.5" /> Sync now
-              </Button>
-            )}
-            <Button size="sm" variant="ghost" className="ml-1" onClick={onEdit} aria-label={`Edit ${s.name}`}>
-              <Pencil className="size-4" />
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={`Delete ${s.name}`}
-              loading={remove.isPending}
-              onClick={() => {
-                if (confirm(`Delete source ${s.name}? Reports already imported are kept.`)) remove.mutate()
-              }}
-            >
-              <Trash2 className="size-4" />
-            </Button>
-          </>
-        )}
-      </Td>
-    </tr>
-  )
+    <span
+      className={clsx(
+        "grid size-9.5 shrink-0 place-items-center rounded-[11px] border border-line bg-surface-2",
+        className,
+      )}
+    >
+      {kind === "imap" ? (
+        <Mail className="size-4.5" aria-hidden />
+      ) : (
+        <img
+          src={serviceLogo(kind === "gmail" ? "gmail" : "microsoft")}
+          alt=""
+          className="size-4.5"
+        />
+      )}
+    </span>
+  );
 }
 
-function SourceMailbox({ s }: { s: Source }) {
-  if (s.kind === 'imap') {
-    return (
-      <>
-        <div>
-          {s.config.username} @ {s.config.host}:{s.config.port}
-        </div>
-        <div className="text-ink-3">
-          {s.config.folder || 'INBOX'}
-          {s.config.move_to && ` → ${s.config.move_to}`}
-        </div>
-        <MessageOptionsSummary cfg={s.config} />
-      </>
-    )
-  }
-  if (s.kind === 'msgraph') {
-    return (
-      <>
-        <div>Microsoft 365 · {s.config.mailbox || 'signed-in account'}</div>
-        <div className="text-ink-3">
-          {s.config.folder || 'Inbox'}
-          {s.config.move_to && ` → ${s.config.move_to}`}
-        </div>
-        <MessageOptionsSummary cfg={s.config} />
-      </>
-    )
-  }
+/** mailboxLine says which mailbox a source reads. */
+function mailboxLine(s: Source): string {
+  if (s.kind === "imap")
+    return `IMAP · ${s.config.host} · ${s.config.username}`;
+  if (s.kind === "msgraph")
+    return `Microsoft 365 · ${s.config.mailbox || s.account || "signed-in mailbox"}`;
+  return `Gmail${s.account ? ` · ${s.account}` : ""}`;
+}
+
+const linkReasons: Record<SourceLinkReason, string> = {
+  reports: "reports arrive here",
+  rua: "rua address",
+  manual: "added by hand",
+};
+
+function CardItem({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
-      <div>Gmail</div>
-      <div className="text-ink-3">
-        {s.config.label || 'INBOX'}
-        {s.config.move_to && ` → ${s.config.move_to}`}
-      </div>
-      <MessageOptionsSummary cfg={s.config} />
+      <dt className="text-ink-3">{label}</dt>
+      <dd className="min-w-0">{children}</dd>
     </>
-  )
+  );
 }
 
-type MessageHandling = Pick<IMAPConfig, 'mark_read' | 'delete_non_reports'>
-
-function MessageOptionsSummary({ cfg }: { cfg: MessageHandling }) {
-  const opts = [cfg.mark_read && 'marked as read', cfg.delete_non_reports && 'other messages deleted'].filter(Boolean)
-  if (opts.length === 0) return null
-  return <div className="text-ink-3">{opts.join(' · ')}</div>
-}
-
-/** MessageOptions edits what happens to messages after they are processed. */
-function MessageOptions({
-  cfg,
-  set,
-  deleteHint,
+function SourceCard({
+  source: s,
+  onEdit,
 }: {
-  cfg: MessageHandling
-  set: <K extends keyof MessageHandling>(k: K, v: MessageHandling[K]) => void
-  deleteHint: string
+  source: Source;
+  onEdit: () => void;
 }) {
+  const { orgId, base, canAdmin } = useOrg();
+  const qc = useQueryClient();
+  const invalidate = () =>
+    qc.invalidateQueries({ queryKey: ["sources", orgId] });
+  const sync = useMutation({
+    mutationFn: () => api.post(`${base}/sources/${s.id}/sync`),
+    onSuccess: () => {
+      toast.success(`Checking ${s.name}`);
+      void invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const remove = useMutation({
+    mutationFn: () => api.delete(`${base}/sources/${s.id}`),
+    onSuccess: () => {
+      toast.success(`${s.name} deleted`);
+      void invalidate();
+      void qc.invalidateQueries({ queryKey: ["domains", orgId] });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const reconnect = useMutation({
+    mutationFn: () => startOAuth(base, s.kind, { source_id: s.id }),
+    onError: (e) => toast.error(e.message),
+  });
+  const status = sourceStatus(s);
+  const read =
+    s.kind === "gmail"
+      ? s.config.label || "INBOX"
+      : s.config.folder || (s.kind === "imap" ? "INBOX" : "Inbox");
+  const domains = s.domains.slice(0, 4);
+
   return (
-    <fieldset className="space-y-2">
-      <legend className="mb-1 text-sm font-medium">After processing</legend>
-      <p className="text-xs text-ink-3">
-        Only messages containing a DMARC report are moved. A report that cannot be read is always left in place.
-      </p>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={!!cfg.mark_read} onChange={(e) => set('mark_read', e.target.checked)} />
-        Mark processed messages as read
-      </label>
-      <label className="flex items-start gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="mt-1"
-          checked={!!cfg.delete_non_reports}
-          onChange={(e) => set('delete_non_reports', e.target.checked)}
-        />
-        <span>
-          Delete messages without reports
-          <span className="block text-xs text-ink-3">
-            Bounces, replies and other mail sent to the report address. {deleteHint}
-          </span>
-        </span>
-      </label>
-    </fieldset>
-  )
+    <div className="flex min-w-0 flex-col gap-3.5 rounded-xl bg-surface p-5">
+      <div className="flex items-center gap-3">
+        <ProviderIcon kind={s.kind} />
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-medium">{s.name}</div>
+          <div className="truncate text-xs text-ink-3" title={mailboxLine(s)}>
+            {mailboxLine(s)}
+          </div>
+        </div>
+        <Badge tone={status.tone}>{status.label}</Badge>
+      </div>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[13px]">
+        <CardItem label={s.kind === "gmail" ? "Label" : "Folder"}>
+          {folderLabel(read)}
+          {s.config.move_to && (
+            <span className="text-ink-3">
+              {" "}
+              → {folderLabel(s.config.move_to)}
+            </span>
+          )}
+        </CardItem>
+        <CardItem label="After import">{afterImport(s.config)}</CardItem>
+        {s.last_status === "error" && s.last_error && (
+          <CardItem label="Last error">
+            <span className="break-words text-critical-ink">
+              {s.last_error}
+            </span>
+          </CardItem>
+        )}
+        <CardItem label="Last check">
+          {s.last_run_at ? fmtRelative(s.last_run_at) : "Not yet"}
+        </CardItem>
+        {s.last_status === "error" && (
+          <CardItem label="Last success">
+            {s.last_success_at ? fmtRelative(s.last_success_at) : "Never"}
+          </CardItem>
+        )}
+        <CardItem label="Next check">
+          {s.enabled
+            ? `${s.running ? "running now" : fmtUntil(s.next_poll_at)} · every ${fmtInterval(s.poll_interval_seconds)}`
+            : "Paused"}
+        </CardItem>
+        <CardItem label="Imported">
+          <span className="num">{fmtNumber(s.reports_imported)}</span>{" "}
+          {s.reports_imported === 1 ? "report" : "reports"}
+        </CardItem>
+        <CardItem label="Domains">
+          {domains.length === 0 ? (
+            <span className="text-ink-3">None yet</span>
+          ) : (
+            <span className="flex flex-wrap gap-x-2 gap-y-0.5">
+              {domains.map((l) => (
+                <Link
+                  key={l.domain_id}
+                  to={`/o/${orgId}/domains/${l.domain_id}`}
+                  className="max-w-full truncate hover:underline"
+                  title={
+                    l.warning ??
+                    `${l.domain_name}: ${l.reasons.map((r) => linkReasons[r]).join(", ")}`
+                  }
+                >
+                  {l.warning && (
+                    <TriangleAlert
+                      className="mr-0.5 inline size-3.5 text-warning-ink"
+                      aria-label="Warning"
+                    />
+                  )}
+                  {l.domain_name}
+                </Link>
+              ))}
+              {s.domains.length > domains.length && (
+                <span className="text-ink-3">
+                  +{s.domains.length - domains.length} more
+                </span>
+              )}
+            </span>
+          )}
+        </CardItem>
+      </dl>
+      {canAdmin && (
+        <div className="mt-auto flex flex-wrap items-center gap-2">
+          {s.needs_reconnect && s.kind !== "imap" ? (
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => reconnect.mutate()}
+              loading={reconnect.isPending}
+            >
+              <RefreshCw className="size-3.5" aria-hidden /> Reconnect
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              onClick={() => sync.mutate()}
+              loading={sync.isPending}
+              disabled={!s.enabled || s.running}
+            >
+              <RefreshCw className="size-3.5" aria-hidden /> Check now
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" onClick={onEdit}>
+            <Pencil className="size-3.5" aria-hidden /> Edit
+          </Button>
+          <Dropdown
+            label={`More actions for ${s.name}`}
+            align="end"
+            triggerClassName="ml-auto size-8 justify-center hover:bg-surface-2"
+            trigger={<Ellipsis className="size-4" aria-hidden />}
+          >
+            {(close) => (
+              <MenuItem
+                icon={<Trash2 />}
+                tone="danger"
+                onClick={() => {
+                  close();
+                  if (
+                    confirm(
+                      `Delete source ${s.name}? Reports already imported are kept.`,
+                    )
+                  )
+                    remove.mutate();
+                }}
+              >
+                Delete…
+              </MenuItem>
+            )}
+          </Dropdown>
+        </div>
+      )}
+    </div>
+  );
 }
 
-const defaultConfig: IMAPConfig = { host: '', port: 993, security: 'tls', username: '', folder: 'INBOX', move_to: '' }
+/** The fields of the source form; config is built from them on save. */
+interface FormState {
+  name: string;
+  host: string;
+  port: number;
+  security: IMAPConfig["security"];
+  username: string;
+  password: string;
+  skipTLS: boolean;
+  mailbox: string;
+  read: string;
+  move: boolean;
+  moveTo: string;
+  markRead: boolean;
+  deleteNonReports: boolean;
+  deleteProcessed: boolean;
+  interval: number;
+  enabled: boolean;
+  manual: string[];
+}
 
-function IMAPSourceModal({ source, onClose }: { source: IMAPSource | null; onClose: () => void }) {
-  const { orgId, base } = useOrg()
-  const qc = useQueryClient()
-  const [name, setName] = useState(source?.name ?? '')
-  const [cfg, setCfg] = useState<IMAPConfig>(source ? { ...defaultConfig, ...source.config } : defaultConfig)
-  const [password, setPassword] = useState('')
-  const [enabled, setEnabled] = useState(source?.enabled ?? true)
-  // Once created, further submits update the same source.
-  const [saved, setSaved] = useState<IMAPSource | null>(source)
-  const [intervalMin, setIntervalMin] = useState(Math.round((source?.poll_interval_seconds ?? 86400) / 60))
-  const [testResult, setTestResult] = useState<{ ok: boolean; error?: string } | null>(null)
+function initialForm(kind: Kind, s?: Source): FormState {
+  // A new source reads the inbox once a day, marks messages as read and moves reports to Inbox / DMARC / Processed.
+  const c = (s?.config ?? {}) as Partial<IMAPConfig> & {
+    mailbox?: string;
+    label?: string;
+  };
+  return {
+    name: s?.name ?? "",
+    host: c.host ?? "",
+    port: c.port ?? 993,
+    security: c.security ?? "tls",
+    username: c.username ?? "",
+    password: "",
+    skipTLS: !!c.skip_tls_verify,
+    mailbox: c.mailbox ?? "",
+    read: (kind === "gmail" ? c.label : c.folder) || folderPresets[kind][0],
+    move: s ? !!c.move_to : true,
+    moveTo: c.move_to || defaultMoveTo[kind],
+    markRead: s ? !!c.mark_read : true,
+    deleteNonReports: !!c.delete_non_reports,
+    deleteProcessed: !!c.delete_processed,
+    interval: s?.poll_interval_seconds ?? 86400,
+    enabled: s?.enabled ?? true,
+    manual: s?.manual_domain_ids ?? [],
+  };
+}
 
-  const set = <K extends keyof IMAPConfig>(k: K, v: IMAPConfig[K]) => setCfg((c) => ({ ...c, [k]: v }))
+function configOf(kind: Kind, f: FormState): Record<string, unknown> {
+  // Deleting processed messages excludes the other options.
+  const after = f.deleteProcessed
+    ? { delete_processed: true }
+    : {
+        mark_read: f.markRead,
+        move_to: f.move ? f.moveTo.trim() : "",
+        delete_non_reports: f.deleteNonReports,
+      };
+  if (kind === "imap") {
+    return {
+      host: f.host.trim(),
+      port: Number(f.port),
+      security: f.security,
+      username: f.username.trim(),
+      folder: f.read.trim(),
+      skip_tls_verify: f.skipTLS,
+      ...after,
+    };
+  }
+  if (kind === "msgraph")
+    return { mailbox: f.mailbox.trim(), folder: f.read.trim(), ...after };
+  return { label: f.read.trim(), ...after };
+}
+
+const kindHints: Record<Kind, string> = {
+  msgraph: "Sign in with Microsoft. Shared mailboxes work too.",
+  gmail: "Sign in with Google and pick a label.",
+  imap: "Any mailbox with a username and password.",
+};
+const providerName: Record<Exclude<Kind, "imap">, string> = {
+  msgraph: "Microsoft",
+  gmail: "Google",
+};
+const trashName: Record<Kind, string> = {
+  imap: "deleted for good",
+  msgraph: "moved to Deleted Items",
+  gmail: "moved to the Trash",
+};
+
+/**
+ * SourceForm adds a source or edits one. IMAP sources are saved and tested; a new Microsoft 365 or Gmail source
+ * continues with the provider's sign-in.
+ */
+function SourceForm({
+  kind,
+  kinds,
+  onKind,
+  source,
+  onClose,
+}: {
+  kind: Kind;
+  /** For a new source: the kinds to pick from. */
+  kinds?: Kind[];
+  onKind?: (k: Kind) => void;
+  source?: Source;
+  onClose: () => void;
+}) {
+  const { orgId, base } = useOrg();
+  const qc = useQueryClient();
+  const [f, setF] = useState(() => initialForm(kind, source));
+  // A new IMAP source is created on the first save; later saves update it.
+  const [saved, setSaved] = useState(source);
+  const [testError, setTestError] = useState<string>();
+  const set = <K extends keyof FormState>(k: K, v: FormState[K]) =>
+    setF((x) => ({ ...x, [k]: v }));
+  const oauth = kind !== "imap";
+  const where = kind === "gmail" ? "label" : "folder";
+  // Reading a Microsoft 365 shared mailbox needs an extra permission, granted by signing in again.
+  const needsConsent =
+    kind === "msgraph" &&
+    !!source &&
+    !(source as GraphSource).config.mailbox &&
+    !!f.mailbox.trim();
 
   const save = useMutation({
-    mutationFn: async () => {
-      const body = {
-        name,
-        config: { ...cfg, port: Number(cfg.port) },
-        enabled,
-        poll_interval_seconds: intervalMin * 60,
-        ...(password || !saved ? { secret: { password } } : {}),
+    mutationFn: async (): Promise<{ ok: boolean; error?: string } | null> => {
+      const config = configOf(kind, f);
+      const common = {
+        name: f.name,
+        config,
+        poll_interval_seconds: f.interval,
+      };
+      if (oauth && !saved) {
+        await startOAuth(base, kind, common);
+        return null;
       }
+      const body = {
+        ...common,
+        enabled: f.enabled,
+        manual_domain_ids: f.manual,
+        ...(kind === "imap" && (f.password || !saved)
+          ? { secret: { password: f.password } }
+          : {}),
+      };
       const s = saved
-        ? await api.patch<IMAPSource>(`${base}/sources/${saved.id}`, body)
-        : await api.post<IMAPSource>(`${base}/sources`, { ...body, kind: 'imap' })
-      setSaved(s)
-      return api.post<{ ok: boolean; error?: string }>(`${base}/sources/${s.id}/test`)
+        ? await api.patch<Source>(`${base}/sources/${saved.id}`, body)
+        : await api.post<Source>(`${base}/sources`, { ...body, kind });
+      setSaved(s);
+      if (needsConsent) {
+        await startOAuth(base, kind, { source_id: s.id });
+        return null;
+      }
+      if (!f.enabled) return { ok: true };
+      return api.post<{ ok: boolean; error?: string }>(
+        `${base}/sources/${s.id}/test`,
+      );
     },
     onSuccess: (result) => {
-      void qc.invalidateQueries({ queryKey: ['sources', orgId] })
-      if (result.ok) onClose()
-      else setTestResult(result)
+      void qc.invalidateQueries({ queryKey: ["sources", orgId] });
+      void qc.invalidateQueries({ queryKey: ["domains", orgId] });
+      if (!result) return;
+      if (!result.ok) return setTestError(result.error);
+      toast.success(
+        source ? "Changes saved" : "Source added; the first check has started",
+      );
+      onClose();
     },
-  })
+  });
+  const reconnect = useMutation({
+    mutationFn: () => startOAuth(base, kind, { source_id: source!.id }),
+  });
+  const remove = useMutation({
+    mutationFn: () => api.delete(`${base}/sources/${source!.id}`),
+    onSuccess: () => {
+      toast.success(`${source!.name} deleted`);
+      void qc.invalidateQueries({ queryKey: ["sources", orgId] });
+      onClose();
+    },
+  });
+  const submitLabel =
+    oauth && (!saved || needsConsent)
+      ? `Continue with ${providerName[kind]}`
+      : source
+        ? "Save"
+        : "Add source";
 
   return (
     <Modal
       open
       onClose={onClose}
-      title={source ? `Edit ${source.name}` : 'Add IMAP mailbox'}
+      closeOnNavigate={false}
+      wide="lg"
+      title={source ? `Edit ${source.name}` : "Add source"}
+      description={
+        source
+          ? `${sourceKindLabels[kind]} source · added ${new Date(source.created_at).toLocaleDateString(undefined, { dateStyle: "medium" })}`
+          : "Connect the mailbox that receives your rua and TLS-RPT reports."
+      }
       footer={
         <>
-          <Button onClick={onClose}>{testResult ? 'Close' : 'Cancel'}</Button>
-          <Button variant="primary" form="source-form" type="submit" loading={save.isPending}>
-            Save and test
+          {source && (
+            <Button
+              variant="ghost"
+              className="mr-auto text-critical-ink"
+              loading={remove.isPending}
+              onClick={() =>
+                confirm(
+                  `Delete source ${source.name}? Reports already imported are kept.`,
+                ) && remove.mutate()
+              }
+            >
+              <Trash2 className="size-4" aria-hidden /> Delete source
+            </Button>
+          )}
+          <Button variant="ghost" onClick={onClose}>
+            {testError ? "Close" : "Cancel"}
+          </Button>
+          <Button
+            variant="primary"
+            form="source-form"
+            type="submit"
+            loading={save.isPending}
+          >
+            {submitLabel}
           </Button>
         </>
       }
     >
       <form
         id="source-form"
-        className="space-y-3"
+        className="grid gap-x-3 gap-y-4 sm:grid-cols-2"
         onSubmit={(e) => {
-          e.preventDefault()
-          setTestResult(null)
-          save.mutate()
+          e.preventDefault();
+          setTestError(undefined);
+          save.mutate();
         }}
       >
-        <Field label="Name">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="DMARC reports mailbox" required />
-        </Field>
-        <div className="grid grid-cols-[1fr_6rem] gap-3">
-          <Field label="IMAP server">
-            <Input value={cfg.host} onChange={(e) => set('host', e.target.value)} placeholder="imap.example.com" required />
-          </Field>
-          <Field label="Port">
-            <Input type="number" value={cfg.port} onChange={(e) => set('port', Number(e.target.value))} required />
-          </Field>
-        </div>
-        <Field label="Security">
-          <Select
-            className="w-full"
-            value={cfg.security}
-            onChange={(e) => {
-              const security = e.target.value as IMAPConfig['security']
-              setCfg((c) => ({ ...c, security, port: security === 'tls' ? 993 : 143 }))
-            }}
+        {!source && kinds && kinds.length > 1 && (
+          <div
+            className="grid gap-2 sm:col-span-2 sm:grid-cols-[repeat(auto-fit,minmax(0,1fr))]"
+            role="radiogroup"
+            aria-label="Kind of source"
           >
-            <option value="tls">TLS (port 993)</option>
-            <option value="starttls">STARTTLS (port 143)</option>
-            <option value="none">None (insecure)</option>
-          </Select>
-        </Field>
-        <Field label="Username">
-          <Input value={cfg.username} onChange={(e) => set('username', e.target.value)} autoComplete="off" required />
-        </Field>
-        <Field
-          label="Password"
-          hint={saved ? 'Leave empty to keep the current password.' : 'For Gmail use an app password.'}
-        >
-          <Input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="new-password"
-            required={!saved}
-          />
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Folder">
-            <Input value={cfg.folder} onChange={(e) => set('folder', e.target.value)} placeholder="INBOX" />
-          </Field>
-          <Field label="Move reports to" hint="Optional; created if missing.">
-            <Input value={cfg.move_to} onChange={(e) => set('move_to', e.target.value)} placeholder="DMARC/Processed" />
-          </Field>
-        </div>
-        <MessageOptions cfg={cfg} set={set} deleteHint="They are deleted permanently." />
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Check every (minutes)">
+            {kinds.map((k) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={k === kind}
+                onClick={() => onKind?.(k)}
+                className={clsx(
+                  "flex items-center gap-3 rounded-lg border p-3 text-left sm:flex-col sm:items-start sm:gap-2",
+                  k === kind
+                    ? "border-accent ring-1 ring-accent"
+                    : "border-line hover:border-line-strong",
+                )}
+              >
+                <ProviderIcon kind={k} className="size-8" />
+                <span className="min-w-0">
+                  <b className="block text-sm font-medium">
+                    {sourceKindLabels[k]}
+                  </b>
+                  <small className="block text-xs text-ink-3">
+                    {kindHints[k]}
+                  </small>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+        {source?.last_status === "error" && source.last_error && (
+          <div className="flex items-start gap-2 rounded-md bg-critical-soft p-3 text-sm text-critical-ink sm:col-span-2">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span className="min-w-0 break-words">
+              {source.last_error}. Checks resume once the connection works.
+            </span>
+          </div>
+        )}
+        <div className="sm:col-span-2">
+          <Field label="Name">
             <Input
-              type="number"
-              min={1}
-              max={1440}
-              value={intervalMin}
-              onChange={(e) => setIntervalMin(Number(e.target.value))}
+              value={f.name}
+              onChange={(e) => set("name", e.target.value)}
+              placeholder="Reports mailbox"
+              maxLength={100}
               required
             />
           </Field>
-          <label className="mt-6 flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-            Enabled
-          </label>
         </div>
-        <label className="flex items-center gap-2 text-sm text-ink-2">
-          <input type="checkbox" checked={!!cfg.skip_tls_verify} onChange={(e) => set('skip_tls_verify', e.target.checked)} />
-          Skip TLS certificate verification (self-signed servers only)
-        </label>
-        {save.error && <ErrorBox error={save.error} />}
-        {testResult && !testResult.ok && (
-          <ErrorBox error={`Saved, but the connection test failed: ${testResult.error}`} />
-        )}
-      </form>
-    </Modal>
-  )
-}
 
-type OAuthKind = 'msgraph' | 'gmail'
-type OAuthConfig = GraphConfig & GmailConfig
-
-const oauthDefaults: Record<OAuthKind, OAuthConfig> = {
-  msgraph: { mailbox: '', folder: 'Inbox', move_to: '' },
-  gmail: { label: 'INBOX', move_to: '' },
-}
-
-const oauthProviders: Record<OAuthKind, { name: string; title: string; deleteHint: string; access: string }> = {
-  msgraph: {
-    name: 'Microsoft',
-    title: 'Add Microsoft 365 mailbox',
-    deleteHint: 'They go to Deleted Items.',
-    access: 'read and move messages in the mailbox',
-  },
-  gmail: {
-    name: 'Google',
-    title: 'Add Gmail mailbox',
-    deleteHint: 'They go to the Trash.',
-    access: 'read, label and trash messages in the mailbox',
-  },
-}
-
-/** OAuthSourceModal creates a mailbox source through the provider's sign-in, or edits one. */
-function OAuthSourceModal({
-  kind,
-  source,
-  onClose,
-}: {
-  kind: OAuthKind
-  source: GraphSource | GmailSource | null
-  onClose: () => void
-}) {
-  const { orgId, base } = useOrg()
-  const qc = useQueryClient()
-  const provider = oauthProviders[kind]
-  const [name, setName] = useState(source?.name ?? '')
-  const [cfg, setCfg] = useState<OAuthConfig>({ ...oauthDefaults[kind], ...source?.config })
-  const [enabled, setEnabled] = useState(source?.enabled ?? true)
-  const [intervalMin, setIntervalMin] = useState(Math.round((source?.poll_interval_seconds ?? 86400) / 60))
-  const [testResult, setTestResult] = useState<{ ok: boolean; error?: string } | null>(null)
-
-  const set = <K extends keyof OAuthConfig>(k: K, v: OAuthConfig[K]) => setCfg((c) => ({ ...c, [k]: v }))
-  const trimmed = (v?: string) => v?.trim()
-  const config: OAuthConfig =
-    kind === 'msgraph'
-      ? {
-          mailbox: trimmed(cfg.mailbox),
-          folder: trimmed(cfg.folder),
-          move_to: trimmed(cfg.move_to),
-          mark_read: cfg.mark_read,
-          delete_non_reports: cfg.delete_non_reports,
-        }
-      : {
-          label: trimmed(cfg.label),
-          move_to: trimmed(cfg.move_to),
-          mark_read: cfg.mark_read,
-          delete_non_reports: cfg.delete_non_reports,
-        }
-  // Reading a Microsoft 365 shared mailbox needs an extra permission, granted by signing in again.
-  const needsConsent = kind === 'msgraph' && !!source && !(source as GraphSource).config.mailbox && !!config.mailbox
-
-  const save = useMutation({
-    mutationFn: async () => {
-      if (!source) {
-        await startOAuth(base, kind, { name, config: { ...config }, poll_interval_seconds: intervalMin * 60 })
-        return null
-      }
-      await api.patch(`${base}/sources/${source.id}`, { name, config, enabled, poll_interval_seconds: intervalMin * 60 })
-      if (needsConsent) {
-        await startOAuth(base, kind, { source_id: source.id })
-        return null
-      }
-      return api.post<{ ok: boolean; error?: string }>(`${base}/sources/${source.id}/test`)
-    },
-    onSuccess: (result) => {
-      void qc.invalidateQueries({ queryKey: ['sources', orgId] })
-      if (result?.ok) onClose()
-      else if (result) setTestResult(result)
-    },
-  })
-  const reconnect = useMutation({ mutationFn: () => startOAuth(base, kind, { source_id: source!.id }) })
-
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title={source ? `Edit ${source.name}` : provider.title}
-      footer={
-        <>
-          {source && (
-            <Button className="mr-auto" onClick={() => reconnect.mutate()} loading={reconnect.isPending}>
-              <RefreshCw className="size-4" /> Reconnect
+        <Section title="Connection" />
+        {kind === "imap" ? (
+          <>
+            <Field label="IMAP server">
+              <Input
+                value={f.host}
+                onChange={(e) => set("host", e.target.value)}
+                placeholder="imap.example.com"
+                required
+              />
+            </Field>
+            <Field label="Port and security">
+              <Select
+                className="w-full"
+                value={`${f.port}|${f.security}`}
+                onChange={(e) => {
+                  const [port, security] = e.target.value.split("|");
+                  setF((x) => ({
+                    ...x,
+                    port: Number(port),
+                    security: security as IMAPConfig["security"],
+                  }));
+                }}
+              >
+                {!["993|tls", "143|starttls", "143|none"].includes(
+                  `${f.port}|${f.security}`,
+                ) && (
+                  <option value={`${f.port}|${f.security}`}>
+                    {f.port} · {f.security}
+                  </option>
+                )}
+                <option value="993|tls">993 · TLS</option>
+                <option value="143|starttls">143 · STARTTLS</option>
+                <option value="143|none">143 · none (insecure)</option>
+              </Select>
+            </Field>
+            <Field label="Username">
+              <Input
+                value={f.username}
+                onChange={(e) => set("username", e.target.value)}
+                placeholder="dmarc@example.com"
+                autoComplete="off"
+                required
+              />
+            </Field>
+            <Field
+              label="Password"
+              hint={
+                saved
+                  ? "Leave empty to keep the current password."
+                  : "For Gmail, use an app password."
+              }
+            >
+              <Input
+                type="password"
+                value={f.password}
+                onChange={(e) => set("password", e.target.value)}
+                placeholder={saved ? "Unchanged" : undefined}
+                autoComplete="new-password"
+                required={!saved}
+              />
+            </Field>
+            <div className="sm:col-span-2">
+              <Option
+                on={f.skipTLS}
+                onChange={(v) => set("skipTLS", v)}
+                title="Skip certificate verification"
+                text="Only for servers with a self-signed certificate."
+              />
+            </div>
+          </>
+        ) : source ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-xl bg-surface-2 p-3 sm:col-span-2">
+            <ProviderIcon kind={kind} className="size-8 bg-surface" />
+            <div className="min-w-0 flex-1">
+              <b className="block truncate text-sm font-medium">
+                {source.account
+                  ? `Connected as ${source.account}`
+                  : "Connected"}
+              </b>
+              <span className="text-xs text-ink-3">
+                Access to one mailbox. RuaLens never sends mail.
+              </span>
+            </div>
+            <Button
+              size="sm"
+              onClick={() => reconnect.mutate()}
+              loading={reconnect.isPending}
+            >
+              <RefreshCw className="size-3.5" aria-hidden /> Reconnect
             </Button>
-          )}
-          <Button onClick={onClose}>{testResult ? 'Close' : 'Cancel'}</Button>
-          <Button variant="primary" form="oauth-source-form" type="submit" loading={save.isPending}>
-            {source && !needsConsent ? 'Save and test' : `Continue with ${provider.name}`}
-          </Button>
-        </>
-      }
-    >
-      <form
-        id="oauth-source-form"
-        className="space-y-3"
-        onSubmit={(e) => {
-          e.preventDefault()
-          setTestResult(null)
-          save.mutate()
-        }}
-      >
-        {!source && (
-          <p className="text-sm text-ink-2">
-            You will sign in with {provider.name} and allow RuaLens to {provider.access}.
+          </div>
+        ) : (
+          <p className="text-sm text-ink-2 sm:col-span-2">
+            You sign in with {providerName[kind]} and grant access to one
+            mailbox when you continue. RuaLens never sends mail.
           </p>
         )}
-        <Field label="Name">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="DMARC reports mailbox" required />
-        </Field>
-        {kind === 'msgraph' ? (
-          <>
+        {kind === "msgraph" && (
+          <div className="sm:col-span-2">
             <Field
-              label="Shared mailbox"
+              label="Shared mailbox (optional)"
               hint={
                 needsConsent
-                  ? 'Reading a shared mailbox needs your consent again: you will be sent to Microsoft.'
-                  : 'Optional. Leave empty to read the mailbox of the account you sign in with.'
+                  ? "Reading a shared mailbox needs your consent again: you will be sent to Microsoft."
+                  : "Leave empty to read the mailbox of the account you sign in with."
               }
             >
               <Input
                 type="email"
-                value={cfg.mailbox}
-                onChange={(e) => set('mailbox', e.target.value)}
-                placeholder="dmarc@example.com"
+                value={f.mailbox}
+                onChange={(e) => set("mailbox", e.target.value)}
+                placeholder="reports@example.com"
                 autoComplete="off"
               />
             </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Folder" hint="A path such as Inbox/DMARC.">
-                <Input value={cfg.folder} onChange={(e) => set('folder', e.target.value)} placeholder="Inbox" />
-              </Field>
-              <Field label="Move reports to" hint="Optional; created if missing.">
-                <Input
-                  value={cfg.move_to}
-                  onChange={(e) => set('move_to', e.target.value)}
-                  placeholder="DMARC/Processed"
-                />
-              </Field>
-            </div>
-          </>
-        ) : (
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Label" hint="Tip: a Gmail filter can label incoming reports.">
-              <Input value={cfg.label} onChange={(e) => set('label', e.target.value)} placeholder="INBOX" />
-            </Field>
-            <Field label="Move reports to label" hint="Optional; replaces the label, created if missing.">
-              <Input value={cfg.move_to} onChange={(e) => set('move_to', e.target.value)} placeholder="DMARC/Processed" />
-            </Field>
           </div>
         )}
-        <MessageOptions cfg={cfg} set={set} deleteHint={provider.deleteHint} />
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Check every (minutes)">
-            <Input
-              type="number"
-              min={1}
-              max={1440}
-              value={intervalMin}
-              onChange={(e) => setIntervalMin(Number(e.target.value))}
-              required
+
+        <Section title="Domains" />
+        <div className="sm:col-span-2">
+          {oauth && !saved ? (
+            <p className="text-sm text-ink-3">
+              Domains are detected once reports arrive. You can add others after
+              connecting.
+            </p>
+          ) : (
+            <DomainsField
+              source={saved}
+              manual={f.manual}
+              onChange={(m) => set("manual", m)}
             />
-          </Field>
-          {source && (
-            <label className="mt-6 flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-              Enabled
-            </label>
           )}
         </div>
-        {save.error && <ErrorBox error={save.error} />}
-        {reconnect.error && <ErrorBox error={reconnect.error} />}
-        {testResult && !testResult.ok && (
-          <ErrorBox error={`Saved, but the connection test failed: ${testResult.error}`} />
+
+        <Section title="Processing" />
+        <Field
+          label={
+            kind === "gmail"
+              ? "Read reports with the label"
+              : "Read reports from"
+          }
+          hint={`${kind === "gmail" ? "Messages with this label are checked." : "Only this folder is checked, not its subfolders."} For a custom path, separate ${where === "label" ? "nested labels" : "subfolders"} with /.`}
+        >
+          <FolderPicker
+            kind={kind}
+            value={f.read}
+            onChange={(v) => set("read", v)}
+            label={where}
+          />
+        </Field>
+        <Field
+          label="Check every"
+          hint={
+            source
+              ? `Next check ${f.enabled ? fmtUntil(source.next_poll_at) : "when enabled"}.`
+              : "The first check starts right after saving."
+          }
+        >
+          <Select
+            className="w-full"
+            value={f.interval}
+            onChange={(e) => set("interval", Number(e.target.value))}
+          >
+            {!pollIntervals.includes(f.interval) && (
+              <option value={f.interval}>{fmtInterval(f.interval)}</option>
+            )}
+            {pollIntervals.map((s) => (
+              <option key={s} value={s}>
+                {fmtInterval(s)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <div className="space-y-4 sm:col-span-2">
+          <Option
+            on={f.deleteProcessed}
+            onChange={(v) => set("deleteProcessed", v)}
+            title="Delete processed messages"
+            text="Every message is deleted once RuaLens has checked it, with or without a report. Reports stay in RuaLens and their original files can still be downloaded. The options below no longer apply."
+          >
+            {f.deleteProcessed && (
+              <p className="mt-2 flex items-start gap-2 rounded-md bg-warning-soft p-2.5 text-xs text-warning-ink">
+                <TriangleAlert
+                  className="mt-px size-3.5 shrink-0"
+                  aria-hidden
+                />
+                <span>
+                  Messages are {trashName[kind]}, including anything that is not
+                  a report. Use it only on a mailbox dedicated to DMARC and TLS
+                  reports.
+                </span>
+              </p>
+            )}
+          </Option>
+          <div
+            className={clsx(
+              "space-y-4",
+              f.deleteProcessed && "pointer-events-none opacity-50",
+            )}
+            aria-disabled={f.deleteProcessed}
+          >
+            <Option
+              on={f.markRead}
+              disabled={f.deleteProcessed}
+              onChange={(v) => set("markRead", v)}
+              title="Mark processed messages as read"
+              text="Every message RuaLens has checked, with or without a report."
+            />
+            <Option
+              on={f.move}
+              disabled={f.deleteProcessed}
+              onChange={(v) => set("move", v)}
+              title={`Move messages with reports to another ${where}`}
+              text={`Keeps the ${where} it reads empty. Created if missing. Leave it off to keep messages where they are.`}
+            >
+              {f.move && (
+                <div className="mt-2 max-w-80">
+                  <FolderPicker
+                    kind={kind}
+                    value={f.moveTo}
+                    onChange={(v) => set("moveTo", v)}
+                    label={`${where} to move to`}
+                  />
+                </div>
+              )}
+            </Option>
+            <Option
+              on={f.deleteNonReports}
+              disabled={f.deleteProcessed}
+              onChange={(v) => set("deleteNonReports", v)}
+              title="Delete messages without reports"
+              text={`For a mailbox used only for reports: bounces, notices and spam that land there are ${trashName[kind]}.`}
+            />
+          </div>
+        </div>
+
+        {source && (
+          <>
+            <Section title="Status" />
+            <div className="sm:col-span-2">
+              <Option
+                on={f.enabled}
+                onChange={(v) => set("enabled", v)}
+                title="Enabled"
+                text="A paused source is not checked. Its imported reports stay."
+              />
+            </div>
+          </>
+        )}
+        {(save.error || reconnect.error || remove.error) && (
+          <div className="sm:col-span-2">
+            <ErrorBox error={save.error ?? reconnect.error ?? remove.error} />
+          </div>
+        )}
+        {testError && (
+          <div className="sm:col-span-2">
+            <ErrorBox
+              error={`Saved, but the connection test failed: ${testError}`}
+            />
+          </div>
         )}
       </form>
     </Modal>
-  )
+  );
+}
+
+function Section({ title }: { title: string }) {
+  return (
+    <h3 className="-mb-1 pt-1 text-xs font-medium tracking-wide text-ink-3 uppercase sm:col-span-2">
+      {title}
+    </h3>
+  );
+}
+
+/** Option is a switch with a title and an explanation. */
+function Option({
+  on,
+  onChange,
+  title,
+  text,
+  disabled,
+  children,
+}: {
+  on: boolean;
+  onChange: (v: boolean) => void;
+  title: string;
+  text: string;
+  disabled?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3">
+      <Switch
+        checked={on}
+        onCheckedChange={onChange}
+        disabled={disabled}
+        aria-label={title}
+        className="mt-0.5"
+      />
+      <div>
+        <b className="block text-sm font-medium">{title}</b>
+        <p className="text-xs text-ink-3">{text}</p>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** FolderPicker chooses a preset folder or label, or a custom path. */
+function FolderPicker({
+  kind,
+  value,
+  onChange,
+  label,
+}: {
+  kind: Kind;
+  value: string;
+  onChange: (v: string) => void;
+  label: string;
+}) {
+  const presets = folderPresets[kind];
+  const [custom, setCustom] = useState(!presets.includes(value));
+  return (
+    <div className="space-y-2">
+      <Select
+        className="w-full"
+        aria-label={label}
+        value={custom ? "" : value}
+        onChange={(e) => {
+          const v = e.target.value;
+          setCustom(!v);
+          if (v) onChange(v);
+        }}
+      >
+        {presets.map((p) => (
+          <option key={p} value={p}>
+            {folderLabel(p)}
+          </option>
+        ))}
+        <option value="">Custom path…</option>
+      </Select>
+      {custom && (
+        <Input
+          aria-label={`Custom ${label}`}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="Reports/DMARC"
+          required
+        />
+      )}
+    </div>
+  );
+}
+
+/** DomainsField shows the domains detected for a source and edits those linked by hand. */
+function DomainsField({
+  source,
+  manual,
+  onChange,
+}: {
+  source?: Source;
+  manual: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const domains = useDomains();
+  const detected =
+    source?.domains.filter((l) => l.reasons.some((r) => r !== "manual")) ?? [];
+  const detectedIDs = new Set(detected.map((l) => l.domain_id));
+  const names = new Map(domains.data?.map((d) => [d.id, d.name]));
+  const warnings = new Map(
+    source?.domains
+      .filter((l) => l.warning)
+      .map((l) => [l.domain_id, l.warning]),
+  );
+  const available =
+    domains.data?.filter(
+      (d) => !detectedIDs.has(d.id) && !manual.includes(d.id),
+    ) ?? [];
+  return (
+    <div className="space-y-2">
+      <span className="text-sm font-medium">
+        Reports for these domains arrive here
+      </span>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {detected.map((l) => (
+          <span
+            key={l.domain_id}
+            className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-surface-2 px-2.5 text-xs"
+            title={`Detected: ${l.reasons.map((r) => linkReasons[r]).join(", ")}`}
+          >
+            <Sparkles className="size-3.5 shrink-0 text-ink-3" aria-hidden />
+            <span className="truncate">{l.domain_name}</span>
+            <small className="text-ink-3">
+              {l.reasons
+                .filter((r) => r !== "manual")
+                .map((r) => linkReasons[r])
+                .join(", ")}
+            </small>
+          </span>
+        ))}
+        {manual.map((id) => (
+          <span
+            key={id}
+            className="inline-flex h-7 max-w-full items-center gap-1 rounded-full border border-line pr-1 pl-2.5 text-xs"
+            title={warnings.get(id)}
+          >
+            {warnings.get(id) && (
+              <TriangleAlert
+                className="size-3.5 shrink-0 text-warning-ink"
+                aria-label="Warning"
+              />
+            )}
+            <span className="truncate">{names.get(id) ?? id}</span>
+            <button
+              type="button"
+              className="grid size-5 place-items-center rounded-full text-ink-3 hover:bg-surface-2 hover:text-ink"
+              aria-label={`Remove ${names.get(id) ?? "domain"}`}
+              onClick={() => onChange(manual.filter((x) => x !== id))}
+            >
+              <X className="size-3.5" aria-hidden />
+            </button>
+          </span>
+        ))}
+        {available.length > 0 && (
+          <Select
+            aria-label="Add a domain"
+            className="h-7 w-auto text-xs"
+            value=""
+            onChange={(e) =>
+              e.target.value && onChange([...manual, e.target.value])
+            }
+          >
+            <option value="">Add a domain…</option>
+            {available.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </Select>
+        )}
+      </div>
+      <p className="text-xs text-ink-3">
+        Domains are detected when their reports arrive here or their rua address
+        is this mailbox. Add the others whose reports reach this mailbox through
+        an alias or a forward, so they are not flagged as having no source.
+      </p>
+    </div>
+  );
 }
