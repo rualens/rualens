@@ -69,9 +69,9 @@ func classify(s failSplit, approved bool, provider string) Failures {
 	return f
 }
 
-func approvedBy(approvals []Approval, domainID uuid.UUID, provider string, ip netip.Addr) bool {
+func approvedBy(approvals []Approval, src Source) bool {
 	for _, a := range approvals {
-		if a.covers(domainID, provider, ip) {
+		if a.covers(src) {
 			return true
 		}
 	}
@@ -87,7 +87,7 @@ func FailuresByIP(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filt
 		return total, nil, err
 	}
 	rows, err := db.Query(ctx, `
-		SELECT st.domain_id, st.source_ip, coalesce(i.provider, ''), st.override, st.auth, st.noauth
+		SELECT st.domain_id, st.source_ip, coalesce(i.provider, ''), coalesce(i.ptr, ''), st.override, st.auth, st.noauth
 		FROM (
 			SELECT domain_id, source_ip, `+failSplitSQL+`
 			FROM daily_stats
@@ -103,10 +103,11 @@ func FailuresByIP(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filt
 		domainID uuid.UUID
 		ip       netip.Addr
 		provider string
+		ptr      string
 		s        failSplit
 	)
-	_, err = pgx.ForEachRow(rows, []any{&domainID, &ip, &provider, &s.Override, &s.Auth, &s.NoAuth}, func() error {
-		c := classify(s, approvedBy(approvals, domainID, provider, ip), provider)
+	_, err = pgx.ForEachRow(rows, []any{&domainID, &ip, &provider, &ptr, &s.Override, &s.Auth, &s.NoAuth}, func() error {
+		c := classify(s, approvedBy(approvals, Source{domainID, provider, ip, ptr}), provider)
 		total.add(c)
 		x := byIP[ip]
 		x.add(c)
@@ -139,7 +140,7 @@ func TotalsFor(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter)
 		return t, err
 	}
 	rows, err := db.Query(ctx, `
-		SELECT st.domain_id, st.source_ip, coalesce(i.provider, ''), st.messages, st.compliant,
+		SELECT st.domain_id, st.source_ip, coalesce(i.provider, ''), coalesce(i.ptr, ''), st.messages, st.compliant,
 			st.override, st.auth, st.noauth
 		FROM (
 			SELECT domain_id, source_ip, sum(messages),
@@ -154,14 +155,14 @@ func TotalsFor(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter)
 	var (
 		domainID            uuid.UUID
 		ip                  netip.Addr
-		provider            string
+		provider, ptr       string
 		messages, compliant int64
 		s                   failSplit
 	)
-	_, err = pgx.ForEachRow(rows, []any{&domainID, &ip, &provider, &messages, &compliant, &s.Override, &s.Auth, &s.NoAuth}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&domainID, &ip, &provider, &ptr, &messages, &compliant, &s.Override, &s.Auth, &s.NoAuth}, func() error {
 		t.Messages += messages
 		t.Compliant += compliant
-		if approvedBy(approvals, domainID, provider, ip) {
+		if approvedBy(approvals, Source{domainID, provider, ip, ptr}) {
 			t.ApprovedMessages += messages
 			t.ApprovedCompliant += compliant
 		} else {

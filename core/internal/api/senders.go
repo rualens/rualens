@@ -4,10 +4,12 @@ import (
 	"errors"
 	"net/http"
 	"net/netip"
+	"regexp"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"golang.org/x/net/publicsuffix"
 
 	"github.com/rualens/rualens/core/internal/providers"
 	"github.com/rualens/rualens/core/internal/senders"
@@ -58,10 +60,11 @@ func (s *Server) listApprovedSenders(w http.ResponseWriter, r *http.Request) err
 
 func (s *Server) createApprovedSender(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
-		DomainID *string `json:"domain_id"`
-		Provider string  `json:"provider"`
-		IPRange  string  `json:"ip_range"`
-		Note     string  `json:"note"`
+		DomainID  *string `json:"domain_id"`
+		Provider  string  `json:"provider"`
+		IPRange   string  `json:"ip_range"`
+		PTRDomain string  `json:"ptr_domain"`
+		Note      string  `json:"note"`
 	}
 	if err := readJSON(r, &in); err != nil {
 		return err
@@ -70,14 +73,26 @@ func (s *Server) createApprovedSender(w http.ResponseWriter, r *http.Request) er
 	org := orgFrom(ctx)
 	var a senders.Approval
 	in.Provider, in.IPRange = strings.TrimSpace(in.Provider), strings.TrimSpace(in.IPRange)
+	in.PTRDomain = senders.NormalizeHost(in.PTRDomain)
+	set := 0
+	for _, v := range []string{in.Provider, in.IPRange, in.PTRDomain} {
+		if v != "" {
+			set++
+		}
+	}
 	switch {
-	case (in.Provider == "") == (in.IPRange == ""):
-		return badRequest("set either provider or ip_range")
+	case set != 1:
+		return badRequest("set one of provider, ip_range or ptr_domain")
 	case in.Provider != "":
 		if providers.Get(in.Provider) == nil {
 			return badRequest("unknown provider")
 		}
 		a.Provider = in.Provider
+	case in.PTRDomain != "":
+		if !validPTRDomain(in.PTRDomain) {
+			return badRequest("invalid ptr_domain, expected a domain such as mail.example.com")
+		}
+		a.PTRDomain = in.PTRDomain
 	default:
 		p, err := parseRange(in.IPRange)
 		if err != nil {
@@ -100,15 +115,17 @@ func (s *Server) createApprovedSender(w http.ResponseWriter, r *http.Request) er
 	} else {
 		in.DomainID = nil
 	}
-	var provider *string
-	if a.Provider != "" {
-		provider = &a.Provider
+	nullable := func(s string) *string {
+		if s == "" {
+			return nil
+		}
+		return &s
 	}
 	err := s.db.QueryRow(ctx, `
-		INSERT INTO approved_senders (org_id, domain_id, provider, ip_range, note, created_by)
-		VALUES ($1, $2::uuid, $3, $4, $5, $6)
+		INSERT INTO approved_senders (org_id, domain_id, provider, ip_range, ptr_domain, note, created_by)
+		VALUES ($1, $2::uuid, $3, $4, $5, $6, $7)
 		RETURNING id, domain_id, note, created_at`,
-		org.ID, in.DomainID, provider, a.IPRange, strings.TrimSpace(in.Note), userID(ctx),
+		org.ID, in.DomainID, nullable(a.Provider), a.IPRange, nullable(a.PTRDomain), strings.TrimSpace(in.Note), userID(ctx),
 	).Scan(&a.ID, &a.DomainID, &a.Note, &a.CreatedAt)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -117,7 +134,25 @@ func (s *Server) createApprovedSender(w http.ResponseWriter, r *http.Request) er
 	if err != nil {
 		return err
 	}
+	a.Kind = senders.KindOf(a)
 	return writeJSON(w, http.StatusCreated, a)
+}
+
+var hostLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// validPTRDomain accepts a host name below a public suffix: approving a whole
+// suffix such as "com" or "co.uk" would approve every server under it.
+func validPTRDomain(d string) bool {
+	if len(d) > 253 || !strings.Contains(d, ".") {
+		return false
+	}
+	for l := range strings.SplitSeq(d, ".") {
+		if !hostLabel.MatchString(l) {
+			return false
+		}
+	}
+	suffix, _ := publicsuffix.PublicSuffix(d)
+	return suffix != d
 }
 
 // parseRange accepts a CIDR range or a single address, and returns the

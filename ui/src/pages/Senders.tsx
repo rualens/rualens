@@ -34,7 +34,10 @@ import { columnHelper } from '../lib/table'
 import type { ApprovedSender, ApprovedSenderInput, Sender, SenderIP } from '../lib/types'
 
 /** What an admin is about to approve: a provider, or an IP address or range. */
-type ApproveTarget = { provider: string; label: string } | { ip_range: string; label: string }
+type ApproveTarget =
+  | { provider: string; label: string }
+  | { ip_range: string; label: string }
+  | { ptr_domain: string; label: string }
 
 const col = columnHelper<Sender>()
 const sortOptions = [
@@ -242,12 +245,14 @@ function SenderStatusCell({ s }: { s: Sender }) {
 }
 
 function ApproveButton({ s, onApprove }: { s: Sender; onApprove: (t: ApproveTarget) => void }) {
-  // Providers are approved as a whole; other groups through their IPs.
+  // Providers and reverse DNS groups are approved as a whole, networks through their IPs.
   const target: ApproveTarget | null = s.provider
     ? { provider: s.provider, label: s.name }
-    : s.kind === 'ip'
-      ? { ip_range: s.key, label: s.key }
-      : null
+    : s.kind === 'domain'
+      ? { ptr_domain: s.key, label: s.key }
+      : s.kind === 'ip'
+        ? { ip_range: s.key, label: s.key }
+        : null
   if (!target || s.is_approved) return null
   return (
     <div className="flex justify-end">
@@ -412,7 +417,11 @@ function ApproveModal({ target, onClose }: { target: ApproveTarget | null; onClo
             onClick={() =>
               target &&
               approve.mutate({
-                ...('provider' in target ? { provider: target.provider } : { ip_range: target.ip_range }),
+                ...('provider' in target
+                  ? { provider: target.provider }
+                  : 'ptr_domain' in target
+                    ? { ptr_domain: target.ptr_domain }
+                    : { ip_range: target.ip_range }),
                 domain_id: domain || null,
                 note,
               })
@@ -427,7 +436,9 @@ function ApproveModal({ target, onClose }: { target: ApproveTarget | null; onClo
         <p className="text-sm text-ink-2">
           {target && 'provider' in target
             ? `Mail from any ${target.label} server counts as yours. Failures then point to a setup problem rather than spoofing.`
-            : 'Mail from this address counts as yours. Failures then point to a setup problem rather than spoofing.'}
+            : target && 'ptr_domain' in target
+              ? `Mail from every server whose reverse DNS ends in ${target.label} counts as yours, including servers seen later. Failures then point to a setup problem rather than spoofing.`
+              : 'Mail from this address counts as yours. Failures then point to a setup problem rather than spoofing.'}
         </p>
         <DomainScope value={domain} onChange={setDomain} />
         <Field label="Note" hint="Optional, e.g. what the service is used for.">
@@ -482,7 +493,11 @@ function ApprovalsModal({
               <li key={a.id} className="flex items-start justify-between gap-3 px-3 py-2">
                 <div className="min-w-0 text-sm">
                   <div className={clsx('font-medium break-all', a.ip_range && 'font-mono text-xs')}>
-                    {a.provider ? (providerNames.get(a.provider) ?? a.provider) : a.ip_range}
+                    {a.provider
+                      ? (providerNames.get(a.provider) ?? a.provider)
+                      : a.ptr_domain
+                        ? `Servers in ${a.ptr_domain}`
+                        : a.ip_range}
                   </div>
                   <div className="text-xs text-ink-3">
                     {domainName(a.domain_id)} · added {fmtDate(a.created_at)}

@@ -32,25 +32,54 @@ const (
 // maxIPs bounds the IPs listed per sender; IPCount has the full number.
 const maxIPs = 50
 
-// Approval is an approved sender: a provider or an IP range, for one domain
-// or all domains (DomainID nil).
+// Kinds of approvals.
+const (
+	ApprovalProvider  = "provider"
+	ApprovalIPRange   = "ip_range"
+	ApprovalPTRDomain = "ptr_domain"
+)
+
+// Approval is an approved sender: a provider, an IP range or a reverse DNS
+// domain, for one domain or all domains (DomainID nil).
 type Approval struct {
-	ID        uuid.UUID     `json:"id"`
-	DomainID  *uuid.UUID    `json:"domain_id"`
-	Provider  string        `json:"provider,omitempty"`
-	IPRange   *netip.Prefix `json:"ip_range,omitempty"`
-	Note      string        `json:"note"`
-	CreatedAt time.Time     `json:"created_at"`
+	ID       uuid.UUID     `json:"id"`
+	Kind     string        `json:"kind"`
+	DomainID *uuid.UUID    `json:"domain_id"`
+	Provider string        `json:"provider,omitempty"`
+	IPRange  *netip.Prefix `json:"ip_range,omitempty"`
+	// PTRDomain covers every IP whose reverse DNS is this domain or a
+	// subdomain of it.
+	PTRDomain string    `json:"ptr_domain,omitempty"`
+	Note      string    `json:"note"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
-func (a Approval) covers(domainID uuid.UUID, provider string, ip netip.Addr) bool {
-	if a.DomainID != nil && *a.DomainID != domainID {
+// Source is what an approval is matched against: one sending IP, its
+// catalog provider and its reverse DNS name, for one of the domains.
+type Source struct {
+	DomainID uuid.UUID
+	Provider string
+	IP       netip.Addr
+	PTR      string
+}
+
+func (a Approval) covers(src Source) bool {
+	if a.DomainID != nil && *a.DomainID != src.DomainID {
 		return false
 	}
-	if a.Provider != "" {
-		return a.Provider == provider
+	switch {
+	case a.Provider != "":
+		return a.Provider == src.Provider
+	case a.PTRDomain != "":
+		ptr := NormalizeHost(src.PTR)
+		return ptr != "" && (ptr == a.PTRDomain || strings.HasSuffix(ptr, "."+a.PTRDomain))
 	}
-	return a.IPRange != nil && a.IPRange.Contains(ip.Unmap())
+	return a.IPRange != nil && a.IPRange.Contains(src.IP.Unmap())
+}
+
+// NormalizeHost lowercases a host name and drops its trailing dot.
+func NormalizeHost(h string) string {
+	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(h)), ".")
 }
 
 // Counts are message counts by DMARC outcome.
@@ -118,15 +147,28 @@ type Filter struct {
 // Approvals returns the organization's approved senders.
 func Approvals(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID) ([]Approval, error) {
 	rows, err := db.Query(ctx, `
-		SELECT id, domain_id, coalesce(provider, ''), ip_range, note, created_at
+		SELECT id, domain_id, coalesce(provider, ''), ip_range, coalesce(ptr_domain, ''), note, created_at
 		FROM approved_senders WHERE org_id = $1 ORDER BY created_at, id`, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("senders: approvals: %w", err)
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Approval, error) {
 		var a Approval
-		return a, row.Scan(&a.ID, &a.DomainID, &a.Provider, &a.IPRange, &a.Note, &a.CreatedAt)
+		err := row.Scan(&a.ID, &a.DomainID, &a.Provider, &a.IPRange, &a.PTRDomain, &a.Note, &a.CreatedAt)
+		a.Kind = KindOf(a)
+		return a, err
 	})
+}
+
+// KindOf returns the kind of an approval from the field it sets.
+func KindOf(a Approval) string {
+	switch {
+	case a.Provider != "":
+		return ApprovalProvider
+	case a.PTRDomain != "":
+		return ApprovalPTRDomain
+	}
+	return ApprovalIPRange
 }
 
 // Inventory returns the senders of the organization's domains, by volume.
@@ -173,7 +215,7 @@ func Inventory(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter)
 	byKey := map[string]*Sender{}
 	ips := map[string]map[netip.Addr]*IP{}
 	for _, x := range all {
-		approved := approvedBy(approvals, x.domainID, x.provider, x.ip.IP)
+		approved := approvedBy(approvals, Source{x.domainID, x.provider, x.ip.IP, x.ip.PTR})
 		if approved {
 			x.ip.Approved = x.ip.Messages
 		}
@@ -269,7 +311,7 @@ func newSender(provider string, ip IP) *Sender {
 }
 
 func organizationalDomain(host string) string {
-	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	host = NormalizeHost(host)
 	if org, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
 		return org
 	}

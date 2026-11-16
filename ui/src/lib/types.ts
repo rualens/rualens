@@ -697,9 +697,12 @@ export interface Explanation {
 // A provider or IP range the organization approved, for one domain or all (domain_id null).
 export interface ApprovedSender {
   id: string
+  kind: 'provider' | 'ip_range' | 'ptr_domain'
   domain_id: string | null
   provider?: string
   ip_range?: string
+  /** Covers every IP whose reverse DNS is this domain or a subdomain of it. */
+  ptr_domain?: string
   note: string
   created_at: string
 }
@@ -708,6 +711,7 @@ export interface ApprovedSenderInput {
   domain_id?: string | null
   provider?: string
   ip_range?: string
+  ptr_domain?: string
   note?: string
 }
 

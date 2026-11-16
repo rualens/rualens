@@ -150,4 +150,40 @@ func TestSenders(t *testing.T) {
 	if inv := inventory(""); inv["sendgrid"].IsApproved {
 		t.Error("still approved after delete")
 	}
+
+	// Approvals by reverse DNS domain.
+	if _, err := pool.Exec(ctx, `DELETE FROM approved_senders WHERE org_id = $1`, orgID); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{`{"ptr_domain":"co.uk"}`, `{"ptr_domain":"com"}`, `{"ptr_domain":"not a host"}`,
+		`{"ptr_domain":"hoster.co.uk","ip_range":"198.51.100.3"}`, `{"ptr_domain":"-bad-.hoster.co.uk"}`} {
+		if code, _ := do(t, h, admin, http.MethodPost, base+"/approved-senders", bad); code != http.StatusBadRequest {
+			t.Errorf("%s: %d, want 400", bad, code)
+		}
+	}
+	code, pm := do(t, h, admin, http.MethodPost, base+"/approved-senders", `{"ptr_domain":" Mail.Hoster.co.uk. "}`)
+	if code != http.StatusCreated || pm["ptr_domain"] != "mail.hoster.co.uk" || pm["kind"] != "ptr_domain" {
+		t.Fatalf("approve ptr domain: %d %v", code, pm)
+	}
+	if code, _ := do(t, h, admin, http.MethodPost, base+"/approved-senders", `{"ptr_domain":"mail.hoster.co.uk"}`); code != http.StatusConflict {
+		t.Errorf("duplicate ptr domain: %d, want 409", code)
+	}
+	// mx1.mail.hoster.co.uk is below the approved domain, mx2.hoster.co.uk is not.
+	if h := inventory("")["hoster.co.uk"]; h.IsApproved || h.Approved != 8 {
+		t.Errorf("approved by ptr domain = %+v", h)
+	}
+	if code, _ := do(t, h, admin, http.MethodPost, base+"/approved-senders", `{"ptr_domain":"hoster.co.uk"}`); code != http.StatusCreated {
+		t.Errorf("approve group: %d", code)
+	}
+	if h := inventory("")["hoster.co.uk"]; !h.IsApproved || h.Approved != 15 {
+		t.Errorf("approved group = %+v", h)
+	}
+	// An IP without reverse DNS is never covered.
+	if n := inventory("")["AS64500"]; n.Approved != 0 {
+		t.Errorf("IP without reverse DNS approved: %+v", n)
+	}
+	if code, body := doJSON(t, h, viewer, http.MethodGet, base+"/approved-senders", ``, &list); code != http.StatusOK || len(list) != 2 ||
+		list[0].Kind != senders.ApprovalPTRDomain {
+		t.Errorf("list: %d %s", code, body)
+	}
 }
