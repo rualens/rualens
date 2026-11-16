@@ -26,6 +26,8 @@ import (
 var auditActions = map[string]string{
 	"PATCH /api/v1/orgs/{orgID}/":                                              "org.update",
 	"DELETE /api/v1/orgs/{orgID}/":                                             "org.delete",
+	"PUT /api/v1/orgs/{orgID}/logo":                                            "org.logo_update",
+	"DELETE /api/v1/orgs/{orgID}/logo":                                         "org.logo_delete",
 	"PATCH /api/v1/orgs/{orgID}/settings/retention":                            "settings.retention_update",
 	"PATCH /api/v1/orgs/{orgID}/settings/privacy":                              "settings.privacy_update",
 	"PATCH /api/v1/orgs/{orgID}/members/{userID}":                              "member.update",
@@ -103,6 +105,11 @@ func (s *Server) audited(next http.Handler) http.Handler {
 		}
 		pattern := r.Method + " " + chi.RouteContext(r.Context()).RoutePattern()
 		action, ok := auditActions[pattern]
+		if !ok {
+			// chi reports the root of a subrouter without its trailing
+			// slash, while route walking lists it with one.
+			action, ok = auditActions[pattern+"/"]
+		}
 		if !ok {
 			slog.Error("audit: no action for route", "route", pattern)
 			return

@@ -27,6 +27,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Period and domain filters are pills shared across pages and kept in the link: presets (7, 30 or 90 days, this month, last month, 12 months) or a custom range on a calendar, and one or more domains. Detail pages show a breadcrumb, a back link on phones. On phones, lists get a sticky bar with sort and a Filters sheet, and secondary actions such as Export CSV move into a menu.
 - A command palette (⌘K or Ctrl+K, or the sidebar search) finds pages, domains and senders and runs actions: import reports, add a domain or a source, switch theme. `/` focuses the page's search field, or opens the palette. Uploading reports moves from its own page to an Import reports dialog, opened from Aggregate reports, Sources and the palette; `/upload` opens it.
 
+### Fixed
+
+- Renaming or deleting an organization is now written to the audit log.
+
 ## [0.5.0] - 2026-11-14
 
 ### Added
