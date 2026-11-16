@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ChevronDown, ChevronRight, ExternalLink, Send, ShieldCheck, Trash2 } from 'lucide-react'
-import { Fragment, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 
 import { SuggestedRecord } from '../components/CopyButton'
+import { DataTable, ListToolbar, SearchInput } from '../components/DataTable'
 import { ExportCSV } from '../components/ExportCSV'
 import { Filters } from '../components/Filters'
 import {
@@ -29,10 +30,13 @@ import { failingTotal, failureClassLabel, failureClassTone, topFailureClass } fr
 import { fmtDate, fmtNumber, fmtPercent, ratio } from '../lib/format'
 import { useDomains, useFilters, useOrg } from '../lib/hooks'
 import { senderConcerning, senderKindLabel } from '../lib/senders'
+import { columnHelper } from '../lib/table'
 import type { ApprovedSender, ApprovedSenderInput, Sender, SenderIP } from '../lib/types'
 
 /** What an admin is about to approve: a provider, or an IP address or range. */
 type ApproveTarget = { provider: string; label: string } | { ip_range: string; label: string }
+
+const col = columnHelper<Sender>()
 
 export default function SendersPage() {
   const { orgId, base, canAdmin } = useOrg()
@@ -45,16 +49,62 @@ export default function SendersPage() {
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [approving, setApproving] = useState<ApproveTarget | null>(null)
   const [managing, setManaging] = useState(false)
+  const [search, setSearch] = useState('')
 
-  const toggle = (key: string) => {
-    const next = new Set(open)
-    if (next.has(key)) next.delete(key)
-    else next.add(key)
-    setOpen(next)
-  }
-  const list = senders.data ?? []
+  const toggle = useCallback((key: string) => {
+    setOpen((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }, [])
+  const list = useMemo(() => senders.data ?? [], [senders.data])
+  const rows = useMemo(() => {
+    const term = search.trim().toLowerCase()
+    return term ? list.filter((s) => s.name.toLowerCase().includes(term) || s.key.toLowerCase().includes(term)) : list
+  }, [list, search])
   const failing = list.filter((s) => !s.is_approved && senderConcerning(s) > 0).length
   const providerNames = new Map(list.filter((s) => s.provider).map((s) => [s.provider!, s.name]))
+
+  const columns = useMemo(
+    () =>
+      col.columns([
+        col.accessor('name', {
+          header: 'Sender',
+          meta: { primary: true },
+          cell: ({ row: { original: s } }) => <SenderName s={s} open={open.has(s.key)} onToggle={() => toggle(s.key)} />,
+        }),
+        col.display({ id: 'status', header: 'Status', cell: ({ row: { original: s } }) => <SenderStatusCell s={s} /> }),
+        col.accessor('messages', { header: 'Messages', meta: { align: 'end' }, cell: (c) => fmtNumber(c.getValue()) }),
+        col.accessor((s) => ratio(s.compliant, s.messages), {
+          id: 'pass',
+          header: 'DMARC pass',
+          cell: ({ row: { original: s } }) => (
+            <RateBar value={ratio(s.compliant, s.messages)} label={fmtPercent(s.compliant, s.messages)} />
+          ),
+        }),
+        col.display({
+          id: 'aligned',
+          header: 'Aligned',
+          meta: { secondary: true },
+          cell: ({ row: { original: s } }) => (
+            <span className="num text-xs whitespace-nowrap text-ink-2">
+              DKIM {fmtPercent(s.dkim_aligned, s.messages, 0)} · SPF {fmtPercent(s.spf_aligned, s.messages, 0)}
+            </span>
+          ),
+        }),
+        ...(canAdmin
+          ? [
+              col.display({
+                id: 'approve',
+                cell: ({ row: { original: s } }) => <ApproveButton s={s} onApprove={setApproving} />,
+              }),
+            ]
+          : []),
+      ]),
+    [open, canAdmin, toggle],
+  )
 
   return (
     <>
@@ -62,23 +112,27 @@ export default function SendersPage() {
         title="Senders"
         description="Services and servers sending mail as your domains, grouped by provider or network."
         actions={
-          <>
-            <Filters />
-            <ExportCSV path={`${base}/senders`} query={q} name="senders" />
-            {canAdmin && (
-              <Button onClick={() => setManaging(true)}>
-                <ShieldCheck className="size-4" /> Approved senders
-              </Button>
-            )}
-          </>
+          canAdmin && (
+            <Button onClick={() => setManaging(true)}>
+              <ShieldCheck /> Approved senders
+            </Button>
+          )
         }
       />
+      <ListToolbar
+        search={<SearchInput label="Search senders" placeholder="Search senders or IPs…" value={search} onChange={setSearch} />}
+      >
+        <Filters />
+        <ExportCSV path={`${base}/senders`} query={q} name="senders" />
+      </ListToolbar>
       {senders.error && <ErrorBox error={senders.error} />}
       {senders.isPending ? (
-        <Spinner />
+        <Card>
+          <Spinner />
+        </Card>
       ) : list.length === 0 ? (
         <Card>
-          <EmptyState icon={<Send className="size-8" />} title="No senders in this period">
+          <EmptyState icon={<Send />} title="No senders in this period">
             Senders appear once aggregate reports for your domains are imported.
           </EmptyState>
         </Card>
@@ -92,40 +146,26 @@ export default function SendersPage() {
                 : 'Approve the services you use, so unknown senders stand out.'
             }
           />
-          <Table>
-            <thead>
-              <tr>
-                <Th>Sender</Th>
-                <Th>Status</Th>
-                <Th className="text-right">Messages</Th>
-                <Th>DMARC pass</Th>
-                <Th>Aligned</Th>
-                {canAdmin && <Th />}
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((s) => (
-                <Fragment key={s.key}>
-                  <SenderRow
-                    s={s}
-                    open={open.has(s.key)}
-                    onToggle={() => toggle(s.key)}
-                    onApprove={canAdmin ? setApproving : undefined}
-                  />
-                  {open.has(s.key) && (
-                    <tr>
-                      <td colSpan={canAdmin ? 6 : 5} className="border-b border-line bg-bg px-4 py-3">
-                        <div className="space-y-4">
-                          <Explanations s={s} />
-                          <IPList s={s} onApprove={canAdmin && !s.provider ? setApproving : undefined} />
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              ))}
-            </tbody>
-          </Table>
+          {rows.length === 0 ? (
+            <EmptyState icon={<Send />} title="No matching senders" />
+          ) : (
+            <DataTable
+              label="Senders"
+              columns={columns}
+              data={rows}
+              rowKey={(s) => s.key}
+              onRowClick={(s) => toggle(s.key)}
+              rowClassName={(s) => (!s.is_approved && senderConcerning(s) > 0 ? 'failing' : undefined)}
+              renderDetail={(s) =>
+                open.has(s.key) ? (
+                  <div className="space-y-4">
+                    <Explanations s={s} />
+                    <IPList s={s} onApprove={canAdmin && !s.provider ? setApproving : undefined} />
+                  </div>
+                ) : null
+              }
+            />
+          )}
         </Card>
       )}
       <ApproveModal target={approving} onClose={() => setApproving(null)} />
@@ -141,85 +181,65 @@ function SenderStatus({ s }: { s: Sender }) {
   return <Badge tone="neutral">Unapproved</Badge>
 }
 
-function SenderRow({
-  s,
-  open,
-  onToggle,
-  onApprove,
-}: {
-  s: Sender
-  open: boolean
-  onToggle: () => void
-  onApprove?: (t: ApproveTarget) => void
-}) {
+function SenderName({ s, open, onToggle }: { s: Sender; open: boolean; onToggle: () => void }) {
   const Toggle = open ? ChevronDown : ChevronRight
-  const highlight = !s.is_approved && senderConcerning(s) > 0
+  return (
+    <button
+      type="button"
+      className="flex max-w-full items-center gap-2.5 text-left"
+      aria-expanded={open}
+      aria-label={`${open ? 'Hide' : 'Show'} the details of ${s.name}`}
+      onClick={onToggle}
+    >
+      <Toggle className="size-4 shrink-0 text-ink-3" aria-hidden />
+      <span
+        className="num grid size-8 shrink-0 place-items-center rounded-md border border-line bg-surface-2 text-xs text-ink-2"
+        aria-hidden
+      >
+        {s.name.charAt(0).toUpperCase()}
+      </span>
+      <span className="min-w-0">
+        <span className="block max-w-64 truncate font-medium" title={s.name}>
+          {s.name}
+        </span>
+        <span className="block text-xs text-ink-3">
+          {senderKindLabel[s.kind]}
+          {s.kind !== 'ip' && ` · ${fmtNumber(s.ip_count)} ${s.ip_count === 1 ? 'IP' : 'IPs'}`}
+          {s.forwards && ' · forwards mail'}
+        </span>
+      </span>
+    </button>
+  )
+}
+
+function SenderStatusCell({ s }: { s: Sender }) {
   const top = topFailureClass(s.failures)
+  return (
+    <div className="flex flex-col items-end gap-1 sm:items-start">
+      <SenderStatus s={s} />
+      {top && (
+        <span className="text-xs text-ink-3">
+          {failingTotal(s.failures) > s.failures[top] ? `Mostly ${failureClassLabel[top].toLowerCase()}` : failureClassLabel[top]}
+        </span>
+      )}
+    </div>
+  )
+}
+
+function ApproveButton({ s, onApprove }: { s: Sender; onApprove: (t: ApproveTarget) => void }) {
   // Providers are approved as a whole; other groups through their IPs.
   const target: ApproveTarget | null = s.provider
     ? { provider: s.provider, label: s.name }
     : s.kind === 'ip'
       ? { ip_range: s.key, label: s.key }
       : null
+  if (!target || s.is_approved) return null
   return (
-    <tr className={clsx(highlight && 'bg-critical/5')}>
-      <Td>
-        <button
-          type="button"
-          className="flex items-center gap-2.5 text-left"
-          aria-expanded={open}
-          aria-label={`${open ? 'Hide' : 'Show'} the IP addresses of ${s.name}`}
-          onClick={onToggle}
-        >
-          <Toggle className="size-4 shrink-0 text-ink-3" aria-hidden />
-          <span
-            className="grid size-8 shrink-0 place-items-center rounded-md border border-line bg-surface-2 text-sm font-semibold text-ink-2"
-            aria-hidden
-          >
-            {s.name.charAt(0).toUpperCase()}
-          </span>
-          <span className="min-w-0">
-            <span className="block max-w-56 truncate font-medium" title={s.name}>
-              {s.name}
-            </span>
-            <span className="block text-xs text-ink-3">
-              {senderKindLabel[s.kind]}
-              {s.kind !== 'ip' && ` · ${fmtNumber(s.ip_count)} ${s.ip_count === 1 ? 'IP' : 'IPs'}`}
-              {s.forwards && ' · forwards mail'}
-            </span>
-          </span>
-        </button>
-      </Td>
-      <Td>
-        <div className="flex flex-col items-start gap-1">
-          <SenderStatus s={s} />
-          {top && (
-            <span className="text-xs text-ink-3">
-              {failingTotal(s.failures) > s.failures[top]
-                ? `Mostly ${failureClassLabel[top].toLowerCase()}`
-                : failureClassLabel[top]}
-            </span>
-          )}
-        </div>
-      </Td>
-      <Td className="tabular text-right">{fmtNumber(s.messages)}</Td>
-      <Td>
-        <RateBar value={ratio(s.compliant, s.messages)} label={fmtPercent(s.compliant, s.messages)} />
-      </Td>
-      <Td className="tabular text-xs whitespace-nowrap text-ink-2">
-        <div>DKIM {fmtPercent(s.dkim_aligned, s.messages, 0)}</div>
-        <div>SPF {fmtPercent(s.spf_aligned, s.messages, 0)}</div>
-      </Td>
-      {onApprove && (
-        <Td className="text-right">
-          {target && !s.is_approved && (
-            <Button size="sm" onClick={() => onApprove(target)}>
-              Approve
-            </Button>
-          )}
-        </Td>
-      )}
-    </tr>
+    <div className="flex justify-end">
+      <Button size="sm" onClick={() => onApprove(target)}>
+        Approve
+      </Button>
+    </div>
   )
 }
 
@@ -259,8 +279,8 @@ function Explanations({ s }: { s: Sender }) {
 function IPList({ s, onApprove }: { s: Sender; onApprove?: (t: ApproveTarget) => void }) {
   return (
     <div className="space-y-2">
-      <div className="overflow-x-auto rounded-md border border-line bg-surface">
-        <table className="w-full text-left text-sm">
+      <div className="overflow-hidden rounded-md bg-surface">
+        <Table>
           <thead>
             <tr>
               <Th>IP address</Th>
@@ -276,7 +296,7 @@ function IPList({ s, onApprove }: { s: Sender; onApprove?: (t: ApproveTarget) =>
               <IPRow key={ip.ip} ip={ip} onApprove={onApprove} />
             ))}
           </tbody>
-        </table>
+        </Table>
       </div>
       <p className="text-xs text-ink-3">
         Seen from {fmtDate(s.first_seen)} to {fmtDate(s.last_seen)}

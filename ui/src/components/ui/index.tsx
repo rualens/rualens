@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, Info, Loader
 import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
 
 import { meterTone } from '../../lib/format'
+import { cn } from '../../lib/utils'
 import { ButtonBase } from './button'
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from './dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from './dropdown-menu'
@@ -58,7 +59,7 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
   return (
     <input
       {...props}
-      className={clsx(
+      className={cn(
         'h-9 w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink placeholder:text-ink-3 pointer-coarse:h-11',
         'focus:border-ink focus:outline-none disabled:opacity-60',
         className,
@@ -71,7 +72,7 @@ export function Select({ className, children, ...props }: SelectHTMLAttributes<H
   return (
     <select
       {...props}
-      className={clsx(
+      className={cn(
         'h-9 rounded-md border border-line-strong bg-surface px-2.5 text-sm text-ink focus:border-ink focus:outline-none pointer-coarse:h-11',
         className,
       )}
@@ -253,7 +254,7 @@ export function PassFail({ pass, label }: { pass: boolean; label?: string }) {
 
 export function Table({ children }: { children: ReactNode }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="scroll-table">
       <table className="w-full text-left text-sm">{children}</table>
     </div>
   )
@@ -285,24 +286,41 @@ export function Td({
   )
 }
 
+const pageSizes = [25, 50, 100]
+
+/** Pagination pages through a server list; with onLimitChange it also offers a page size. */
 export function Pagination({
   offset,
   limit,
   total,
   onChange,
+  onLimitChange,
 }: {
   offset: number
   limit: number
   total: number
   onChange: (offset: number) => void
+  onLimitChange?: (limit: number) => void
 }) {
-  if (total <= limit) return null
+  if (total <= (onLimitChange ? pageSizes[0] : limit)) return null
   return (
-    <div className="flex items-center justify-between px-4 py-3 text-xs text-ink-3">
-      <span className="tabular">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-5 py-3 text-[12.5px] text-ink-3">
+      <span className="num">
         {offset + 1}–{Math.min(offset + limit, total)} of {total}
       </span>
-      <div className="flex gap-2">
+      <div className="flex items-center gap-2">
+        {onLimitChange && (
+          <label className="flex items-center gap-1.5">
+            <span className="max-sm:sr-only">Rows</span>
+            <Select value={limit} onChange={(e) => onLimitChange(Number(e.target.value))} className="h-8">
+              {pageSizes.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
         <Button size="sm" disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - limit))}>
           Previous
         </Button>

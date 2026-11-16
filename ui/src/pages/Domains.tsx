@@ -1,32 +1,72 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, Globe, Plus, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { Globe, Plus, Trash2 } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 
-import {
-  Button,
-  Card,
-  EmptyState,
-  ErrorBox,
-  Field,
-  Input,
-  Modal,
-  PageHeader,
-  RateBar,
-  Spinner,
-  Table,
-  Td,
-  Th,
-} from '../components/ui'
+import { DataTable, ListToolbar, SearchInput } from '../components/DataTable'
+import { Button, Card, EmptyState, ErrorBox, Field, Input, Modal, PageHeader, RateBar, Spinner } from '../components/ui'
 import { api } from '../lib/api'
 import { fmtNumber, fmtPercent, fmtRelative, ratio } from '../lib/format'
 import { useDomains, useOrg } from '../lib/hooks'
+import { columnHelper } from '../lib/table'
 import type { Domain } from '../lib/types'
 
+const col = columnHelper<Domain>()
+const byMessages = [{ id: 'messages_30d', desc: true }]
+
 export default function DomainsPage() {
-  const { canAdmin } = useOrg()
+  const { orgId, canAdmin } = useOrg()
   const domains = useDomains()
   const [adding, setAdding] = useState(false)
+  const [search, setSearch] = useState('')
+
+  const rows = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return (domains.data ?? []).filter((d) => !q || d.name.toLowerCase().includes(q))
+  }, [domains.data, search])
+
+  const columns = useMemo(
+    () =>
+      col.columns([
+        col.accessor('name', {
+          header: 'Domain',
+          meta: { primary: true },
+          cell: (c) => (
+            <Link to={`/o/${orgId}/domains/${c.row.original.id}`} className="font-medium">
+              {c.getValue()}
+            </Link>
+          ),
+        }),
+        col.accessor((d) => (d.messages_30d ? ratio(d.compliant_30d, d.messages_30d) : undefined), {
+          id: 'pass',
+          header: 'DMARC pass',
+          sortUndefined: 'last',
+          cell: ({ row: { original: d } }) =>
+            d.messages_30d ? (
+              <RateBar value={ratio(d.compliant_30d, d.messages_30d)} label={fmtPercent(d.compliant_30d, d.messages_30d)} />
+            ) : (
+              <span className="text-ink-3">–</span>
+            ),
+        }),
+        col.accessor('messages_30d', {
+          header: 'Messages (30 days)',
+          meta: { align: 'end' },
+          cell: (c) => fmtNumber(c.getValue()),
+        }),
+        col.accessor((d) => (d.last_report_at ? Date.parse(d.last_report_at) : undefined), {
+          id: 'last_report',
+          header: 'Last report',
+          sortUndefined: 'last',
+          cell: ({ row: { original: d } }) => (
+            <span className="whitespace-nowrap text-ink-2">{d.last_report_at ? fmtRelative(d.last_report_at) : 'never'}</span>
+          ),
+        }),
+        ...(canAdmin
+          ? [col.display({ id: 'actions', cell: ({ row: { original: d } }) => <DeleteDomain domain={d} />, meta: { className: 'w-12' } })]
+          : []),
+      ]),
+    [orgId, canAdmin],
+  )
 
   return (
     <>
@@ -36,34 +76,41 @@ export default function DomainsPage() {
         actions={
           canAdmin && (
             <Button variant="primary" onClick={() => setAdding(true)}>
-              <Plus className="size-4" /> Add domain
+              <Plus /> Add domain
             </Button>
           )
         }
       />
+      {!!domains.data?.length && (
+        <ListToolbar search={<SearchInput label="Search domains" placeholder="Search domains…" value={search} onChange={setSearch} />} />
+      )}
       {domains.error && <ErrorBox error={domains.error} />}
       <Card>
         {domains.isPending ? (
           <Spinner />
         ) : domains.data?.length === 0 ? (
-          <EmptyState icon={<Globe className="size-8" />} title="No domains yet" />
+          <EmptyState
+            icon={<Globe />}
+            title="No domains yet"
+            action={
+              canAdmin && (
+                <Button variant="primary" onClick={() => setAdding(true)}>
+                  <Plus /> Add domain
+                </Button>
+              )
+            }
+          />
+        ) : rows.length === 0 ? (
+          <EmptyState icon={<Globe />} title="No matching domains" />
         ) : (
-          <Table>
-            <thead>
-              <tr>
-                <Th>Domain</Th>
-                <Th className="text-right">Messages (30 days)</Th>
-                <Th>DMARC pass</Th>
-                <Th>Last report</Th>
-                <Th />
-              </tr>
-            </thead>
-            <tbody>
-              {domains.data?.map((d) => (
-                <DomainRow key={d.id} domain={d} />
-              ))}
-            </tbody>
-          </Table>
+          <DataTable
+            label="Domains"
+            columns={columns}
+            data={rows}
+            rowKey={(d) => d.id}
+            rowHref={(d) => `/o/${orgId}/domains/${d.id}`}
+            initialSort={byMessages}
+          />
         )}
       </Card>
       <AddDomainModal open={adding} onClose={() => setAdding(false)} />
@@ -71,50 +118,27 @@ export default function DomainsPage() {
   )
 }
 
-function DomainRow({ domain: d }: { domain: Domain }) {
-  const { orgId, base, canAdmin } = useOrg()
+function DeleteDomain({ domain: d }: { domain: Domain }) {
+  const { orgId, base } = useOrg()
   const qc = useQueryClient()
   const remove = useMutation({
     mutationFn: () => api.delete(`${base}/domains/${d.id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['domains', orgId] }),
   })
   return (
-    <tr>
-      <Td className="font-medium">
-        <Link to={`/o/${orgId}/domains/${d.id}`} className="hover:underline">
-          {d.name}
-        </Link>
-      </Td>
-      <Td className="tabular text-right">{fmtNumber(d.messages_30d)}</Td>
-      <Td>
-        {d.messages_30d ? (
-          <RateBar value={ratio(d.compliant_30d, d.messages_30d)} label={fmtPercent(d.compliant_30d, d.messages_30d)} />
-        ) : (
-          <span className="text-ink-3">–</span>
-        )}
-      </Td>
-      <Td className="text-ink-2">{d.last_report_at ? fmtRelative(d.last_report_at) : 'never'}</Td>
-      <Td>
-        <div className="flex items-center justify-end gap-1">
-          {canAdmin && (
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={`Delete ${d.name}`}
-              loading={remove.isPending}
-              onClick={() => {
-                if (confirm(`Delete ${d.name} and all of its reports? This cannot be undone.`)) remove.mutate()
-              }}
-            >
-              <Trash2 className="size-4" />
-            </Button>
-          )}
-          <Link to={`/o/${orgId}/domains/${d.id}`} aria-label={`Open ${d.name}`} className="p-1 text-ink-3 hover:text-ink">
-            <ChevronRight className="size-4" />
-          </Link>
-        </div>
-      </Td>
-    </tr>
+    <div className="flex justify-end">
+      <Button
+        size="icon"
+        variant="ghost"
+        aria-label={`Delete ${d.name}`}
+        loading={remove.isPending}
+        onClick={() => {
+          if (confirm(`Delete ${d.name} and all of its reports? This cannot be undone.`)) remove.mutate()
+        }}
+      >
+        {!remove.isPending && <Trash2 />}
+      </Button>
+    </div>
   )
 }
 
