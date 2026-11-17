@@ -9,12 +9,16 @@ import (
 	"path"
 	"strings"
 	texttemplate "text/template"
+
+	"github.com/rualens/rualens/core/internal/locale"
 )
 
 // Each email is a pair of files in templates/: <name>.txt defines the
 // "subject" and "content" blocks of the plain text version and <name>.html
 // defines the "content" block of the HTML version. Both are wrapped in the
-// shared layout.txt and layout.html.
+// shared layout.txt and layout.html. Templates take their text from the
+// catalogs through the methods of Lang, called on the root value: {{$.T "key"
+// "name" .Data.Name}}.
 //
 //go:embed templates
 var templateFS embed.FS
@@ -68,28 +72,41 @@ func parseTemplates(fsys fs.FS) (map[string]emailTemplate, error) {
 
 // Renderer renders emails from the embedded templates.
 type Renderer struct {
-	publicURL string
+	publicURL   string
+	defaultLang string
 }
 
-// NewRenderer returns a renderer whose emails link to publicURL.
-func NewRenderer(publicURL string) *Renderer {
-	return &Renderer{publicURL: publicURL}
+// NewRenderer returns a renderer whose emails link to publicURL and are
+// written in defaultLang unless Render names another language.
+func NewRenderer(publicURL, defaultLang string) *Renderer {
+	return &Renderer{publicURL: publicURL, defaultLang: defaultLang}
 }
 
 // layoutData is the root value of every template: email-specific values are
-// under .Data.
+// under .Data, and the methods of Lang render text in the email's language.
 type layoutData struct {
+	Lang
 	PublicURL string
 	Data      any
 }
 
-// Render renders the named email for the given recipients.
-func (r *Renderer) Render(name string, to []string, data any) (Message, error) {
+// Lang returns the language of a tag, or the renderer's default language
+// when the tag is empty or names no supported one.
+func (r *Renderer) Lang(tag string) Lang {
+	if _, ok := locale.Match(tag); !ok {
+		tag = r.defaultLang
+	}
+	return NewLang(tag)
+}
+
+// Render renders the named email in a language for the given recipients. An
+// empty or unsupported language renders in the renderer's default one.
+func (r *Renderer) Render(name, lang string, to []string, data any) (Message, error) {
 	t, ok := emails[name]
 	if !ok {
 		return Message{}, fmt.Errorf("notify: unknown email template %q", name)
 	}
-	d := layoutData{PublicURL: r.publicURL, Data: data}
+	d := layoutData{Lang: r.Lang(lang), PublicURL: r.publicURL, Data: data}
 	var subject, text, html bytes.Buffer
 	if err := t.text.ExecuteTemplate(&subject, "subject", d); err != nil {
 		return Message{}, fmt.Errorf("notify: render %s subject: %w", name, err)

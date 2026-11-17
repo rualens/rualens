@@ -1,21 +1,22 @@
-{{define "content"}}<p style="margin:0 0 16px;">Weekly DMARC digest for <strong>{{.Data.Org}}</strong>, {{.Data.WeekStart}} to {{.Data.WeekEnd}} (UTC).</p>
+{{define "content"}}<p style="margin:0 0 16px;">{{$.T "digest.intro" "org" .Data.Org "from" ($.Date .Data.WeekStart) "to" ($.Date .Data.WeekEnd)}}</p>
 {{if .Data.Messages}}<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 16px;">
-<tr><td style="padding:0 24px 0 0;font-size:13px;color:#6a737d;">Messages</td><td style="font-size:13px;color:#6a737d;">DMARC pass rate</td></tr>
-<tr><td style="padding:0 24px 0 0;font-size:22px;font-weight:600;">{{.Data.Messages}}</td><td style="font-size:22px;font-weight:600;">{{printf "%.1f" .Data.PassRate}}%</td></tr>
+<tr><td style="padding:0 24px 0 0;font-size:13px;color:#6a737d;">{{$.T "digest.messages"}}</td><td style="font-size:13px;color:#6a737d;">{{$.T "digest.passRate"}}</td></tr>
+<tr><td style="padding:0 24px 0 0;font-size:22px;font-weight:600;">{{$.Number .Data.Messages}}</td><td style="font-size:22px;font-weight:600;">{{$.Percent .Data.PassRate}}</td></tr>
 </table>
-{{with .Data.Trend}}<p style="margin:0 0 16px;font-size:13px;color:#6a737d;">Pass rate {{.}}.</p>{{end}}
-{{else}}<p style="margin:0 0 16px;">No aggregate reports covered this week.</p>
+{{if .Data.HasTrend}}<p style="margin:0 0 16px;font-size:13px;color:#6a737d;">{{$.T "digest.passRate"}}: {{template "trend" $}}.</p>{{end}}
+{{else}}<p style="margin:0 0 16px;">{{$.T "digest.noReports"}}</p>
 {{end}}
-{{- with .Data.TopFailing}}<p style="margin:0 0 8px;font-weight:600;">Top sources failing DMARC</p>
+{{- with .Data.TopFailing}}<p style="margin:0 0 8px;font-weight:600;">{{$.T "digest.topFailing"}}</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;font-size:13px;">
-{{range .}}<tr><td style="padding:4px 0;border-top:1px solid #e1e4e8;">{{.IP}}{{with .PTR}}<br><span style="color:#6a737d;">{{.}}</span>{{end}}</td><td style="padding:4px 0;border-top:1px solid #e1e4e8;color:#6a737d;">{{.ASOrg}}</td><td align="right" style="padding:4px 0;border-top:1px solid #e1e4e8;">{{.Messages}}</td></tr>
+{{range .}}<tr><td style="padding:4px 0;border-top:1px solid #e1e4e8;">{{.IP}}{{with .PTR}}<br><span style="color:#6a737d;">{{.}}</span>{{end}}</td><td style="padding:4px 0;border-top:1px solid #e1e4e8;color:#6a737d;">{{.ASOrg}}</td><td align="right" style="padding:4px 0;border-top:1px solid #e1e4e8;">{{$.Number .Messages}}</td></tr>
 {{end}}</table>
 {{end}}
-{{- if .Data.OpenAlerts}}<p style="margin:0 0 8px;font-weight:600;">Open alerts: {{.Data.OpenAlerts}}</p>
+{{- if .Data.OpenAlerts}}<p style="margin:0 0 8px;font-weight:600;">{{$.T "digest.openAlerts" "count" .Data.OpenAlerts}}</p>
 <ul style="margin:0 0 24px;padding-left:20px;font-size:13px;">
-{{range .Data.Alerts}}<li>{{.}}</li>
-{{end}}{{with .Data.MoreAlerts}}<li>and {{.}} more</li>
+{{range .Data.Alerts}}<li>{{.In $.Lang}}</li>
+{{end}}{{with .Data.MoreAlerts}}<li>{{$.T "digest.more" "count" .}}</li>
 {{end}}</ul>
-{{else}}<p style="margin:0 0 24px;">No open alerts.</p>
+{{else}}<p style="margin:0 0 24px;">{{$.T "digest.noAlerts"}}</p>
 {{end}}
-<p style="margin:0;"><a href="{{.Data.URL}}" style="display:inline-block;padding:10px 18px;background:#1f6feb;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;">Open the dashboard</a></p>{{end}}
+<p style="margin:0;"><a href="{{.Data.URL}}" style="display:inline-block;padding:10px 18px;background:#1f6feb;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;">{{$.T "digest.button"}}</a></p>{{end}}
+{{define "trend"}}{{if gt .Data.Trend 0}}{{$.T "digest.trendUp" "points" .Data.TrendPoints "previous" ($.Percent .Data.PrevPassRate)}}{{else if lt .Data.Trend 0}}{{$.T "digest.trendDown" "points" .Data.TrendPoints "previous" ($.Percent .Data.PrevPassRate)}}{{else}}{{$.T "digest.trendSame"}}{{end}}{{end}}

@@ -290,7 +290,7 @@ func (s *Server) sendTestEmail(ctx context.Context, ch channel) error {
 	if err := json.Unmarshal(ch.Config, &cfg); err != nil {
 		return err
 	}
-	msg, err := s.renderer.Render("channel_test", cfg.Recipients, map[string]string{"Channel": ch.Name})
+	msg, err := s.renderer.Render("channel_test", cfg.Language, cfg.Recipients, map[string]string{"Channel": ch.Name})
 	if err != nil {
 		return err
 	}

@@ -135,7 +135,7 @@ func newFixture(t *testing.T) *engineFixture {
 	}
 	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = $1`, f.orgID) })
 	reg := NewRegistry(f.ev)
-	f.engine = NewEngine(pool, reg, f.notifier, "https://dmarc.example.com")
+	f.engine = NewEngine(pool, reg, f.notifier, "https://dmarc.example.com", "en")
 
 	f.webhook = uuid.New()
 	emailID := uuid.New()

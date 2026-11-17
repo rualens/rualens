@@ -1,4 +1,4 @@
-{{define "content"}}<p style="margin:0 0 16px;">{{with .Data.Inviter}}{{.}} invited you{{else}}You have been invited{{end}} to join the <strong>{{.Data.Org}}</strong> organization on RuaLens with the {{.Data.Role}} role.</p>
-<p style="margin:0 0 16px;">To accept or decline, sign in with this email address ({{.Data.Email}}). The invitation is shown after signing in and expires in {{.Data.Days}} days.</p>
-<p style="margin:0 0 24px;"><a href="{{.PublicURL}}" style="display:inline-block;padding:10px 18px;background:#1f6feb;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;">Sign in to RuaLens</a></p>
-<p style="margin:0;font-size:13px;color:#6a737d;">If you were not expecting this invitation, you can ignore this email.</p>{{end}}
+{{define "content"}}{{$role := $.T (printf "invitation.role.%s" .Data.Role)}}<p style="margin:0 0 16px;">{{with .Data.Inviter}}{{$.T "invitation.invited" "inviter" . "org" $.Data.Org "role" $role}}{{else}}{{$.T "invitation.invitedNoInviter" "org" .Data.Org "role" $role}}{{end}}</p>
+<p style="margin:0 0 16px;">{{$.T "invitation.signIn" "email" .Data.Email "count" .Data.Days}}</p>
+<p style="margin:0 0 24px;"><a href="{{.PublicURL}}" style="display:inline-block;padding:10px 18px;background:#1f6feb;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;">{{$.T "invitation.button"}}</a></p>
+<p style="margin:0;font-size:13px;color:#6a737d;">{{$.T "invitation.ignore"}}</p>{{end}}

@@ -272,7 +272,7 @@ Organization owners can grant roles to the groups of the identity provider under
 | `RUALENS_ZITADEL_ACTIONS_URL` | – | Address Zitadel reaches the API at, for forwarding groups (`bootstrap-zitadel`; Compose sets `http://rualens-api:8000`) |
 | `RUALENS_IDP_ONLY` | `false` | Hide the username and password form when a provider is set |
 | `RUALENS_ALLOW_ORG_CREATION` | `true` | Whether any user can create organizations |
-| `RUALENS_DEFAULT_LOCALE` | `en` | Language of emails to users who have not chosen one; one of the languages RuaLens ships (`en`) |
+| `RUALENS_DEFAULT_LOCALE` | `en` | Language of emails to users who have not chosen one and of email channels without a language; one of the languages RuaLens ships (`en`) |
 | `RUALENS_SMTP_HOST` | – | SMTP server; email is disabled when empty |
 | `RUALENS_SMTP_PORT` | `587` / `465` / `25` | SMTP port; the default depends on `RUALENS_SMTP_TLS` |
 | `RUALENS_SMTP_USERNAME` / `RUALENS_SMTP_PASSWORD` | – | SMTP credentials (PLAIN auth); no authentication when empty |

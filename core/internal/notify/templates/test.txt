@@ -1,2 +1,2 @@
-{{define "subject"}}RuaLens test email{{end}}
-{{define "content"}}This is a test email from RuaLens. If you received it, outgoing email is configured correctly.{{end}}
+{{define "subject"}}{{$.T "test.subject"}}{{end}}
+{{define "content"}}{{$.T "test.body"}}{{end}}

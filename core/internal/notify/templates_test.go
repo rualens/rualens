@@ -7,7 +7,10 @@ import (
 )
 
 func TestRenderTest(t *testing.T) {
-	msg, err := NewRenderer("https://dmarc.example.com").Render("test", []string{"a@example.com"}, nil)
+	if msg, err := NewRenderer("", "en").Render("test", "", nil, nil); err != nil || !strings.Contains(msg.HTML, `<html lang="en">`) {
+		t.Errorf("HTML lang: %v\n%s", err, msg.HTML)
+	}
+	msg, err := NewRenderer("https://dmarc.example.com", "en").Render("test", "", []string{"a@example.com"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +34,7 @@ func TestRenderTest(t *testing.T) {
 }
 
 func TestRenderUnknown(t *testing.T) {
-	if _, err := NewRenderer("").Render("nope", nil, nil); err == nil {
+	if _, err := NewRenderer("", "en").Render("nope", "", nil, nil); err == nil {
 		t.Fatal("Render of unknown template succeeded")
 	}
 }
@@ -51,7 +54,7 @@ func TestRenderEscapesHTML(t *testing.T) {
 	emails = parsed
 	t.Cleanup(func() { emails = saved })
 
-	msg, err := NewRenderer("").Render("hi", nil, map[string]string{"Name": "<b>Bob</b>"})
+	msg, err := NewRenderer("", "en").Render("hi", "", nil, map[string]string{"Name": "<b>Bob</b>"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,14 +81,14 @@ func TestParseTemplatesMissingHTML(t *testing.T) {
 }
 
 func TestRenderChannelTest(t *testing.T) {
-	msg, err := NewRenderer("").Render("channel_test", []string{"a@example.com"}, map[string]string{"Channel": "Ops <team>"})
+	msg, err := NewRenderer("", "en").Render("channel_test", "", []string{"a@example.com"}, map[string]string{"Channel": "Ops <team>"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if msg.Subject != "RuaLens test notification" {
 		t.Errorf("Subject = %q", msg.Subject)
 	}
-	if !strings.Contains(msg.Text, `"Ops <team>" channel`) {
+	if !strings.Contains(msg.Text, "“Ops <team>” channel") {
 		t.Errorf("text misses channel name:\n%s", msg.Text)
 	}
 	if !strings.Contains(msg.HTML, "Ops &lt;team&gt;") {
@@ -94,15 +97,15 @@ func TestRenderChannelTest(t *testing.T) {
 }
 
 func TestRenderInvitation(t *testing.T) {
-	data := map[string]string{"Org": "Acme <ops>", "Inviter": "Alice", "Role": "admin", "Email": "bob@example.com"}
-	msg, err := NewRenderer("https://dmarc.example.com").Render("invitation", []string{"bob@example.com"}, data)
+	data := map[string]string{"Org": "Acme <ops>", "Inviter": "Alice", "Role": "admin", "Email": "bob@example.com", "Days": "7"}
+	msg, err := NewRenderer("https://dmarc.example.com", "en").Render("invitation", "", []string{"bob@example.com"}, data)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if msg.Subject != "Alice invited you to Acme <ops> on RuaLens" {
 		t.Errorf("Subject = %q", msg.Subject)
 	}
-	for _, want := range []string{"Alice invited you", "Acme <ops> organization", "admin role", "bob@example.com", "https://dmarc.example.com"} {
+	for _, want := range []string{"Alice invited you", "Acme <ops> organization", "admin role", "bob@example.com", "https://dmarc.example.com", "expires in 7 days"} {
 		if !strings.Contains(msg.Text, want) {
 			t.Errorf("text misses %q:\n%s", want, msg.Text)
 		}
@@ -112,7 +115,7 @@ func TestRenderInvitation(t *testing.T) {
 	}
 
 	data["Inviter"] = ""
-	msg, err = NewRenderer("").Render("invitation", nil, data)
+	msg, err = NewRenderer("", "en").Render("invitation", "", nil, data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +127,7 @@ func TestRenderInvitation(t *testing.T) {
 func TestRenderAlert(t *testing.T) {
 	data := map[string]string{"Org": "Acme", "State": "open", "Summary": "Pass rate of <example.com> dropped",
 		"URL": "https://dmarc.example.com/o/1/alerts", "OpenedAt": "2026-11-12 09:00 UTC"}
-	msg, err := NewRenderer("https://dmarc.example.com").Render("alert", []string{"ops@example.com"}, data)
+	msg, err := NewRenderer("https://dmarc.example.com", "en").Render("alert", "", []string{"ops@example.com"}, data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +142,7 @@ func TestRenderAlert(t *testing.T) {
 	}
 
 	data["State"], data["ResolvedAt"] = "resolved", "2026-11-13 10:00 UTC"
-	msg, err = NewRenderer("").Render("alert", nil, data)
+	msg, err = NewRenderer("", "en").Render("alert", "", nil, data)
 	if err != nil {
 		t.Fatal(err)
 	}

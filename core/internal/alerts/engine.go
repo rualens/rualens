@@ -60,9 +60,11 @@ type Engine struct {
 	publicURL string
 }
 
-func NewEngine(db *pgxpool.Pool, registry *Registry, notifier Notifier, publicURL string) *Engine {
+// NewEngine returns an engine whose emails link to publicURL and are written
+// in defaultLang, unless their channel sets another language.
+func NewEngine(db *pgxpool.Pool, registry *Registry, notifier Notifier, publicURL, defaultLang string) *Engine {
 	return &Engine{db: db, registry: registry, notifier: notifier,
-		renderer: notify.NewRenderer(publicURL), publicURL: publicURL}
+		renderer: notify.NewRenderer(publicURL, defaultLang), publicURL: publicURL}
 }
 
 // Evaluate runs every enabled rule of an organization: alerts open for new
@@ -255,13 +257,6 @@ func (e *Engine) send(ctx context.Context, org notify.EventOrg, a Alert) ([]stri
 	if err != nil {
 		return nil, err
 	}
-	data := map[string]string{
-		"Org": org.Name, "State": a.State, "Summary": a.Summary, "URL": url,
-		"OpenedAt": a.OpenedAt.UTC().Format(timeLayout),
-	}
-	if a.ResolvedAt != nil {
-		data["ResolvedAt"] = a.ResolvedAt.UTC().Format(timeLayout)
-	}
 
 	for _, t := range targets {
 		switch t.kind {
@@ -270,7 +265,14 @@ func (e *Engine) send(ctx context.Context, org notify.EventOrg, a Alert) ([]stri
 			if err := json.Unmarshal(t.config, &cfg); err != nil {
 				return nil, fmt.Errorf("channel %s: %w", t.id, err)
 			}
-			msg, err := e.renderer.Render("alert", cfg.Recipients, data)
+			// The summary and times are written in the channel's language.
+			lang := e.renderer.Lang(cfg.Language)
+			data := map[string]any{
+				"Org": org.Name, "State": a.State, "URL": url,
+				"Summary":  LocalSummary(lang, a.Type, a.Details, a.Summary),
+				"OpenedAt": lang.DateTime(a.OpenedAt), "ResolvedAt": lang.Value(a.ResolvedAt),
+			}
+			msg, err := e.renderer.Render("alert", lang.Code(), cfg.Recipients, data)
 			if err != nil {
 				return nil, err
 			}

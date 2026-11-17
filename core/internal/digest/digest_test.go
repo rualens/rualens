@@ -119,30 +119,32 @@ func TestBuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Org != "Acme" || d.WeekStart != "2026-11-02" || d.WeekEnd != "2026-11-08" ||
+	if d.Org != "Acme" || !d.WeekStart.Equal(week) || d.WeekEnd.Format(time.DateOnly) != "2026-11-08" ||
 		d.URL != "https://dmarc.example.com/o/"+f.orgID.String() {
 		t.Errorf("header = %+v", d)
 	}
 	if d.Messages != 1000 || d.PassRate != 80 || d.PrevMessages != 1000 || d.PrevPassRate != 90 ||
-		d.Trend != "down 10.0 points from 90.0% the week before" {
-		t.Errorf("volume = %d %.1f, previous %d %.1f, trend %q", d.Messages, d.PassRate, d.PrevMessages, d.PrevPassRate, d.Trend)
+		!d.HasTrend || d.Trend != -1 || d.TrendPoints != 10 {
+		t.Errorf("volume = %d %.1f, previous %d %.1f, trend %v %d %.1f", d.Messages, d.PassRate, d.PrevMessages, d.PrevPassRate,
+			d.HasTrend, d.Trend, d.TrendPoints)
 	}
 	if len(d.TopFailing) != 3 || d.TopFailing[0].IP.String() != "192.0.2.2" || d.TopFailing[0].PTR != "mx.spam.example" ||
 		d.TopFailing[0].Messages != 120 || d.TopFailing[2].IP.String() != "192.0.2.4" {
 		t.Errorf("top failing = %+v", d.TopFailing)
 	}
-	if d.OpenAlerts != 12 || len(d.Alerts) != 10 || d.Alerts[0] != "Alert A" || d.MoreAlerts != 2 {
+	if d.OpenAlerts != 12 || len(d.Alerts) != 10 || d.Alerts[0].Summary != "Alert A" || d.MoreAlerts != 2 {
 		t.Errorf("alerts = %d %v, more %d", d.OpenAlerts, d.Alerts, d.MoreAlerts)
 	}
 
-	msg, err := notify.NewRenderer("https://dmarc.example.com").Render("digest", []string{"ops@example.com"}, d)
+	msg, err := notify.NewRenderer("https://dmarc.example.com", "en").Render("digest", "", []string{"ops@example.com"}, d)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if msg.Subject != "RuaLens weekly digest for Acme: 2026-11-02 to 2026-11-08" {
+	if msg.Subject != "RuaLens weekly digest for Acme: Nov 2, 2026 to Nov 8, 2026" {
 		t.Errorf("Subject = %q", msg.Subject)
 	}
-	for _, want := range []string{"Messages: 1000", "DMARC pass rate: 80.0%, down 10.0 points", "192.0.2.2 (mx.spam.example), Spam Net: 120 messages",
+	for _, want := range []string{"Messages: 1,000", "DMARC pass rate: 80.0%, down 10.0 points from 90.0% the week before",
+		"192.0.2.2 (mx.spam.example), Spam Net: 120 messages",
 		"Open alerts: 12", "  - Alert A", "and 2 more", "Dashboard: https://dmarc.example.com/o/"} {
 		if !strings.Contains(msg.Text, want) {
 			t.Errorf("text misses %q:\n%s", want, msg.Text)
@@ -159,10 +161,10 @@ func TestBuildEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Messages != 0 || d.Trend != "" || len(d.TopFailing) != 0 || d.OpenAlerts != 0 {
+	if d.Messages != 0 || d.HasTrend || len(d.TopFailing) != 0 || d.OpenAlerts != 0 {
 		t.Errorf("data = %+v", d)
 	}
-	msg, err := notify.NewRenderer("").Render("digest", nil, d)
+	msg, err := notify.NewRenderer("", "en").Render("digest", "", nil, d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +222,7 @@ func TestClaimAndSend(t *testing.T) {
 	}
 
 	q := &fakeQueue{}
-	if err := NewMailer(pool, q, "").Send(ctx, opted.orgID, week); err != nil {
+	if err := NewMailer(pool, q, "", "en").Send(ctx, opted.orgID, week); err != nil {
 		t.Fatal(err)
 	}
 	var to []string

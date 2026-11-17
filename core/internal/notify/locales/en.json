@@ -1,0 +1,82 @@
+{
+  "format": {
+    "date": "{month} {day}, {year}",
+    "dateTime": "{date}, {time} UTC",
+    "percent": "{value}%",
+    "list": "{items} and {last}",
+    "listSeparator": ", ",
+    "month": {
+      "1": "Jan", "2": "Feb", "3": "Mar", "4": "Apr", "5": "May", "6": "Jun",
+      "7": "Jul", "8": "Aug", "9": "Sep", "10": "Oct", "11": "Nov", "12": "Dec"
+    }
+  },
+  "test": {
+    "subject": "RuaLens test email",
+    "body": "This is a test email from RuaLens. If you received it, outgoing email is configured correctly."
+  },
+  "channelTest": {
+    "subject": "RuaLens test notification",
+    "body": "This is a test notification for the “{channel}” channel. Alerts and digests sent to this channel will reach this address."
+  },
+  "invitation": {
+    "subject": "{inviter} invited you to {org} on RuaLens",
+    "subjectNoInviter": "You are invited to {org} on RuaLens",
+    "invited": "{inviter} invited you to join the {org} organization on RuaLens with the {role} role.",
+    "invitedNoInviter": "You have been invited to join the {org} organization on RuaLens with the {role} role.",
+    "signIn": {
+      "one": "To accept or decline, sign in with this email address ({email}). The invitation is shown after signing in and expires in {count} day.",
+      "other": "To accept or decline, sign in with this email address ({email}). The invitation is shown after signing in and expires in {count} days."
+    },
+    "signInAt": {
+      "one": "To accept or decline, sign in at {url} with this email address ({email}). The invitation is shown after signing in and expires in {count} day.",
+      "other": "To accept or decline, sign in at {url} with this email address ({email}). The invitation is shown after signing in and expires in {count} days."
+    },
+    "button": "Sign in to RuaLens",
+    "ignore": "If you were not expecting this invitation, you can ignore this email.",
+    "role": {"viewer": "viewer", "admin": "admin", "owner": "owner"}
+  },
+  "alert": {
+    "subjectOpen": "Alert: {summary}",
+    "subjectResolved": "Resolved: {summary}",
+    "opened": "A new alert opened in {org}:",
+    "resolved": "An alert in {org} was resolved:",
+    "openedAt": "Opened at {time}.",
+    "openFor": "Open from {from} to {to}.",
+    "button": "View alerts",
+    "summary": {
+      "newSender": {
+        "one": "New sender {host} failed DMARC for {domains}: {count} message on {day}",
+        "other": "New sender {host} failed DMARC for {domains}: {count} messages on {day}"
+      },
+      "passRateDrop": "DMARC pass rate of {domain} dropped from {from} to {to} on {day}",
+      "missingReports": "No DMARC aggregate reports for {domain} since {date}",
+      "sourceFailure": "Source {name} has not fetched reports successfully since {date}: {error}",
+      "sourceNever": "Source {name} has never fetched reports successfully: {error}",
+      "dnsPublished": "{record} record of {domain} was published",
+      "dnsRemoved": "{record} record of {domain} was removed",
+      "dnsChanged": "{record} record of {domain} changed",
+      "rolloutReady": "{domain} is ready for p={policy} at pct={pct}",
+      "tlsFailures": "{rate} of TLS sessions to {domain} failed on {day}"
+    }
+  },
+  "digest": {
+    "subject": "RuaLens weekly digest for {org}: {from} to {to}",
+    "intro": "Weekly DMARC digest for {org}, {from} to {to} (UTC).",
+    "messages": "Messages",
+    "passRate": "DMARC pass rate",
+    "trendUp": "up {points} points from {previous} the week before",
+    "trendDown": "down {points} points from {previous} the week before",
+    "trendSame": "unchanged from the week before",
+    "noReports": "No aggregate reports covered this week.",
+    "topFailing": "Top sources failing DMARC",
+    "failingMessages": {
+      "one": "{count} message",
+      "other": "{count} messages"
+    },
+    "openAlerts": "Open alerts: {count}",
+    "more": "and {count} more",
+    "noAlerts": "No open alerts.",
+    "button": "Open the dashboard",
+    "dashboard": "Dashboard: {url}"
+  }
+}

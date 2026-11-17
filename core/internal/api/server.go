@@ -66,7 +66,7 @@ type redactionQueue interface {
 func New(cfg *config.Config, db *pgxpool.Pool, a *auth.Authenticator, box *crypto.Box, jc *jobs.Client, in *ingest.Ingestor,
 	m *notify.Mailer, wh *notify.WebhookSender, ar *alerts.Registry, reg *sources.Registry) *Server {
 	s := &Server{cfg: cfg, db: db, auth: a, box: box, jobs: jc, ingestor: in, mailer: m,
-		renderer: notify.NewRenderer(cfg.PublicURL), webhooks: wh, alerts: ar, sources: reg, settings: settings.New(db),
+		renderer: notify.NewRenderer(cfg.PublicURL, cfg.DefaultLocale), webhooks: wh, alerts: ar, sources: reg, settings: settings.New(db),
 		fetch: dnscheck.HTTPClient()}
 	if jc != nil {
 		s.emails, s.redactions = jc, jc

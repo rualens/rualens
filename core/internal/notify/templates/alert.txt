@@ -1,8 +1,8 @@
-{{define "subject"}}{{if eq .Data.State "open"}}Alert{{else}}Resolved{{end}}: {{.Data.Summary}}{{end}}
-{{define "content"}}{{if eq .Data.State "open"}}A new alert opened in {{.Data.Org}}:{{else}}An alert in {{.Data.Org}} was resolved:{{end}}
+{{define "subject"}}{{if eq .Data.State "open"}}{{$.T "alert.subjectOpen" "summary" .Data.Summary}}{{else}}{{$.T "alert.subjectResolved" "summary" .Data.Summary}}{{end}}{{end}}
+{{define "content"}}{{if eq .Data.State "open"}}{{$.T "alert.opened" "org" .Data.Org}}{{else}}{{$.T "alert.resolved" "org" .Data.Org}}{{end}}
 
   {{.Data.Summary}}
 
-{{if eq .Data.State "open"}}Opened at {{.Data.OpenedAt}}.{{else}}Open from {{.Data.OpenedAt}} to {{.Data.ResolvedAt}}.{{end}}
+{{if eq .Data.State "open"}}{{$.T "alert.openedAt" "time" .Data.OpenedAt}}{{else}}{{$.T "alert.openFor" "from" .Data.OpenedAt "to" .Data.ResolvedAt}}{{end}}
 
-View alerts: {{.Data.URL}}{{end}}
+{{$.T "alert.button"}}: {{.Data.URL}}{{end}}

@@ -1,17 +1,18 @@
-{{define "subject"}}RuaLens weekly digest for {{.Data.Org}}: {{.Data.WeekStart}} to {{.Data.WeekEnd}}{{end}}
-{{define "content"}}Weekly DMARC digest for {{.Data.Org}}, {{.Data.WeekStart}} to {{.Data.WeekEnd}} (UTC).
+{{define "subject"}}{{$.T "digest.subject" "org" .Data.Org "from" ($.Date .Data.WeekStart) "to" ($.Date .Data.WeekEnd)}}{{end}}
+{{define "content"}}{{$.T "digest.intro" "org" .Data.Org "from" ($.Date .Data.WeekStart) "to" ($.Date .Data.WeekEnd)}}
 
-{{if .Data.Messages}}Messages: {{.Data.Messages}}
-DMARC pass rate: {{printf "%.1f" .Data.PassRate}}%{{with .Data.Trend}}, {{.}}{{end}}
-{{else}}No aggregate reports covered this week.
+{{if .Data.Messages}}{{$.T "digest.messages"}}: {{$.Number .Data.Messages}}
+{{$.T "digest.passRate"}}: {{$.Percent .Data.PassRate}}{{if .Data.HasTrend}}, {{template "trend" $}}{{end}}
+{{else}}{{$.T "digest.noReports"}}
 {{end}}
 {{- with .Data.TopFailing}}
-Top sources failing DMARC:
-{{range .}}  {{.IP}}{{with .PTR}} ({{.}}){{end}}{{with .ASOrg}}, {{.}}{{end}}: {{.Messages}} messages
+{{$.T "digest.topFailing"}}:
+{{range .}}  {{.IP}}{{with .PTR}} ({{.}}){{end}}{{with .ASOrg}}, {{.}}{{end}}: {{$.T "digest.failingMessages" "count" .Messages}}
 {{end}}{{end}}
-{{if .Data.OpenAlerts}}Open alerts: {{.Data.OpenAlerts}}
-{{range .Data.Alerts}}  - {{.}}
-{{end}}{{with .Data.MoreAlerts}}  and {{.}} more
-{{end}}{{else}}No open alerts.
+{{if .Data.OpenAlerts}}{{$.T "digest.openAlerts" "count" .Data.OpenAlerts}}
+{{range .Data.Alerts}}  - {{.In $.Lang}}
+{{end}}{{with .Data.MoreAlerts}}  {{$.T "digest.more" "count" .}}
+{{end}}{{else}}{{$.T "digest.noAlerts"}}
 {{end}}
-Dashboard: {{.Data.URL}}{{end}}
+{{$.T "digest.dashboard" "url" .Data.URL}}{{end}}
+{{define "trend"}}{{if gt .Data.Trend 0}}{{$.T "digest.trendUp" "points" .Data.TrendPoints "previous" ($.Percent .Data.PrevPassRate)}}{{else if lt .Data.Trend 0}}{{$.T "digest.trendDown" "points" .Data.TrendPoints "previous" ($.Percent .Data.PrevPassRate)}}{{else}}{{$.T "digest.trendSame"}}{{end}}{{end}}

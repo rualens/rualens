@@ -1,6 +1,6 @@
 # Translations
 
-The UI is written in English, which is the source language. Its text lives in translation catalogs under `ui/src/locales/<lang>.json`, one per language, named by BCP 47 tag (`en`, `it`, `pt-BR`…).
+The UI and the emails are written in English, which is the source language. Their text lives in translation catalogs, one per language, named by BCP 47 tag (`en`, `it`, `pt-BR`…): `ui/src/locales/<lang>.json` for the UI and `core/internal/notify/locales/<lang>.json` for the emails.
 
 ## How it works
 
@@ -33,12 +33,33 @@ Messages use [ICU MessageFormat](https://formatjs.github.io/docs/core-concepts/i
 
 Text the API generates, such as DNS findings, rollout blockers and sender explanations, comes with a stable `code` and the `params` that fill it, next to the English `message`. The UI translates it from the code, with the params as placeholders, and shows the English message when the catalog has no text for the code (for example results stored before the code existed). In core, the English texts live next to the code that produces them, e.g. `core/internal/dnscheck/texts.go`.
 
+## Emails
+
+Notification emails take their text from `core/internal/notify/locales/<lang>.json`, embedded in the binary. The templates in `core/internal/notify/templates` hold only markup and call `{{$.T "key" "name" value}}`.
+
+- Messages name their values in braces, `"Opened at {time}."`, without the rest of ICU. A message that depends on a number is an object of plural forms chosen by its `count` value, with the categories the language needs:
+
+  ```json
+  "failingMessages": { "one": "{count} message", "other": "{count} messages" }
+  ```
+
+- Numbers are formatted for the language. Dates use `format.date`, `format.dateTime` and the month names under `format.month`, so a language sets their order and words.
+- A key missing from a language falls back to English.
+- Alert summaries in emails and digests are built from each alert's details in the email's language, by `alerts.LocalSummary`. Webhook payloads stay in English.
+
+Each email has a language:
+
+- an invitation is written in the inviter's language;
+- alerts and the weekly digest are written in the language of their email channel, set in the channel's settings;
+- otherwise, emails use `RUALENS_DEFAULT_LOCALE`.
+
 ## Adding a language
 
 1. Copy `ui/src/locales/en.json` to `ui/src/locales/<lang>.json` and translate the values. Keep the keys and the placeholders as they are.
 2. Add the language to `languages` in `ui/src/lib/i18n.ts`, with its name in that language.
-3. Add the tag to `Supported` in `core/internal/locale/locale.go`, so `PATCH /me` accepts it.
-4. Run `pnpm i18n:check` in `ui/`.
+3. Add the tag to `Supported` in `core/internal/locale/locale.go`, so `PATCH /me` and email channels accept it.
+4. Copy `core/internal/notify/locales/en.json` to `core/internal/notify/locales/<lang>.json` and translate it. Until then, emails in the language are written in English.
+5. Run `pnpm i18n:check` in `ui/` and `go test ./internal/notify` in `core/`.
 
 ## Checks
 

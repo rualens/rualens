@@ -10,6 +10,8 @@ import (
 	"net/mail"
 	"net/url"
 	"strings"
+
+	"github.com/rualens/rualens/core/internal/locale"
 )
 
 // Notification channel kinds.
@@ -31,6 +33,9 @@ type EmailConfig struct {
 	Recipients []string `json:"recipients"`
 	// Digest opts the channel in to the weekly digest.
 	Digest bool `json:"digest,omitempty"`
+	// Language of the channel's emails, a language of locale.Supported;
+	// empty for the default language of the instance.
+	Language string `json:"language,omitempty"`
 }
 
 // WebhookConfig holds the non-secret settings of a webhook channel.
@@ -87,7 +92,15 @@ func validateEmail(config, secret json.RawMessage) (json.RawMessage, error) {
 			recipients = append(recipients, a.Address)
 		}
 	}
-	return json.Marshal(EmailConfig{Recipients: recipients, Digest: cfg.Digest})
+	lang := ""
+	if cfg.Language != "" {
+		l, ok := locale.Match(cfg.Language)
+		if !ok {
+			return nil, fmt.Errorf("language must be one of %s", strings.Join(locale.Supported, ", "))
+		}
+		lang = l
+	}
+	return json.Marshal(EmailConfig{Recipients: recipients, Digest: cfg.Digest, Language: lang})
 }
 
 func validateWebhook(config, secret json.RawMessage) (json.RawMessage, error) {

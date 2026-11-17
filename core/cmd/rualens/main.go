@@ -186,9 +186,9 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 		if err := enrich.Rematch(ctx, pool, settings.New(pool)); err != nil {
 			slog.Warn("could not match source IPs to the provider catalog", "err", err)
 		}
-		engine := alerts.NewEngine(pool, alertTypes, jobClient, cfg.PublicURL)
+		engine := alerts.NewEngine(pool, alertTypes, jobClient, cfg.PublicURL, cfg.DefaultLocale)
 		w := jobs.NewWorker(pool, box, ingestor, enricher, notify.NewMailer(cfg.SMTP),
-			notify.NewWebhookSender(cfg.WebhookAllowPrivate), engine, digest.NewMailer(pool, jobClient, cfg.PublicURL), sourceKinds)
+			notify.NewWebhookSender(cfg.WebhookAllowPrivate), engine, digest.NewMailer(pool, jobClient, cfg.PublicURL, cfg.DefaultLocale), sourceKinds)
 		g.Go(func() error { return w.Run(ctx, redisOpt, cfg.WorkerConcurrency) })
 	}
 	if runScheduler {
@@ -227,7 +227,7 @@ func sendTestEmail(ctx context.Context, cfg *config.Config, args []string) error
 	if mailer == nil {
 		return errors.New("email is not configured: set RUALENS_SMTP_HOST and RUALENS_SMTP_FROM")
 	}
-	msg, err := notify.NewRenderer(cfg.PublicURL).Render("test", args, nil)
+	msg, err := notify.NewRenderer(cfg.PublicURL, cfg.DefaultLocale).Render("test", "", args, nil)
 	if err != nil {
 		return err
 	}

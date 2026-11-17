@@ -98,7 +98,7 @@ Ingest reads the setting with a share lock on the organization row, so turning r
 
 ## Weekly digest
 
-`internal/digest` sends a summary of the previous week (Monday to Sunday, UTC) to the email channels whose config has `"digest": true`: volume, DMARC pass rate and its trend against the week before, the IPs with the most failing messages, and open alerts.
+`internal/digest` sends a summary of the previous week (Monday to Sunday, UTC) to the email channels whose config has `"digest": true`, in the channel's `language`: volume, DMARC pass rate and its trend against the week before, the IPs with the most failing messages, and open alerts.
 
 The scheduler queues the digests on Mondays from 08:00 UTC, catching up for 24 hours if it was down. Each organization's digest is claimed in `digest_runs` before it is queued, so several schedulers send it once.
 

@@ -503,7 +503,13 @@ func (s *Server) sendInvitationEmail(ctx context.Context, orgID, id uuid.UUID) (
 	if inviter == "" {
 		inviter = u.Email
 	}
-	msg, err := s.renderer.Render("invitation", []string{email}, map[string]string{
+	// The invitee gets the inviter's language; the default one when the
+	// inviter has none.
+	var lang string
+	if err := s.db.QueryRow(ctx, `SELECT coalesce(locale, '') FROM users WHERE id = $1`, u.ID).Scan(&lang); err != nil {
+		slog.Warn("inviter language", "user", u.ID, "error", err)
+	}
+	msg, err := s.renderer.Render("invitation", lang, []string{email}, map[string]string{
 		"Org": orgName, "Inviter": inviter, "Role": roleName, "Email": email,
 		"Days": strconv.Itoa(int(invitationTTL.Hours() / 24)),
 	})

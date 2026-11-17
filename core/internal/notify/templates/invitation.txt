@@ -1,6 +1,6 @@
-{{define "subject"}}{{with .Data.Inviter}}{{.}} invited you{{else}}You are invited{{end}} to {{.Data.Org}} on RuaLens{{end}}
-{{define "content"}}{{with .Data.Inviter}}{{.}} invited you{{else}}You have been invited{{end}} to join the {{.Data.Org}} organization on RuaLens with the {{.Data.Role}} role.
+{{define "subject"}}{{with .Data.Inviter}}{{$.T "invitation.subject" "inviter" . "org" $.Data.Org}}{{else}}{{$.T "invitation.subjectNoInviter" "org" .Data.Org}}{{end}}{{end}}
+{{define "content"}}{{$role := $.T (printf "invitation.role.%s" .Data.Role)}}{{with .Data.Inviter}}{{$.T "invitation.invited" "inviter" . "org" $.Data.Org "role" $role}}{{else}}{{$.T "invitation.invitedNoInviter" "org" .Data.Org "role" $role}}{{end}}
 
-To accept or decline, sign in at {{.PublicURL}} with this email address ({{.Data.Email}}). The invitation is shown after signing in and expires in {{.Data.Days}} days.
+{{$.T "invitation.signInAt" "url" .PublicURL "email" .Data.Email "count" .Data.Days}}
 
-If you were not expecting this invitation, you can ignore this email.{{end}}
+{{$.T "invitation.ignore"}}{{end}}

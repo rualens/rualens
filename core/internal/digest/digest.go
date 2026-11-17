@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/rualens/rualens/core/internal/alerts"
 	"github.com/rualens/rualens/core/internal/notify"
 )
 
@@ -74,24 +75,41 @@ type Sender struct {
 	Messages int64
 }
 
+// Alert is an open alert in the digest.
+type Alert struct {
+	Type    string
+	Details json.RawMessage
+	// Summary is the English summary stored with the alert.
+	Summary string
+}
+
+// In is the summary of the alert in a language.
+func (a Alert) In(l notify.Lang) string {
+	return alerts.LocalSummary(l, a.Type, a.Details, a.Summary)
+}
+
 // Data is the content of a digest.
 type Data struct {
-	Org       string
-	WeekStart string
-	WeekEnd   string
+	Org string
+	// WeekStart and WeekEnd are the first and last UTC days of the week.
+	WeekStart time.Time
+	WeekEnd   time.Time
 	// Messages and PassRate (percent) cover the week; Prev* the week before.
 	Messages     int64
 	PassRate     float64
 	PrevMessages int64
 	PrevPassRate float64
-	// Trend describes the pass rate change, empty without data for both weeks.
-	Trend string
+	// HasTrend is set when both weeks have data. Trend is then the sign of
+	// the pass rate change and TrendPoints its size in percentage points.
+	HasTrend    bool
+	Trend       int
+	TrendPoints float64
 	// TopFailing are the IPs with the most messages failing DMARC.
 	TopFailing []Sender
 	OpenAlerts int
-	// Alerts lists the summaries of the oldest open alerts, at most
-	// maxAlerts; MoreAlerts counts the others.
-	Alerts     []string
+	// Alerts are the oldest open alerts, at most maxAlerts; MoreAlerts
+	// counts the others.
+	Alerts     []Alert
 	MoreAlerts int
 	URL        string
 }
@@ -100,8 +118,8 @@ type Data struct {
 // Monday week.
 func Build(ctx context.Context, db *pgxpool.Pool, publicURL string, orgID uuid.UUID, week time.Time) (Data, error) {
 	d := Data{
-		WeekStart: week.Format(time.DateOnly),
-		WeekEnd:   week.AddDate(0, 0, 6).Format(time.DateOnly),
+		WeekStart: week,
+		WeekEnd:   week.AddDate(0, 0, 6),
 		URL:       fmt.Sprintf("%s/o/%s", publicURL, orgID),
 	}
 	var pass, prevPass int64
@@ -125,13 +143,13 @@ func Build(ctx context.Context, db *pgxpool.Pool, publicURL string, orgID uuid.U
 		d.PrevPassRate = percent(prevPass, d.PrevMessages)
 	}
 	if d.Messages > 0 && d.PrevMessages > 0 {
-		switch delta := math.Round((d.PassRate-d.PrevPassRate)*10) / 10; {
+		delta := math.Round((d.PassRate-d.PrevPassRate)*10) / 10
+		d.HasTrend, d.TrendPoints = true, math.Abs(delta)
+		switch {
 		case delta > 0:
-			d.Trend = fmt.Sprintf("up %.1f points from %.1f%% the week before", delta, d.PrevPassRate)
+			d.Trend = 1
 		case delta < 0:
-			d.Trend = fmt.Sprintf("down %.1f points from %.1f%% the week before", -delta, d.PrevPassRate)
-		default:
-			d.Trend = "unchanged from the week before"
+			d.Trend = -1
 		}
 	}
 
@@ -153,14 +171,14 @@ func Build(ctx context.Context, db *pgxpool.Pool, publicURL string, orgID uuid.U
 	}
 
 	rows, err = db.Query(ctx, `
-		SELECT summary, count(*) OVER () FROM alerts WHERE org_id = $1 AND state = 'open'
+		SELECT type, details, summary, count(*) OVER () FROM alerts WHERE org_id = $1 AND state = 'open'
 		ORDER BY opened_at, id LIMIT $2`, orgID, maxAlerts)
 	if err != nil {
 		return d, err
 	}
-	if d.Alerts, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (string, error) {
-		var s string
-		return s, row.Scan(&s, &d.OpenAlerts)
+	if d.Alerts, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Alert, error) {
+		var a Alert
+		return a, row.Scan(&a.Type, &a.Details, &a.Summary, &d.OpenAlerts)
 	}); err != nil {
 		return d, err
 	}
@@ -185,8 +203,10 @@ type Mailer struct {
 	publicURL string
 }
 
-func NewMailer(db *pgxpool.Pool, queue EmailQueue, publicURL string) *Mailer {
-	return &Mailer{db: db, queue: queue, renderer: notify.NewRenderer(publicURL), publicURL: publicURL}
+// NewMailer returns a mailer whose digests link to publicURL and are written
+// in defaultLang, unless their channel sets another language.
+func NewMailer(db *pgxpool.Pool, queue EmailQueue, publicURL, defaultLang string) *Mailer {
+	return &Mailer{db: db, queue: queue, renderer: notify.NewRenderer(publicURL, defaultLang), publicURL: publicURL}
 }
 
 // Send builds the digest of week and queues one email per opted-in channel.
@@ -211,7 +231,7 @@ func (m *Mailer) Send(ctx context.Context, orgID uuid.UUID, week time.Time) erro
 		if err := json.Unmarshal(raw, &cfg); err != nil {
 			return err
 		}
-		msg, err := m.renderer.Render("digest", cfg.Recipients, data)
+		msg, err := m.renderer.Render("digest", cfg.Language, cfg.Recipients, data)
 		if err != nil {
 			return err
 		}
