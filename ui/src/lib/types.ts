@@ -326,6 +326,8 @@ export interface EmailChannelConfig {
   recipients: string[]
   // Opts the channel in to the weekly digest.
   digest?: boolean
+  // Language of the channel's emails; absent for the instance's default (RUALENS_DEFAULT_LOCALE).
+  language?: string
 }
 
 export interface WebhookChannelConfig {
