@@ -161,3 +161,46 @@ type digestData struct {
 	Alerts                 []struct{}
 	URL                    string
 }
+
+// TestCatalogsComplete checks that every shipped catalog has every English
+// message, so no email falls back to English.
+func TestCatalogsComplete(t *testing.T) {
+	base := func(key string) string {
+		for _, form := range []string{".zero", ".one", ".two", ".few", ".many", ".other"} {
+			if strings.HasSuffix(key, form) {
+				return strings.TrimSuffix(key, form)
+			}
+		}
+		return key
+	}
+	for code, catalog := range catalogs {
+		has := map[string]bool{}
+		for key := range catalog {
+			has[base(key)] = true
+		}
+		for key := range catalogs[locale.Default] {
+			if !has[base(key)] {
+				t.Errorf("%s catalog misses %q", code, key)
+			}
+		}
+		if _, ok := locale.Match(code); !ok {
+			t.Errorf("%s catalog is not a supported language", code)
+		}
+	}
+}
+
+func TestItalianFormats(t *testing.T) {
+	l := NewLang("it")
+	at := time.Date(2026, 11, 2, 14, 5, 0, 0, time.UTC)
+	for _, c := range []struct{ got, want string }{
+		{l.DateTime(at), "2 nov 2026, 14:05 UTC"},
+		{l.Percent(97.25), "97,2%"},
+		{l.Number(1234567), "1.234.567"},
+		{l.List([]string{"a", "b", "c"}), "a, b e c"},
+		{l.T("digest.failingMessages", "count", 1), "1 messaggio"},
+	} {
+		if c.got != c.want {
+			t.Errorf("got %q, want %q", c.got, c.want)
+		}
+	}
+}

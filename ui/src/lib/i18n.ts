@@ -8,7 +8,10 @@ import en from '../locales/en.json'
  * The languages the UI ships, by BCP 47 tag, each named in itself. Core lists the same tags in
  * internal/locale, which PATCH /me accepts.
  */
-export const languages = [{ code: 'en', name: 'English' }] as const
+export const languages = [
+  { code: 'en', name: 'English' },
+  { code: 'it', name: 'Italiano' },
+] as const
 
 export type Language = (typeof languages)[number]['code']
 

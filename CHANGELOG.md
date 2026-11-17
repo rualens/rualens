@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The domain, sender, source and alert pages are translatable, including DNS findings, rollout blockers, sender failure explanations and alert summaries, which the UI builds from their codes and falls back to the English text of the API.
 - The whole UI is translatable, including settings, the audit log and its actions, report import and the welcome page.
 - Notification emails are translatable: their text comes from catalogs in `core/internal/notify/locales`, with dates and numbers formatted for the language. Invitations are written in the inviter's language, and alerts and digests in the `language` of their email channel (default `RUALENS_DEFAULT_LOCALE`), set in the channel form. Alert summaries in emails follow the language too; webhook payloads stay in English.
+- Italian translation of the UI and of notification emails, with a glossary of fixed terms in `docs/translations.md`.
 - Users can choose their language: `GET /me` returns `locale` and `PATCH /me` sets it, or clears it with `null` to follow the browser. `RUALENS_DEFAULT_LOCALE` (default `en`) sets the language of emails to users who have not chosen one.
 - Redesigned the welcome page: full screen, with who sent each invitation and when it expires, each organization's role and number of domains, and a new organization opening on its getting started steps.
 - `GET /me` names who sent each pending invitation and when it expires (`invited_by`, `expires_at`), and counts the domains of each organization (`domains`).

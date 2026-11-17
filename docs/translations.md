@@ -53,6 +53,41 @@ Each email has a language:
 - alerts and the weekly digest are written in the language of their email channel, set in the channel's settings;
 - otherwise, emails use `RUALENS_DEFAULT_LOCALE`.
 
+## Glossary
+
+Protocol names, DNS tags and their values stay in English in every language: DMARC, DMARCbis, SPF, DKIM, BIMI, MTA-STS, TLS-RPT, DANE, rua, ruf, p=none, p=quarantine, p=reject, pct, include, all, permerror, temperror, pass and fail. Labels and actions around them are translated.
+
+| English | Italiano | Notes |
+| --- | --- | --- |
+| aggregate report | report aggregato | |
+| failure report | report di errore | the forensic (ruf) reports |
+| alert | avviso | |
+| alert rule | regola di avviso | |
+| weekly digest | riepilogo settimanale | |
+| notification channel | canale di notifica | |
+| approve / approved sender | approva / mittente approvato | |
+| sender | mittente | the server or service that sends mail |
+| receiver | destinatario | the mailbox provider that sends reports |
+| reporter | segnalatore | the organization named in a report |
+| source | sorgente | a mailbox RuaLens reads reports from |
+| mailbox | casella | |
+| pass / fail (DMARC) | supera / non supera; conforme / non conforme | |
+| pass rate | tasso di superamento | |
+| alignment, aligned | allineamento, allineato | |
+| finding | rilievo | a result of the DNS checks |
+| policy rollout | rollout della policy | |
+| forwarding | inoltro | |
+| spoofing | spoofing | |
+| unverified | non verificato | |
+| redaction, redact | oscuramento, oscura | |
+| data retention | conservazione dei dati | |
+| audit log | registro attività | |
+| owner / admin / viewer | proprietario / amministratore / visualizzatore | |
+| organization | organizzazione | |
+| envelope from | mittente envelope | |
+| DNS lookup | interrogazione DNS | |
+| override | eccezione | a receiver's local policy override |
+
 ## Adding a language
 
 1. Copy `ui/src/locales/en.json` to `ui/src/locales/<lang>.json` and translate the values. Keep the keys and the placeholders as they are.

@@ -1,0 +1,82 @@
+{
+  "format": {
+    "date": "{day} {month} {year}",
+    "dateTime": "{date}, {time} UTC",
+    "percent": "{value}%",
+    "list": "{items} e {last}",
+    "listSeparator": ", ",
+    "month": {
+      "1": "gen", "2": "feb", "3": "mar", "4": "apr", "5": "mag", "6": "giu",
+      "7": "lug", "8": "ago", "9": "set", "10": "ott", "11": "nov", "12": "dic"
+    }
+  },
+  "test": {
+    "subject": "Email di prova di RuaLens",
+    "body": "Questa è un’email di prova di RuaLens. Se l’hai ricevuta, la posta in uscita è configurata correttamente."
+  },
+  "channelTest": {
+    "subject": "Notifica di prova di RuaLens",
+    "body": "Questa è una notifica di prova per il canale “{channel}”. Gli avvisi e i riepiloghi inviati a questo canale arriveranno a questo indirizzo."
+  },
+  "invitation": {
+    "subject": "{inviter} ti ha invitato in {org} su RuaLens",
+    "subjectNoInviter": "Sei stato invitato in {org} su RuaLens",
+    "invited": "{inviter} ti ha invitato a entrare nell’organizzazione {org} su RuaLens con il ruolo di {role}.",
+    "invitedNoInviter": "Sei stato invitato a entrare nell’organizzazione {org} su RuaLens con il ruolo di {role}.",
+    "signIn": {
+      "one": "Per accettare o rifiutare, accedi con questo indirizzo email ({email}). L’invito compare dopo l’accesso e scade tra {count} giorno.",
+      "other": "Per accettare o rifiutare, accedi con questo indirizzo email ({email}). L’invito compare dopo l’accesso e scade tra {count} giorni."
+    },
+    "signInAt": {
+      "one": "Per accettare o rifiutare, accedi a {url} con questo indirizzo email ({email}). L’invito compare dopo l’accesso e scade tra {count} giorno.",
+      "other": "Per accettare o rifiutare, accedi a {url} con questo indirizzo email ({email}). L’invito compare dopo l’accesso e scade tra {count} giorni."
+    },
+    "button": "Accedi a RuaLens",
+    "ignore": "Se non ti aspettavi questo invito, puoi ignorare questa email.",
+    "role": {"viewer": "visualizzatore", "admin": "amministratore", "owner": "proprietario"}
+  },
+  "alert": {
+    "subjectOpen": "Avviso: {summary}",
+    "subjectResolved": "Risolto: {summary}",
+    "opened": "Si è aperto un nuovo avviso in {org}:",
+    "resolved": "Un avviso in {org} è stato risolto:",
+    "openedAt": "Aperto il {time}.",
+    "openFor": "Aperto dal {from} al {to}.",
+    "button": "Vedi avvisi",
+    "summary": {
+      "newSender": {
+        "one": "Il nuovo mittente {host} non supera DMARC per {domains}: {count} messaggio il {day}",
+        "other": "Il nuovo mittente {host} non supera DMARC per {domains}: {count} messaggi il {day}"
+      },
+      "passRateDrop": "Il tasso di superamento DMARC di {domain} è sceso da {from} a {to} il {day}",
+      "missingReports": "Nessun report aggregato DMARC per {domain} dal {date}",
+      "sourceFailure": "La sorgente {name} non recupera report dal {date}: {error}",
+      "sourceNever": "La sorgente {name} non ha mai recuperato report: {error}",
+      "dnsPublished": "Il record {record} di {domain} è stato pubblicato",
+      "dnsRemoved": "Il record {record} di {domain} è stato rimosso",
+      "dnsChanged": "Il record {record} di {domain} è cambiato",
+      "rolloutReady": "{domain} è pronto per p={policy} con pct={pct}",
+      "tlsFailures": "Sessioni TLS verso {domain} fallite il {day}: {rate}"
+    }
+  },
+  "digest": {
+    "subject": "Riepilogo settimanale RuaLens per {org}: dal {from} al {to}",
+    "intro": "Riepilogo DMARC settimanale per {org}, dal {from} al {to} (UTC).",
+    "messages": "Messaggi",
+    "passRate": "Tasso di superamento DMARC",
+    "trendUp": "in aumento di {points} punti rispetto a {previous} della settimana precedente",
+    "trendDown": "in calo di {points} punti rispetto a {previous} della settimana precedente",
+    "trendSame": "invariato rispetto alla settimana precedente",
+    "noReports": "Nessun report aggregato ha coperto questa settimana.",
+    "topFailing": "Principali sorgenti non conformi a DMARC",
+    "failingMessages": {
+      "one": "{count} messaggio",
+      "other": "{count} messaggi"
+    },
+    "openAlerts": "Avvisi aperti: {count}",
+    "more": "e altri {count}",
+    "noAlerts": "Nessun avviso aperto.",
+    "button": "Apri la dashboard",
+    "dashboard": "Dashboard: {url}"
+  }
+}

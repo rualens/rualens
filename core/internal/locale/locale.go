@@ -8,7 +8,7 @@ const Default = "en"
 
 // Supported are the shipped languages, as BCP 47 tags. Adding a language to
 // the UI adds it here.
-var Supported = []string{"en"}
+var Supported = []string{"en", "it"}
 
 // Match returns the supported language a tag names, ignoring case, and
 // whether there is one.
