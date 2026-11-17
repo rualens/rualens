@@ -22,7 +22,7 @@ export function setUserManager(um: UserManager) {
 
 export async function fetchConfig(): Promise<PublicConfig> {
   const res = await fetch('/api/v1/config')
-  if (!res.ok) throw new ApiError(res.status, 'config', 'Could not load configuration')
+  if (!res.ok) throw new ApiError(res.status, 'config', 'Could not load configuration') // i18n-ignore
   return res.json()
 }
 
@@ -40,7 +40,7 @@ async function request(method: string, path: string, body?: BodyInit, headers: H
     // Session expired or revoked: start a new login and come back here.
     await userManager.removeUser()
     await userManager.signinRedirect({ state: { returnTo: location.pathname + location.search } })
-    throw new ApiError(401, 'unauthorized', 'Session expired')
+    throw new ApiError(401, 'unauthorized', 'Session expired') // i18n-ignore
   }
   if (!res.ok) {
     let code = 'error'

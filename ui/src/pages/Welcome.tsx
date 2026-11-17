@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useAuth } from 'react-oidc-context'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
+import { useTranslation } from 'react-i18next'
 
 import { RoleChip } from '../components/settings/Roles'
 import { OrgAvatar } from '../components/Sidebar'
@@ -11,10 +12,12 @@ import { Button, Card, CardHeader, EmptyState, ErrorBox, Field, Input, Spinner }
 import { api } from '../lib/api'
 import { fmtRelative } from '../lib/format'
 import { useMe } from '../lib/hooks'
+import { roleLabels } from '../lib/roles'
 import type { OrgSummary, PendingInvitation } from '../lib/types'
 
 /** Welcome is the full-screen start page: invitations, the user's organizations and creating one. */
 export default function WelcomePage() {
+  const { t } = useTranslation()
   const me = useMe()
   const auth = useAuth()
   const qc = useQueryClient()
@@ -35,10 +38,10 @@ export default function WelcomePage() {
     onSuccess: async (_, { invitation: i, accept }) => {
       await qc.invalidateQueries({ queryKey: ['me'] })
       if (accept) {
-        toast.success(`You joined ${i.org_name}`)
+        toast.success(t('welcome.joined', { name: i.org_name }))
         navigate(`/o/${i.org_id}`)
       } else {
-        toast.success(`Invitation to ${i.org_name} declined`)
+        toast.success(t('welcome.declined', { name: i.org_name }))
       }
     },
     onError: (e) => toast.error(e.message),
@@ -63,16 +66,16 @@ export default function WelcomePage() {
         </span>
         <header className="pt-3 pb-1">
           <h1 className="text-[28px] leading-tight font-medium tracking-tight max-sm:text-2xl">
-            Welcome{firstName ? `, ${firstName}` : ''}
+            {firstName ? t('welcome.titleName', { name: firstName }) : t('welcome.title')}
           </h1>
-          <p className="mt-1 text-sm text-ink-2">Organizations hold domains, report sources and members.</p>
+          <p className="mt-1 text-sm text-ink-2">{t('welcome.description')}</p>
         </header>
 
         {invitations.length > 0 && (
           <Card>
             <CardHeader
-              title="Invitations"
-              description={`${invitations.length} ${invitations.length === 1 ? 'organization invited' : 'organizations invited'} you.`}
+              title={t('welcome.invitations')}
+              description={t('welcome.invitedYou', { count: invitations.length })}
             />
             <ul>
               {invitations.map((i) => {
@@ -85,7 +88,8 @@ export default function WelcomePage() {
                         {i.org_name} <RoleChip role={i.role} />
                       </p>
                       <p className="mt-0.5 text-[12.5px] text-ink-3 [overflow-wrap:anywhere]">
-                        {i.invited_by ? `Invited by ${i.invited_by}` : 'Invited'} · expires {fmtRelative(i.expires_at)}
+                        {i.invited_by ? t('members.invitedBy', { name: i.invited_by }) : t('members.invited')} ·{' '}
+                        {t('welcome.expires', { when: fmtRelative(i.expires_at) })}
                       </p>
                     </div>
                     <div className="flex gap-2 max-sm:w-full max-sm:justify-end">
@@ -95,7 +99,7 @@ export default function WelcomePage() {
                         disabled={resolve.isPending}
                         onClick={() => resolve.mutate({ invitation: i, accept: false })}
                       >
-                        Decline
+                        {t('welcome.decline')}
                       </Button>
                       <Button
                         size="sm"
@@ -104,7 +108,7 @@ export default function WelcomePage() {
                         disabled={resolve.isPending}
                         onClick={() => resolve.mutate({ invitation: i, accept: true })}
                       >
-                        Accept
+                        {t('welcome.accept')}
                       </Button>
                     </div>
                   </li>
@@ -116,7 +120,7 @@ export default function WelcomePage() {
 
         {orgs.length > 0 && (
           <Card>
-            <CardHeader title="Your organizations" />
+            <CardHeader title={t('welcome.yourOrgs')} />
             <ul>
               {orgs.map((o) => (
                 <li key={o.id} className="border-t border-line">
@@ -128,7 +132,7 @@ export default function WelcomePage() {
                     <span className="min-w-0 flex-1 leading-tight">
                       <span className="block truncate text-sm font-medium">{o.name}</span>
                       <span className="mt-0.5 block truncate text-[12.5px] text-ink-3">
-                        <span className="capitalize">{o.role}</span> · {o.domains} {o.domains === 1 ? 'domain' : 'domains'}
+                        {t(roleLabels[o.role])} · {t('orgSwitcher.domains', { count: o.domains })}
                       </span>
                     </span>
                     <ArrowRight className="size-4 shrink-0 text-ink-3 transition-transform group-hover:translate-x-0.5" aria-hidden />
@@ -142,8 +146,8 @@ export default function WelcomePage() {
         {org_creation ? (
           <Card>
             <CardHeader
-              title="Create an organization"
-              description={orgs.length ? 'For another company or team, with its own domains and members.' : 'Start with your company: you become its owner.'}
+              title={t('welcome.create')}
+              description={orgs.length ? t('welcome.createAnother') : t('welcome.createFirst')}
             />
             <form
               className="flex flex-wrap items-end gap-3 px-5 pb-5"
@@ -153,12 +157,12 @@ export default function WelcomePage() {
               }}
             >
               <div className="min-w-52 flex-1">
-                <Field label="Name">
-                  <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Acme Corp" required maxLength={100} />
+                <Field label={t('domains.name')}>
+                  <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={'Acme Corp'} required maxLength={100} />
                 </Field>
               </div>
               <Button type="submit" variant="primary" loading={create.isPending} disabled={!name.trim()}>
-                <Building2 className="size-4" aria-hidden /> Create
+                <Building2 className="size-4" aria-hidden /> {t('tokens.createShort')}
               </Button>
               {create.error && (
                 <div className="w-full">
@@ -171,21 +175,21 @@ export default function WelcomePage() {
           orgs.length === 0 &&
           invitations.length === 0 && (
             <Card>
-              <EmptyState icon={<Mail />} title="No organization yet">
-                Ask an administrator of your organization to invite {user.email}. The invitation appears here after you sign in again.
+              <EmptyState icon={<Mail />} title={t('welcome.noOrg')}>
+                {t('welcome.noOrgHelp', { email: user.email })}
               </EmptyState>
             </Card>
           )
         )}
 
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pt-2 text-[13px] text-ink-3">
-          <span className="min-w-0 [overflow-wrap:anywhere]">Signed in as {user.email}</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{t('welcome.signedInAs', { email: user.email })}</span>
           <button
             type="button"
             className="inline-flex items-center gap-1 rounded hover:text-ink"
             onClick={() => void auth.signoutRedirect()}
           >
-            <LogOut className="size-3.5" aria-hidden /> Sign out
+            <LogOut className="size-3.5" aria-hidden /> {t('userMenu.signOut')}
           </button>
         </p>
       </div>

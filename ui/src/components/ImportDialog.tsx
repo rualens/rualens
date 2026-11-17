@@ -3,18 +3,25 @@ import clsx from 'clsx'
 import { CheckCircle2, CircleSlash, FileText, UploadCloud, XCircle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { useTranslation } from 'react-i18next'
 
 import { api } from '../lib/api'
-import { fmtNumber } from '../lib/format'
 import { useOrg } from '../lib/hooks'
+import { msg, type MessageKey } from '../lib/i18n'
 import { useDialogParam } from '../lib/navigation'
 import type { IngestOutcome, UploadResult } from '../lib/types'
 import { Button, ErrorBox, Modal } from './ui'
 
-const status: Record<IngestOutcome['status'], { label: string; icon: typeof CheckCircle2; className: string }> = {
-  imported: { label: 'Imported', icon: CheckCircle2, className: 'text-good-ink' },
-  duplicate: { label: 'Already present', icon: CircleSlash, className: 'text-ink-3' },
-  invalid: { label: 'Invalid', icon: XCircle, className: 'text-critical-ink' },
+const status: Record<IngestOutcome['status'], { label: MessageKey; icon: typeof CheckCircle2; className: string }> = {
+  imported: { label: msg('import.imported'), icon: CheckCircle2, className: 'text-good-ink' },
+  duplicate: { label: msg('import.duplicate'), icon: CircleSlash, className: 'text-ink-3' },
+  invalid: { label: msg('import.invalid'), icon: XCircle, className: 'text-critical-ink' },
+}
+
+const kindLabels: Record<string, MessageKey> = {
+  aggregate: msg('import.kind.aggregate'),
+  forensic: msg('import.kind.forensic'),
+  tls: msg('import.kind.tls'),
 }
 
 /**
@@ -22,6 +29,7 @@ const status: Record<IngestOutcome['status'], { label: string; icon: typeof Chec
  * It opens with the `import` URL parameter, so pages, the command palette and /upload can link to it.
  */
 export function ImportDialog() {
+  const { t } = useTranslation()
   const { orgId, base, canAdmin } = useOrg()
   const qc = useQueryClient()
   const dialog = useDialogParam('import')
@@ -51,14 +59,14 @@ export function ImportDialog() {
       onClose={close}
       closeOnNavigate={false}
       wide="lg"
-      title="Import reports"
-      description="DMARC XML, TLS report JSON, .gz, .zip or whole .eml messages, up to 50 files at a time."
+      title={t('import.title')}
+      description={t('import.description')}
       footer={
         rows.length > 0 ? (
           <>
-            <Button onClick={() => upload.reset()}>Import more</Button>
+            <Button onClick={() => upload.reset()}>{t('import.more')}</Button>
             <Button variant="primary" onClick={close}>
-              Done
+              {t('notif.done')}
             </Button>
           </>
         ) : undefined
@@ -82,10 +90,10 @@ export function ImportDialog() {
           )}
         >
           <UploadCloud className="mb-3 size-8 text-ink-3" aria-hidden />
-          <p className="text-sm font-medium">Drop files here</p>
-          <p className="mt-1 text-sm text-ink-3">or pick them from your computer</p>
+          <p className="text-sm font-medium">{t('import.drop')}</p>
+          <p className="mt-1 text-sm text-ink-3">{t('import.pick')}</p>
           <Button className="mt-4" variant="primary" loading={upload.isPending} onClick={() => input.current?.click()}>
-            Choose files
+            {t('import.choose')}
           </Button>
           <input
             ref={input}
@@ -107,7 +115,7 @@ export function ImportDialog() {
       ) : (
         <>
           <p className="mb-3 text-sm text-ink-2" role="status">
-            {count('imported')} imported, {count('duplicate')} already present, {count('invalid')} invalid
+            {t('import.summary', { imported: count('imported'), duplicate: count('duplicate'), invalid: count('invalid') })}
           </p>
           <ul className="divide-y divide-line rounded-md border border-line">
             {rows.map((r, i) => {
@@ -125,11 +133,11 @@ export function ImportDialog() {
                     </p>
                     {r.domain && (
                       <p className="text-xs text-ink-2">
-                        {r.kind} · {r.domain}
+                        {t(kindLabels[r.kind ?? 'aggregate'])} · {r.domain}
                         {r.reporter && ` · ${r.reporter}`}
                         {r.messages !== undefined &&
                           (r.kind === 'aggregate' || r.kind === 'tls') &&
-                          ` · ${fmtNumber(r.messages)} ${r.kind === 'tls' ? (r.messages === 1 ? 'session' : 'sessions') : r.messages === 1 ? 'message' : 'messages'}`}
+                          ` · ${r.kind === 'tls' ? t('import.sessions', { count: r.messages }) : t('dashboard.messages', { count: r.messages })}`}
                       </p>
                     )}
                     {r.error && <p className="text-xs text-critical-ink">{r.error}</p>}
@@ -137,12 +145,12 @@ export function ImportDialog() {
                   {link ? (
                     <Link to={link} className={clsx('inline-flex shrink-0 items-center gap-1 text-xs font-medium underline-offset-2 hover:underline', s.className)}>
                       <s.icon className="size-3.5" aria-hidden />
-                      {s.label}
+                      {t(s.label)}
                     </Link>
                   ) : (
                     <span className={clsx('inline-flex shrink-0 items-center gap-1 text-xs font-medium', s.className)}>
                       <s.icon className="size-3.5" aria-hidden />
-                      {s.label}
+                      {t(s.label)}
                     </span>
                   )}
                 </li>

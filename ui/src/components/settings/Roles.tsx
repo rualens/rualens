@@ -1,33 +1,36 @@
 import { Check, Crown, Eye, UserCog } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
+import { roleLabels } from '../../lib/roles'
 import type { Role } from '../../lib/types'
 import { MenuItem, MenuLabel } from '../ui'
 
 const roleIcons = { viewer: Eye, admin: UserCog, owner: Crown }
-const roleNames: Record<Role, string> = { viewer: 'Viewer', admin: 'Admin', owner: 'Owner' }
 
 /** RoleChip shows a role with its icon: Viewer eye, Admin user-cog, Owner crown. */
 export function RoleChip({ role }: { role: Role }) {
+  const { t } = useTranslation()
   const Icon = roleIcons[role]
   return (
     <span className="inline-flex h-5.5 items-center gap-1 rounded-full bg-surface-2 px-2 text-xs font-medium whitespace-nowrap text-ink-2">
       <Icon className="size-3.5" aria-hidden />
-      {roleNames[role]}
+      {t(roleLabels[role])}
     </span>
   )
 }
 
 /** RoleItems are the role choices of a menu, with the current one checked. */
 export function RoleItems({ current, roles, onPick }: { current: Role; roles: Role[]; onPick: (r: Role) => void }) {
+  const { t } = useTranslation()
   return (
     <>
-      <MenuLabel>Role</MenuLabel>
+      <MenuLabel>{t('roles.role')}</MenuLabel>
       {roles.map((r) => {
         const Icon = roleIcons[r]
         return (
           <MenuItem key={r} icon={<Icon />} selected={r === current} onClick={() => onPick(r)}>
             <span className="flex items-center justify-between gap-2">
-              {roleNames[r]}
+              {t(roleLabels[r])}
               {r === current && <Check className="size-3.5" aria-hidden />}
             </span>
           </MenuItem>
@@ -39,13 +42,10 @@ export function RoleItems({ current, roles, onPick }: { current: Role; roles: Ro
 
 /** RoleChoice picks a role in a form, with what each one can do. */
 export function RoleChoice({ value, roles, onChange }: { value: Role; roles: Role[]; onChange: (r: Role) => void }) {
-  const help: Record<Role, string> = {
-    viewer: 'Read reports and statistics',
-    admin: 'Manage domains, sources and alerts',
-    owner: 'Everything, including members',
-  }
+  const { t } = useTranslation()
+  const help = { viewer: t('roles.help.viewer'), admin: t('roles.help.admin'), owner: t('roles.help.owner') }
   return (
-    <div className="grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(0,1fr))]" role="radiogroup" aria-label="Role">
+    <div className="grid gap-2 sm:grid-cols-[repeat(auto-fit,minmax(0,1fr))]" role="radiogroup" aria-label={t('roles.role')}>
       {roles.map((r) => {
         const Icon = roleIcons[r]
         return (
@@ -63,7 +63,7 @@ export function RoleChoice({ value, roles, onChange }: { value: Role; roles: Rol
           >
             <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span>
-              <b className="block text-sm font-medium">{roleNames[r]}</b>
+              <b className="block text-sm font-medium">{t(roleLabels[r])}</b>
               <small className="block text-xs text-ink-3">{help[r]}</small>
             </span>
           </button>

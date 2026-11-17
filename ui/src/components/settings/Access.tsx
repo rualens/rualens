@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ellipsis, Plus, Trash2, Users } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { useTranslation } from 'react-i18next'
 
 import { api } from '../../lib/api'
 import { fmtDate } from '../../lib/format'
@@ -25,6 +26,7 @@ export function Access() {
 }
 
 function GroupMappings() {
+  const { t } = useTranslation()
   const { orgId, base, isOwner } = useOrg()
   const qc = useQueryClient()
   const data = useQuery({ queryKey: ['group-mappings', orgId], queryFn: () => api.get<GroupMapping[]>(`${base}/group-mappings`) })
@@ -33,13 +35,13 @@ function GroupMappings() {
     Promise.all([qc.invalidateQueries({ queryKey: ['group-mappings', orgId] }), qc.invalidateQueries({ queryKey: ['members', orgId] })])
   const changeRole = useMutation({
     mutationFn: (v: { id: string; role: Role }) => api.patch(`${base}/group-mappings/${v.id}`, { role: v.role }),
-    onSuccess: () => toast.success('Mapping updated; members get the new role at their next sign-in'),
+    onSuccess: () => toast.success(t('mappings.updated')),
     onError: (e) => toast.error(e.message),
     onSettled: invalidate,
   })
   const remove = useMutation({
     mutationFn: (id: string) => api.delete(`${base}/group-mappings/${id}`),
-    onSuccess: () => toast.success('Mapping removed'),
+    onSuccess: () => toast.success(t('mappings.removed')),
     onError: (e) => toast.error(e.message),
     onSettled: invalidate,
   })
@@ -48,12 +50,12 @@ function GroupMappings() {
   return (
     <Card>
       <CardHeader
-        title="Group mappings"
-        description="Members of these identity provider groups join with the mapped role when they sign in, and leave when they leave the group. The highest role wins."
+        title={t('mappings.title')}
+        description={t('mappings.description')}
         actions={
           isOwner && (
             <Button size="sm" onClick={() => setAdding(true)}>
-              <Plus className="size-3.5" aria-hidden /> Add mapping
+              <Plus className="size-3.5" aria-hidden /> {t('mappings.add')}
             </Button>
           )
         }
@@ -65,10 +67,8 @@ function GroupMappings() {
           <ErrorBox error={data.error} />
         </div>
       ) : data.data.length === 0 ? (
-        <EmptyState icon={<Users className="size-8" />} title="No group mappings">
-          {isOwner
-            ? 'Map a group from your identity provider to a role to manage access centrally.'
-            : 'Owners can map identity provider groups to roles to manage access centrally.'}
+        <EmptyState icon={<Users className="size-8" />} title={t('mappings.empty')}>
+          {isOwner ? t('mappings.emptyOwner') : t('mappings.emptyOther')}
         </EmptyState>
       ) : (
         <ul className="divide-y divide-line border-t border-line">
@@ -76,11 +76,11 @@ function GroupMappings() {
             <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
               <span className="min-w-0 flex-1 basis-60 font-mono text-xs break-all">{m.group}</span>
               <RoleChip role={m.role} />
-              <span className="text-xs whitespace-nowrap text-ink-3">Added {fmtDate(m.created_at)}</span>
+              <span className="text-xs whitespace-nowrap text-ink-3">{t('mappings.added', { date: fmtDate(m.created_at) })}</span>
               <div className="ml-auto w-8">
                 {isOwner && (
                   <Dropdown
-                    label={`Actions for group ${m.group}`}
+                    label={t('mappings.actions', { group: m.group })}
                     align="end"
                     triggerClassName="size-8 justify-center hover:bg-surface-2"
                     trigger={<Ellipsis className="size-4" aria-hidden />}
@@ -101,15 +101,10 @@ function GroupMappings() {
                           tone="danger"
                           onClick={() => {
                             close()
-                            if (
-                              confirm(
-                                `Remove the mapping for ${m.group}? Members who joined through it lose access at their next sign-in, unless they were also invited directly.`,
-                              )
-                            )
-                              remove.mutate(m.id)
+                            if (confirm(t('mappings.removeConfirm', { group: m.group }))) remove.mutate(m.id)
                           }}
                         >
-                          Remove mapping
+                          {t('mappings.remove')}
                         </MenuItem>
                       </>
                     )}
@@ -126,6 +121,7 @@ function GroupMappings() {
 }
 
 function AddMapping({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
+  const { t } = useTranslation()
   const { base } = useOrg()
   const [group, setGroup] = useState('')
   const [role, setRole] = useState<Role>('viewer')
@@ -133,7 +129,7 @@ function AddMapping({ onClose, onAdded }: { onClose: () => void; onAdded: () => 
     mutationFn: () => api.post(`${base}/group-mappings`, { group: group.trim(), role }),
     onSuccess: () => {
       onAdded()
-      toast.success('Mapping added')
+      toast.success(t('mappings.addedToast'))
       onClose()
     },
   })
@@ -142,15 +138,15 @@ function AddMapping({ onClose, onAdded }: { onClose: () => void; onAdded: () => 
       open
       onClose={onClose}
       wide="lg"
-      title="Add group mapping"
-      description="Members of the group join with this role at their next sign-in."
+      title={t('mappings.addTitle')}
+      description={t('mappings.addHelp')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button variant="primary" type="submit" form="mapping-form" loading={add.isPending}>
-            Add mapping
+            {t('mappings.add')}
           </Button>
         </>
       }
@@ -163,11 +159,11 @@ function AddMapping({ onClose, onAdded }: { onClose: () => void; onAdded: () => 
           add.mutate()
         }}
       >
-        <Field label="Group" hint="The value your identity provider sends in the groups claim. Entra ID sends the group object ID.">
-          <Input value={group} onChange={(e) => setGroup(e.target.value)} placeholder="dmarc-admins" required maxLength={256} className="font-mono" autoFocus />
+        <Field label={t('mappings.group')} hint={t('mappings.groupHint')}>
+          <Input value={group} onChange={(e) => setGroup(e.target.value)} placeholder={'dmarc-admins'} required maxLength={256} className="font-mono" autoFocus />
         </Field>
         <div className="space-y-1.5">
-          <span className="text-sm font-medium">Role</span>
+          <span className="text-sm font-medium">{t('roles.role')}</span>
           <RoleChoice value={role} roles={allRoles} onChange={setRole} />
         </div>
         {add.error && <ErrorBox error={add.error} />}

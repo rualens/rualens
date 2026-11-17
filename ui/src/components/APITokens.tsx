@@ -2,10 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, KeyRound, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { useTranslation } from 'react-i18next'
 
 import { api } from '../lib/api'
 import { fmtDate, fmtRelative } from '../lib/format'
 import { useOrg } from '../lib/hooks'
+import i18n from '../lib/i18n'
+import { retentionLabel } from '../lib/retention'
 import type { APIToken, APITokenCreated } from '../lib/types'
 import { CopyButton } from './CopyButton'
 import { RoleChip, RoleChoice } from './settings/Roles'
@@ -14,11 +17,11 @@ import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, Field, Input, Mo
 const docsURL = 'https://github.com/rualens/rualens/blob/main/docs/api-tokens.md'
 
 const expiryPresets = [
-  { value: '30', label: '30 days' },
-  { value: '90', label: '90 days' },
-  { value: '365', label: '1 year' },
-  { value: '', label: 'Never' },
-  { value: 'custom', label: 'Custom date…' },
+  { value: '30', label: () => retentionLabel(30) },
+  { value: '90', label: () => retentionLabel(90) },
+  { value: '365', label: () => retentionLabel(365) },
+  { value: '', label: () => i18n.t('alertsPage.ev.never') },
+  { value: 'custom', label: () => i18n.t('tokens.customDate') },
 ]
 
 /** curl is an example request with a token, to the organization's domains. */
@@ -27,12 +30,13 @@ const curl = (orgId: string, token: string) =>
 
 /** APITokens lists the organization's API tokens and creates and revokes them; for admins and owners. */
 export function APITokens() {
+  const { t } = useTranslation()
   const { orgId, base } = useOrg()
   const qc = useQueryClient()
   const tokens = useQuery({ queryKey: ['api-tokens', orgId], queryFn: () => api.get<APIToken[]>(`${base}/api-tokens`) })
   const revoke = useMutation({
     mutationFn: (id: string) => api.delete(`${base}/api-tokens/${id}`),
-    onSuccess: () => toast.success('Token revoked'),
+    onSuccess: () => toast.success(t('tokens.revoked')),
     onSettled: () => qc.invalidateQueries({ queryKey: ['api-tokens', orgId] }),
   })
   const [creating, setCreating] = useState(false)
@@ -40,18 +44,18 @@ export function APITokens() {
   return (
     <Card>
       <CardHeader
-        title="API tokens"
+        title={t('tokens.title')}
         description={
           <>
-            Let scripts and other tools call the API of this organization.{' '}
+            {t('tokens.description')}{' '}
             <a href={docsURL} target="_blank" rel="noreferrer" className="text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current">
-              How to use them
+              {t('tokens.howTo')}
             </a>
           </>
         }
         actions={
           <Button size="sm" onClick={() => setCreating(true)}>
-            <Plus className="size-4" aria-hidden /> Create token
+            <Plus className="size-4" aria-hidden /> {t('tokens.create')}
           </Button>
         }
       />
@@ -62,47 +66,52 @@ export function APITokens() {
           <ErrorBox error={tokens.error} />
         </div>
       ) : tokens.data.length === 0 ? (
-        <EmptyState icon={<KeyRound className="size-8" />} title="No API tokens" />
+        <EmptyState icon={<KeyRound className="size-8" />} title={t('tokens.empty')} />
       ) : (
         <Table>
           <thead>
             <tr>
-              <Th>Name</Th>
-              <Th>Role</Th>
-              <Th>Created</Th>
-              <Th>Expires</Th>
-              <Th>Last used</Th>
+              <Th>{t('domains.name')}</Th>
+              <Th>{t('roles.role')}</Th>
+              <Th>{t('tokens.created')}</Th>
+              <Th>{t('tokens.expires')}</Th>
+              <Th>{t('tokens.lastUsed')}</Th>
               <Th />
             </tr>
           </thead>
           <tbody>
-            {tokens.data.map((t) => {
-              const expired = !!t.expires_at && Date.parse(t.expires_at) <= now
+            {tokens.data.map((tok) => {
+              const expired = !!tok.expires_at && Date.parse(tok.expires_at) <= now
               return (
-                <tr key={t.id}>
+                <tr key={tok.id}>
                   <Td>
-                    <div className="font-medium">{t.name}</div>
-                    <div className="font-mono text-xs text-ink-3">rl_{t.prefix}_…</div>
+                    <div className="font-medium">{tok.name}</div>
+                    <div className="font-mono text-xs text-ink-3">rl_{tok.prefix}_…</div>
                   </Td>
                   <Td>
-                    <RoleChip role={t.role} />
+                    <RoleChip role={tok.role} />
                   </Td>
                   <Td>
-                    <div>{fmtDate(t.created_at)}</div>
-                    {t.created_by_email && <div className="text-xs text-ink-3">{t.created_by_email}</div>}
+                    <div>{fmtDate(tok.created_at)}</div>
+                    {tok.created_by_email && <div className="text-xs text-ink-3">{tok.created_by_email}</div>}
                   </Td>
                   <Td className="whitespace-nowrap">
-                    {expired ? <Badge tone="warning">Expired</Badge> : t.expires_at ? fmtDate(t.expires_at) : 'Never'}
+                    {expired ? (
+                      <Badge tone="warning">{t('members.expired')}</Badge>
+                    ) : tok.expires_at ? (
+                      fmtDate(tok.expires_at)
+                    ) : (
+                      t('alertsPage.ev.never')
+                    )}
                   </Td>
-                  <Td className="whitespace-nowrap text-ink-2">{t.last_used_at ? fmtRelative(t.last_used_at) : 'Never'}</Td>
+                  <Td className="whitespace-nowrap text-ink-2">{tok.last_used_at ? fmtRelative(tok.last_used_at) : t('alertsPage.ev.never')}</Td>
                   <Td className="text-right">
                     <Button
                       size="sm"
                       variant="ghost"
-                      aria-label={`Revoke ${t.name}`}
+                      aria-label={t('tokens.revokeName', { name: tok.name })}
                       onClick={() =>
-                        confirm(`Revoke the token ${t.name}? Scripts using it get 401 errors right away. This cannot be undone.`) &&
-                        revoke.mutate(t.id)
+                        confirm(t('tokens.revokeConfirm', { name: tok.name })) && revoke.mutate(tok.id)
                       }
                     >
                       <Trash2 className="size-4" aria-hidden />
@@ -125,6 +134,7 @@ export function APITokens() {
 }
 
 function CreateToken({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { orgId, base } = useOrg()
   const qc = useQueryClient()
   const [name, setName] = useState('')
@@ -146,19 +156,28 @@ function CreateToken({ onClose }: { onClose: () => void }) {
   if (create.data) {
     const value = create.data.token
     return (
-      <Modal open onClose={onClose} title="Token created" footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
+      <Modal
+        open
+        onClose={onClose}
+        title={t('tokens.createdTitle')}
+        footer={
+          <Button variant="primary" onClick={onClose}>
+            {t('notif.done')}
+          </Button>
+        }
+      >
         <div className="space-y-3 text-sm">
           <p className="flex items-start gap-2">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-            Copy the token now: it is not shown again.
+            {t('tokens.copyNow')}
           </p>
           <div className="flex items-center gap-2">
-            <Input readOnly value={value} className="w-full font-mono text-xs" onFocus={(e) => e.target.select()} aria-label="Token" />
+            <Input readOnly value={value} className="w-full font-mono text-xs" onFocus={(e) => e.target.select()} aria-label={t('tokens.token')} />
             <CopyButton text={value} />
           </div>
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-ink-3">Send it as a bearer token, for example:</span>
+              <span className="text-xs text-ink-3">{t('tokens.bearer')}</span>
               <CopyButton text={curl(orgId, value)} />
             </div>
             <pre className="overflow-x-auto rounded-md bg-surface-2 p-3 font-mono text-xs whitespace-pre">{curl(orgId, `${value.slice(0, 16)}…`)}</pre>
@@ -172,12 +191,12 @@ function CreateToken({ onClose }: { onClose: () => void }) {
     <Modal
       open
       onClose={onClose}
-      title="Create API token"
+      title={t('tokens.createTitle')}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t('common.cancel')}</Button>
           <Button variant="primary" type="submit" form="create-token" loading={create.isPending}>
-            Create
+            {t('tokens.createShort')}
           </Button>
         </>
       }
@@ -190,25 +209,25 @@ function CreateToken({ onClose }: { onClose: () => void }) {
           create.mutate()
         }}
       >
-        <Field label="Name" hint="What uses the token, e.g. Nightly export.">
+        <Field label={t('domains.name')} hint={t('tokens.nameHint')}>
           <Input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} className="w-full" />
         </Field>
         <div className="space-y-1.5">
-          <span className="text-sm font-medium">Role</span>
+          <span className="text-sm font-medium">{t('roles.role')}</span>
           <RoleChoice value={role} roles={['viewer', 'admin']} onChange={(r) => setRole(r as APIToken['role'])} />
-          <p className="text-xs text-ink-3">Tokens cannot be owners, and cannot manage members, invitations, tokens or the organization itself.</p>
+          <p className="text-xs text-ink-3">{t('tokens.roleHelp')}</p>
         </div>
-        <Field label="Expires">
+        <Field label={t('tokens.expires')}>
           <Select value={expiry} onChange={(e) => setExpiry(e.target.value)} className="w-full">
             {expiryPresets.map((p) => (
               <option key={p.value} value={p.value}>
-                {p.label}
+                {p.label()}
               </option>
             ))}
           </Select>
         </Field>
         {expiry === 'custom' && (
-          <Field label="Expiry date">
+          <Field label={t('tokens.expiryDate')}>
             <Input type="date" value={date} min={tomorrow} onChange={(e) => setDate(e.target.value)} required className="w-full" />
           </Field>
         )}

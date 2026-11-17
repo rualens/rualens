@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - DNS findings carry a stable `code` and `params` next to their message, and rollout blockers carry `params`, so clients can translate them. SPF findings from an included record name it in `term`.
 - The dashboard and the aggregate, failure and TLS report pages are translatable, including the "Needs attention" items, failure causes and sender kinds.
 - The domain, sender, source and alert pages are translatable, including DNS findings, rollout blockers, sender failure explanations and alert summaries, which the UI builds from their codes and falls back to the English text of the API.
+- The whole UI is translatable, including settings, the audit log and its actions, report import and the welcome page.
 - Users can choose their language: `GET /me` returns `locale` and `PATCH /me` sets it, or clears it with `null` to follow the browser. `RUALENS_DEFAULT_LOCALE` (default `en`) sets the language of emails to users who have not chosen one.
 - Redesigned the welcome page: full screen, with who sent each invitation and when it expires, each organization's role and number of domains, and a new organization opening on its getting started steps.
 - `GET /me` names who sent each pending invitation and when it expires (`invited_by`, `expires_at`), and counts the domains of each organization (`domains`).

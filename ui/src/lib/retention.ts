@@ -1,3 +1,4 @@
+import i18n from './i18n'
 import type { RetentionSettings } from './types'
 
 export type RetentionKey = keyof RetentionSettings
@@ -13,9 +14,9 @@ export function retentionOptions(key: RetentionKey, current: number | null): (nu
 }
 
 export function retentionLabel(days: number | null): string {
-  if (days == null) return 'Keep forever'
-  if (days % 365 === 0) return days === 365 ? '1 year' : `${days / 365} years`
-  return `${days} days`
+  if (days == null) return i18n.t('retention.forever')
+  if (days % 365 === 0) return i18n.t('retention.years', { count: days / 365 })
+  return i18n.t('retention.days', { count: days })
 }
 
 /** shortened returns the settings a draft makes stricter than the current ones, which delete data. */

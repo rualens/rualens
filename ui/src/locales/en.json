@@ -149,6 +149,128 @@
     "staleSince": "{domain} has had no reports since {date}",
     "staleUnlinked": "Check that their rua address reaches a connected mailbox."
   },
+  "audit": {
+    "action": {
+      "alert_rule": {
+        "update": "Alert rule changed"
+      },
+      "api_token": {
+        "create": "API token created",
+        "revoke": "API token revoked"
+      },
+      "approved_sender": {
+        "create": "Sender approved",
+        "delete": "Sender approval removed"
+      },
+      "channel": {
+        "create": "Channel added",
+        "delete": "Channel deleted",
+        "test": "Channel tested",
+        "update": "Channel changed"
+      },
+      "dkim_selector": {
+        "create": "DKIM selector added",
+        "delete": "DKIM selector removed"
+      },
+      "domain": {
+        "create": "Domain added",
+        "delete": "Domain deleted"
+      },
+      "group_mapping": {
+        "create": "Group mapping created",
+        "delete": "Group mapping deleted",
+        "update": "Group mapping changed"
+      },
+      "invitation": {
+        "create": "Invitation sent",
+        "decline": "Invitation declined",
+        "delete": "Invitation deleted",
+        "resend": "Invitation resent"
+      },
+      "member": {
+        "join": "Member joined",
+        "remove": "Member removed",
+        "update": "Member role changed"
+      },
+      "org": {
+        "create": "Organization created",
+        "delete": "Organization deleted",
+        "logo_delete": "Logo removed",
+        "logo_update": "Logo changed",
+        "update": "Organization renamed"
+      },
+      "report": {
+        "upload": "Reports uploaded"
+      },
+      "settings": {
+        "privacy_update": "Privacy changed",
+        "retention_update": "Data retention changed"
+      },
+      "source": {
+        "create": "Source added",
+        "delete": "Source deleted",
+        "oauth_start": "Source connection started",
+        "reconnect": "Source reconnected",
+        "sync": "Source synced",
+        "test": "Source tested",
+        "update": "Source changed"
+      }
+    },
+    "actionLabel": "Action",
+    "actor": "Actor",
+    "adminOnly": "Only admins and owners can see the audit log",
+    "allActions": "All actions",
+    "allOf": {
+      "alert_rule": "All alert rules",
+      "api_token": "All API tokens",
+      "approved_sender": "All approved senders",
+      "channel": "All notification channels",
+      "dkim_selector": "All DKIM selectors",
+      "domain": "All domains",
+      "group_mapping": "All group mappings",
+      "invitation": "All invitations",
+      "member": "All members",
+      "org": "All organization actions",
+      "report": "All reports",
+      "settings": "All settings",
+      "source": "All sources"
+    },
+    "apiToken": "API token",
+    "clearFilters": "Clear filters",
+    "empty": "No events yet",
+    "emptyHelp": "Changes to domains, sources, members and settings will show here.",
+    "events": "{count, plural, one {# event} other {# events}}",
+    "everyone": "Everyone",
+    "files": "{count, plural, one {# file} other {# files}}",
+    "from": "From",
+    "group": {
+      "alert_rule": "Alert rules",
+      "api_token": "API tokens",
+      "approved_sender": "Approved senders",
+      "channel": "Notification channels",
+      "dkim_selector": "DKIM selectors",
+      "domain": "Domains",
+      "group_mapping": "Group mappings",
+      "invitation": "Invitations",
+      "member": "Members",
+      "org": "Organization",
+      "report": "Reports",
+      "settings": "Settings",
+      "source": "Sources"
+    },
+    "hideDetails": "Hide details",
+    "loadMore": "Load more",
+    "noMatch": "No matching events",
+    "oneFile": "1 file",
+    "selectedActor": "Selected actor",
+    "showDetails": "Show details",
+    "target": "Target",
+    "time": "Time",
+    "to": "To",
+    "tokenId": "Token ID",
+    "user": "User",
+    "userId": "User ID"
+  },
   "auth": {
     "signInAgain": "Sign in again",
     "signingIn": "Signing in…"
@@ -686,9 +808,80 @@
       "tooMany": "Too many DNS lookups: receivers return permerror."
     }
   },
+  "import": {
+    "choose": "Choose files",
+    "description": "DMARC XML, TLS report JSON, .gz, .zip or whole .eml messages, up to 50 files at a time.",
+    "drop": "Drop files here",
+    "duplicate": "Already present",
+    "imported": "Imported",
+    "invalid": "Invalid",
+    "kind": {
+      "aggregate": "aggregate",
+      "forensic": "failure",
+      "tls": "TLS"
+    },
+    "more": "Import more",
+    "pick": "or pick them from your computer",
+    "sessions": "{count, plural, one {# session} other {# sessions}}",
+    "summary": "{imported, number} imported, {duplicate, number} already present, {invalid, number} invalid",
+    "title": "Import reports"
+  },
   "language": {
     "browser": "Same as browser",
     "saveFailed": "The language applies here but could not be saved to your account."
+  },
+  "mappings": {
+    "actions": "Actions for group {group}",
+    "add": "Add mapping",
+    "addHelp": "Members of the group join with this role at their next sign-in.",
+    "addTitle": "Add group mapping",
+    "added": "Added {date}",
+    "addedToast": "Mapping added",
+    "description": "Members of these identity provider groups join with the mapped role when they sign in, and leave when they leave the group. The highest role wins.",
+    "empty": "No group mappings",
+    "emptyOther": "Owners can map identity provider groups to roles to manage access centrally.",
+    "emptyOwner": "Map a group from your identity provider to a role to manage access centrally.",
+    "group": "Group",
+    "groupHint": "The value your identity provider sends in the groups claim. Entra ID sends the group object ID.",
+    "remove": "Remove mapping",
+    "removeConfirm": "Remove the mapping for {group}? Members who joined through it lose access at their next sign-in, unless they were also invited directly.",
+    "removed": "Mapping removed",
+    "title": "Group mappings",
+    "updated": "Mapping updated; members get the new role at their next sign-in"
+  },
+  "members": {
+    "actions": "Actions for {email}",
+    "canJoin": "{email} can join at their next sign-in",
+    "description": "Invited users join after signing in with the invited, verified email address.",
+    "expired": "Expired",
+    "expires": "Expires {date}",
+    "fromGroup": "from group",
+    "fromGroupHelp": "The role comes from a group mapping. Change it there.",
+    "invite": "Invite member",
+    "inviteHelp": "They join after signing in with this verified email address.",
+    "inviteShort": "Invite",
+    "invited": "Invited",
+    "invitedBy": "Invited by {name}",
+    "noEmail": "Email is not configured: tell them to sign in, the invitation is shown there.",
+    "openMappings": "Open group mappings",
+    "pending": "Pending invitations",
+    "pendingHelp": "Invitations expire after 7 days. Resending or inviting again renews them.",
+    "remove": "Remove from organization",
+    "removeConfirm": "Remove {email}? They lose access to this organization right away. Their past actions stay in the audit log.",
+    "removeGroupConfirm": "Remove {email}? They lose access now, but join again at their next sign-in while they are in a mapped group. Remove them from the group in your identity provider to keep them out.",
+    "removed": "{name} removed",
+    "renew": "Renew",
+    "renewed": "Invitation for {email} renewed",
+    "resend": "Resend",
+    "resent": "Invitation sent again to {email}",
+    "revokeConfirm": "Revoke the invitation for {email}? It stops working right away. You can invite them again later.",
+    "revoked": "Invitation for {email} revoked",
+    "roleChanged": "{role, select, viewer {{name} is now a viewer} admin {{name} is now an admin} other {{name} is now an owner}}",
+    "rolesLegend": "Owner: everything · Admin: manage domains, sources and alerts · Viewer: read reports and statistics",
+    "send": "Send invitation",
+    "sent": "Invitation sent to {email}",
+    "since": "Since {date}",
+    "you": "You"
   },
   "nav": {
     "aggregate": "Aggregate reports",
@@ -708,6 +901,62 @@
     "sources": "Sources",
     "tls": "TLS reports",
     "tlsShort": "TLS"
+  },
+  "notif": {
+    "add": "Add channel",
+    "addAnother": "Add another",
+    "addRecipient": "Add a recipient",
+    "added": "Channel added",
+    "between": "Between {min, number} and {max, number}.",
+    "channel": "Channel",
+    "channels": "Notification channels",
+    "channelsHelp": "Where alerts and the weekly digest are sent.",
+    "deleteConfirm": "Delete {name}? Alert rules stop notifying it. Alerts stay on the alerts page.",
+    "deleteName": "Delete {name}",
+    "delivered": "delivered",
+    "digest": "Weekly digest",
+    "digestHelp": "A summary of the last week every Monday: pass rates, new senders and open alerts.",
+    "done": "Done",
+    "email": "Email",
+    "emailHelp": "Alerts and the weekly digest by email.",
+    "emailOff": "Email is not configured on this instance, so only webhook channels can be added. Set",
+    "emailOffSet": "to enable email.",
+    "emailPlaceholder": "Ops team",
+    "empty": "No channels yet",
+    "emptyHelp": "Add an email or webhook channel to be notified of alerts. The default alert rules are enabled when the first channel is added.",
+    "failed": "failed",
+    "formHelp": "Alerts and the weekly digest are sent to channels.",
+    "generate": "Generate",
+    "invalidEmail": "Not a valid email address",
+    "kind": "Kind of channel",
+    "lastDelivery": "Last delivery",
+    "never": "never",
+    "noChannels": "No channels yet: alerts are only listed on the alerts page.",
+    "noThresholds": "This rule has no thresholds.",
+    "notConfigured": "Not configured on this instance.",
+    "notify": "Notify",
+    "pageOnly": "Alerts page only",
+    "receivesDigest": "Receives the weekly digest",
+    "recipients": "Recipients",
+    "recipientsHelp": "Press Enter after each address, up to 20.",
+    "ruleOff": "{rule} disabled",
+    "ruleOn": "{rule} enabled",
+    "ruleSaved": "Alert rule saved",
+    "rulesHelp": "Which alerts are raised, their thresholds and the channels they notify.",
+    "saved": "Channel saved",
+    "secret": "Signing secret",
+    "secretGenerate": "Leave empty to have RuaLens generate one, shown once after saving.",
+    "secretKeep": "Leave empty to keep the current secret. A new one replaces it on save.",
+    "secretShown": "Deliveries to this webhook are signed with this secret. Copy it now and configure it on the receiver: it is not shown again.",
+    "sendTest": "Send test",
+    "signatureHelp": "The X-RuaLens-Signature header is an HMAC-SHA256 of the timestamp and the body.",
+    "testFailed": "Test to {name} failed: {error}",
+    "testSent": "Test sent to {name}",
+    "thresholds": "Thresholds",
+    "urlHelp": "RuaLens sends a signed POST request for each alert.",
+    "webhook": "Webhook",
+    "webhookHelp": "A signed POST request for each alert.",
+    "webhookPlaceholder": "Incident webhook"
   },
   "orgSwitcher": {
     "domains": "{count, plural, one {# domain} other {# domains}}",
@@ -752,6 +1001,19 @@
   "policyTag": {
     "from": "From {parent}",
     "none": "No DMARC"
+  },
+  "privacy": {
+    "allRedacted": "All stored failure reports are redacted.",
+    "confirmOff": "New failure reports will be stored as received, with the addresses, subjects and headers of the failing messages. Reports already redacted stay redacted. Continue?",
+    "confirmOn": "Failure reports already stored will be redacted too: their addresses masked, and their subjects and other headers removed. This cannot be undone. Continue?",
+    "description": "What failure reports keep about the messages they describe.",
+    "off": "Redaction turned off",
+    "on": "Redaction turned on",
+    "redact": "Redact personal data in failure reports",
+    "redactHelp": "Failure reports describe real messages. When on, the part before the @ of every address is masked, and the subject, body and headers other than authentication and routing ones are not stored. The domains, IPs and authentication results needed to fix failures stay.",
+    "redacting": "{count, plural, one {Redacting # stored report…} other {Redacting # stored reports…}}",
+    "title": "Privacy",
+    "unredacted": "{count, plural, one {# stored failure report contains personal data.} other {# stored failure reports contain personal data.}}"
   },
   "rates": {
     "above": "{metric} is {points} points above the previous period.",
@@ -829,9 +1091,41 @@
     "fail": "fail",
     "pass": "pass"
   },
+  "retention": {
+    "confirm": "Data older than the new limits will be deleted within minutes: {kinds}. This cannot be undone. Continue?",
+    "days": "{count, plural, one {# day} other {# days}}",
+    "description": "How long RuaLens keeps each kind of data. Older data is deleted every day.",
+    "forever": "Keep forever",
+    "help": {
+      "aggregate": "Reports and their records, shown in the report explorer and sender details.",
+      "audit": "Who changed what in this organization.",
+      "forensic": "Reports about single failing messages.",
+      "raw": "The files as received, for download. The parsed reports stay.",
+      "stats": "Behind the dashboard, charts and trends, which keep their history when reports are deleted."
+    },
+    "kind": {
+      "aggregate": "Aggregate reports",
+      "forensic": "Failure reports",
+      "raw": "Original reports",
+      "stats": "Daily statistics"
+    },
+    "noneStored": "None stored.",
+    "of": "Retention: {kind}",
+    "oldest": "Oldest: {date}.",
+    "ownerOnly": "Only owners can change how long data is kept.",
+    "saved": "Retention saved",
+    "title": "Data retention",
+    "years": "{count, plural, one {# year} other {# years}}"
+  },
   "roles": {
     "admin": "Admin",
+    "help": {
+      "admin": "Manage domains, sources and alerts",
+      "owner": "Everything, including members",
+      "viewer": "Read reports and statistics"
+    },
     "owner": "Owner",
+    "role": "Role",
     "viewer": "Viewer"
   },
   "rollout": {
@@ -974,6 +1268,61 @@
     "whatToApprove": "What to approve",
     "whyFails": "Why it fails",
     "whyFailsLabel": "Why mail from {name} fails"
+  },
+  "settings": {
+    "adminOnly": "Only admins and owners can change these settings.",
+    "danger": {
+      "delete": "Delete organization",
+      "deleteForGood": "Everything in the organization is deleted for good.",
+      "deleteHelp": "Permanently deletes every domain, source, report, alert, member and setting of this organization.",
+      "deleteTitle": "Delete {name}?",
+      "deleteWarning": "Mailboxes stop being read, API tokens stop working and members lose access right away. This cannot be undone; download what you need to keep first.",
+      "deleted": "{name} deleted",
+      "leave": "Leave organization",
+      "leaveConfirm": "Leave {name}? You lose access to its domains and reports right away.",
+      "leaveHelp": "You lose access right away. An admin or owner can invite you again.",
+      "left": "You left {name}",
+      "typeName": "To confirm, type the name of the organization:"
+    },
+    "general": {
+      "brand": "Brand colour",
+      "brandHelp": "Used for chart series. Status colours stay green, amber and red.",
+      "customColour": "Custom colour",
+      "defaultColour": "{colour} (default)",
+      "defaultGreen": "Default green.",
+      "defaults": "Defaults",
+      "defaultsHelp": "Apply to every member and page.",
+      "defaultsSaved": "Defaults saved",
+      "logo": "Logo",
+      "logoAlt": "{name} logo",
+      "logoHelp": "PNG, JPEG or SVG up to 512 KB. A square image works best; it is shown in the sidebar.",
+      "logoRemoved": "Logo removed",
+      "logoSaved": "Logo saved",
+      "logoTooLarge": "The logo is larger than 512 KB.",
+      "monday": "Monday",
+      "org": "Organization",
+      "orgHelp": "The name appears in notifications; the logo and colour personalize the app for every member.",
+      "orgSaved": "Organization saved",
+      "period": "Default period",
+      "periodHelp": "Pages open with it unless a link sets another one.",
+      "remove": "Remove",
+      "removeLogoConfirm": "Remove the logo? Members see the initials of the organization instead.",
+      "replace": "Replace",
+      "sunday": "Sunday",
+      "upload": "Upload",
+      "week": "Week starts on",
+      "weekHelp": "In the date picker."
+    },
+    "sections": "Settings sections",
+    "tabs": {
+      "access": "Groups & tokens",
+      "audit": "Audit log",
+      "danger": "Danger zone",
+      "data": "Data & privacy",
+      "general": "General",
+      "members": "Members",
+      "notifications": "Notifications"
+    }
   },
   "sidebar": {
     "collapse": "Collapse sidebar",
@@ -1238,6 +1587,29 @@
     "successful": "{count, plural, other {# successful}}",
     "viewJson": "View JSON"
   },
+  "tokens": {
+    "bearer": "Send it as a bearer token, for example:",
+    "copyNow": "Copy the token now: it is not shown again.",
+    "create": "Create token",
+    "createShort": "Create",
+    "createTitle": "Create API token",
+    "created": "Created",
+    "createdTitle": "Token created",
+    "customDate": "Custom date…",
+    "description": "Let scripts and other tools call the API of this organization.",
+    "empty": "No API tokens",
+    "expires": "Expires",
+    "expiryDate": "Expiry date",
+    "howTo": "How to use them",
+    "lastUsed": "Last used",
+    "nameHint": "What uses the token, e.g. Nightly export.",
+    "revokeConfirm": "Revoke the token {name}? Scripts using it get 401 errors right away. This cannot be undone.",
+    "revokeName": "Revoke {name}",
+    "revoked": "Token revoked",
+    "roleHelp": "Tokens cannot be owners, and cannot manage members, invitations, tokens or the organization itself.",
+    "title": "API tokens",
+    "token": "Token"
+  },
   "topSenders": {
     "all": "{count, plural, one {All # sender} other {All # senders}}",
     "description": "Services sending as your domains, grouped by provider or network.",
@@ -1251,5 +1623,24 @@
     "language": "Language",
     "signOut": "Sign out",
     "theme": "Theme"
+  },
+  "welcome": {
+    "accept": "Accept",
+    "create": "Create an organization",
+    "createAnother": "For another company or team, with its own domains and members.",
+    "createFirst": "Start with your company: you become its owner.",
+    "decline": "Decline",
+    "declined": "Invitation to {name} declined",
+    "description": "Organizations hold domains, report sources and members.",
+    "expires": "expires {when}",
+    "invitations": "Invitations",
+    "invitedYou": "{count, plural, one {# organization invited you.} other {# organizations invited you.}}",
+    "joined": "You joined {name}",
+    "noOrg": "No organization yet",
+    "noOrgHelp": "Ask an administrator of your organization to invite {email}. The invitation appears here after you sign in again.",
+    "signedInAs": "Signed in as {email}",
+    "title": "Welcome",
+    "titleName": "Welcome, {name}",
+    "yourOrgs": "Your organizations"
   }
 }

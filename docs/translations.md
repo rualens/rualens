@@ -42,4 +42,4 @@ Text the API generates, such as DNS findings, rollout blockers and sender explan
 
 ## Checks
 
-`pnpm i18n:check` runs in CI. It fails when the code uses a key missing from the English catalog or when a message is not valid ICU, and warns about keys a catalog lacks or has in excess, and English keys no code uses. A language can ship before every key is translated: missing keys fall back to English.
+`pnpm i18n:check` runs in CI. It fails when the code uses a key missing from the English catalog, when a message is not valid ICU, or when a source file shows English text outside the catalog (end a line with `// i18n-ignore` for text that is not language, such as a DNS record), and warns about keys a catalog lacks or has in excess, and English keys no code uses. A language can ship before every key is translated: missing keys fall back to English.

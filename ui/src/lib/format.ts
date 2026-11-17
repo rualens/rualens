@@ -9,6 +9,7 @@ const dateFmt = localized((l) => new Intl.DateTimeFormat(l, { dateStyle: 'medium
 const dateTimeFmt = localized((l) => new Intl.DateTimeFormat(l, { dateStyle: 'medium', timeStyle: 'short' }))
 const dateTimeUTCFmt = localized((l) => new Intl.DateTimeFormat(l, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }))
 const relativeFmt = localized((l) => new Intl.RelativeTimeFormat(l, { numeric: 'auto' }))
+const listFmt = localized((l) => new Intl.ListFormat(l, { type: 'conjunction' }))
 
 /** cached returns the formatter of a digit count from a per-language cache, making it once. */
 function cached(cache: Map<number, Intl.NumberFormat>, digits: number, options: Intl.NumberFormatOptions) {
@@ -59,6 +60,9 @@ export function fmtRelative(s: string | null | undefined): string {
 }
 
 /** fmtDay formats a YYYY-MM-DD day as a short month and day, e.g. on chart axes. */
+/** fmtList joins items as a sentence does, e.g. "a, b and c". */
+export const fmtList = (items: string[]) => listFmt().format(items)
+
 export const fmtDay = (day: string) => dayFmt().format(new Date(`${day}T00:00:00Z`))
 const dayFmt = localized((l) => new Intl.DateTimeFormat(l, { month: 'short', day: 'numeric', timeZone: 'UTC' }))
 

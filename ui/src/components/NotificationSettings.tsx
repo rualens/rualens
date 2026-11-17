@@ -3,12 +3,12 @@ import clsx from 'clsx'
 import { Bell, Info, KeyRound, Mail, Pencil, Plus, Send, Trash2, Webhook, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { useTranslation } from 'react-i18next'
 
 import { alertDescription, alertParams, alertTypeLabel } from '../lib/alerts'
 import { api } from '../lib/api'
-import { fmtRelative } from '../lib/format'
+import { fmtNumber, fmtRelative } from '../lib/format'
 import { useConfig, useOrg } from '../lib/hooks'
-import i18n from '../lib/i18n'
 import { useDialogParam } from '../lib/navigation'
 import type { AlertRule, ChannelTestResult, NotificationChannel, SavedNotificationChannel } from '../lib/types'
 import { CopyButton } from './CopyButton'
@@ -36,6 +36,7 @@ function Notice({ children }: { children: ReactNode }) {
 }
 
 export function NotificationChannels() {
+  const { t } = useTranslation()
   const { canAdmin } = useOrg()
   const config = useConfig()
   const channels = useChannels()
@@ -44,20 +45,19 @@ export function NotificationChannels() {
   return (
     <Card>
       <CardHeader
-        title="Notification channels"
-        description="Where alerts and the weekly digest are sent."
+        title={t('notif.channels')}
+        description={t('notif.channelsHelp')}
         actions={
           canAdmin && (
             <Button size="sm" onClick={() => setEditing('new')}>
-              <Plus className="size-4" /> Add channel
+              <Plus className="size-4" /> {t('notif.add')}
             </Button>
           )
         }
       />
       {!config.features.email && (
         <Notice>
-          Email is not configured on this instance, so only webhook channels can be added. Set <code>RUALENS_SMTP_HOST</code>{' '}
-          to enable email.
+          {t('notif.emailOff')} <code>{'RUALENS_SMTP_HOST'}</code> {t('notif.emailOffSet')}
         </Notice>
       )}
       {channels.isPending ? (
@@ -67,16 +67,15 @@ export function NotificationChannels() {
           <ErrorBox error={channels.error} />
         </div>
       ) : channels.data.length === 0 ? (
-        <EmptyState icon={<Bell className="size-8" />} title="No channels yet">
-          Add an email or webhook channel to be notified of alerts. The default alert rules are enabled when the first
-          channel is added.
+        <EmptyState icon={<Bell className="size-8" />} title={t('notif.empty')}>
+          {t('notif.emptyHelp')}
         </EmptyState>
       ) : (
         <Table>
           <thead>
             <tr>
-              <Th>Channel</Th>
-              <Th>Last delivery</Th>
+              <Th>{t('notif.channel')}</Th>
+              <Th>{t('notif.lastDelivery')}</Th>
               <Th />
             </tr>
           </thead>
@@ -93,11 +92,12 @@ export function NotificationChannels() {
 }
 
 function DeliveryStatus({ ch }: { ch: NotificationChannel }) {
-  if (ch.last_delivery_status === 'none') return <span className="text-xs text-ink-3">never</span>
+  const { t } = useTranslation()
+  if (ch.last_delivery_status === 'none') return <span className="text-xs text-ink-3">{t('notif.never')}</span>
   return (
     <>
       <Badge tone={ch.last_delivery_status === 'ok' ? 'good' : 'critical'}>
-        {ch.last_delivery_status === 'ok' ? 'delivered' : 'failed'}
+        {ch.last_delivery_status === 'ok' ? t('notif.delivered') : t('notif.failed')}
       </Badge>
       <div className="mt-1 text-xs text-ink-3">{fmtRelative(ch.last_delivery_at)}</div>
       {ch.last_delivery_status === 'error' && ch.last_delivery_error && (
@@ -108,12 +108,13 @@ function DeliveryStatus({ ch }: { ch: NotificationChannel }) {
 }
 
 function ChannelRow({ channel: ch, onEdit }: { channel: NotificationChannel; onEdit: () => void }) {
+  const { t } = useTranslation()
   const { orgId, base, canAdmin } = useOrg()
   const qc = useQueryClient()
   const remove = useMutation({
     mutationFn: () => api.delete(`${base}/notification-channels/${ch.id}`),
     onSuccess: () => {
-      toast.success(`${ch.name} deleted`)
+      toast.success(t('sourcesPage.deleted', { name: ch.name }))
       void qc.invalidateQueries({ queryKey: ['channels', orgId] })
       void qc.invalidateQueries({ queryKey: ['alert-rules', orgId] })
     },
@@ -121,7 +122,8 @@ function ChannelRow({ channel: ch, onEdit }: { channel: NotificationChannel; onE
   })
   const test = useMutation({
     mutationFn: () => api.post<ChannelTestResult>(`${base}/notification-channels/${ch.id}/test`),
-    onSuccess: (r) => (r.ok ? toast.success(`Test sent to ${ch.name}`) : toast.error(`Test to ${ch.name} failed: ${r.error}`)),
+    onSuccess: (r) =>
+      r.ok ? toast.success(t('notif.testSent', { name: ch.name })) : toast.error(t('notif.testFailed', { name: ch.name, error: r.error })),
     onError: (e) => toast.error(e.message),
   })
   const Icon = ch.kind === 'email' ? Mail : Webhook
@@ -130,14 +132,14 @@ function ChannelRow({ channel: ch, onEdit }: { channel: NotificationChannel; onE
     <tr className="align-top">
       <Td>
         <div className="flex items-center gap-2 font-medium">
-          <Icon className="size-4 shrink-0 text-ink-3" aria-label={ch.kind} />
+          <Icon className="size-4 shrink-0 text-ink-3" aria-label={ch.kind === 'email' ? t('notif.email') : t('notif.webhook')} />
           {ch.name}
         </div>
         <div className="mt-0.5 text-xs text-ink-3">
           {ch.kind === 'email' ? (
             <>
               <div className="max-w-80 [overflow-wrap:anywhere]">{ch.config.recipients.join(', ')}</div>
-              {ch.config.digest && <div>Receives the weekly digest</div>}
+              {ch.config.digest && <div>{t('notif.receivesDigest')}</div>}
             </>
           ) : (
             <div className="max-w-80 font-mono [overflow-wrap:anywhere]">{ch.config.url}</div>
@@ -151,18 +153,18 @@ function ChannelRow({ channel: ch, onEdit }: { channel: NotificationChannel; onE
         {canAdmin && (
           <>
             <Button size="sm" onClick={() => test.mutate()} loading={test.isPending}>
-              <Send className="size-3.5" aria-hidden /> Send test
+              <Send className="size-3.5" aria-hidden /> {t('notif.sendTest')}
             </Button>
-            <Button size="sm" variant="ghost" className="ml-1" onClick={onEdit} aria-label={`Edit ${ch.name}`}>
+            <Button size="sm" variant="ghost" className="ml-1" onClick={onEdit} aria-label={t('sourcesPage.editName', { name: ch.name })}>
               <Pencil className="size-4" aria-hidden />
             </Button>
             <Button
               size="sm"
               variant="ghost"
-              aria-label={`Delete ${ch.name}`}
+              aria-label={t('notif.deleteName', { name: ch.name })}
               loading={remove.isPending}
               onClick={() =>
-                confirm(`Delete ${ch.name}? Alert rules stop notifying it. Alerts stay on the alerts page.`) && remove.mutate()
+                confirm(t('notif.deleteConfirm', { name: ch.name })) && remove.mutate()
               }
             >
               <Trash2 className="size-4" aria-hidden />
@@ -178,6 +180,7 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** RecipientsInput edits email addresses as chips: type one and press Enter, comma or space. */
 function RecipientsInput({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const { t } = useTranslation()
   const [draft, setDraft] = useState('')
   const add = (raw: string) => {
     const next = raw
@@ -196,13 +199,13 @@ function RecipientsInput({ value, onChange }: { value: string[]; onChange: (v: s
             'inline-flex h-7 max-w-full items-center gap-1 rounded-full pr-1 pl-2.5 text-xs',
             emailPattern.test(r) ? 'bg-surface-2' : 'bg-critical-soft text-critical-ink',
           )}
-          title={emailPattern.test(r) ? undefined : 'Not a valid email address'}
+          title={emailPattern.test(r) ? undefined : t('notif.invalidEmail')}
         >
           <span className="truncate">{r}</span>
           <button
             type="button"
             className="grid size-5 place-items-center rounded-full text-ink-3 hover:text-ink"
-            aria-label={`Remove ${r}`}
+            aria-label={t('sourcesPage.removeDomain', { domain: r })}
             onClick={() => onChange(value.filter((x) => x !== r))}
           >
             <X className="size-3.5" aria-hidden />
@@ -210,9 +213,9 @@ function RecipientsInput({ value, onChange }: { value: string[]; onChange: (v: s
         </span>
       ))}
       <input
-        aria-label="Add a recipient"
+        aria-label={t('notif.addRecipient')}
         className="h-7 min-w-40 flex-1 bg-transparent px-1.5 text-sm outline-none"
-        placeholder={value.length ? 'Add another' : 'dmarc@example.com'}
+        placeholder={value.length ? t('notif.addAnother') : 'dmarc@example.com'}
         value={draft}
         onChange={(e) => (/[\s,;]$/.test(e.target.value) ? add(e.target.value) : setDraft(e.target.value))}
         onKeyDown={(e) => {
@@ -238,6 +241,7 @@ function randomSecret(): string {
 }
 
 function ChannelModal({ channel, onClose }: { channel: NotificationChannel | null; onClose: () => void }) {
+  const { t } = useTranslation()
   const { orgId, base } = useOrg()
   const config = useConfig()
   const qc = useQueryClient()
@@ -265,7 +269,7 @@ function ChannelModal({ channel, onClose }: { channel: NotificationChannel | nul
     onSuccess: (saved) => {
       void qc.invalidateQueries({ queryKey: ['channels', orgId] })
       void qc.invalidateQueries({ queryKey: ['alert-rules', orgId] })
-      toast.success(channel ? 'Channel saved' : 'Channel added')
+      toast.success(channel ? t('notif.saved') : t('notif.added'))
       if (saved.signing_secret) setGenerated(saved.signing_secret)
       else onClose()
     },
@@ -273,14 +277,23 @@ function ChannelModal({ channel, onClose }: { channel: NotificationChannel | nul
 
   if (generated) {
     return (
-      <Modal open onClose={onClose} title="Signing secret" footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
+      <Modal
+        open
+        onClose={onClose}
+        title={t('notif.secret')}
+        footer={
+          <Button variant="primary" onClick={onClose}>
+            {t('notif.done')}
+          </Button>
+        }
+      >
         <div className="space-y-3 text-sm">
-          <p>Deliveries to this webhook are signed with this secret. Copy it now and configure it on the receiver: it is not shown again.</p>
+          <p>{t('notif.secretShown')}</p>
           <div className="flex items-center gap-2">
-            <Input readOnly value={generated} className="w-full font-mono text-xs" onFocus={(e) => e.target.select()} aria-label="Signing secret" />
+            <Input readOnly value={generated} className="w-full font-mono text-xs" onFocus={(e) => e.target.select()} aria-label={t('notif.secret')} />
             <CopyButton text={generated} />
           </div>
-          <p className="text-xs text-ink-3">The X-RuaLens-Signature header is an HMAC-SHA256 of the timestamp and the body.</p>
+          <p className="text-xs text-ink-3">{t('notif.signatureHelp')}</p>
         </div>
       </Modal>
     )
@@ -291,15 +304,15 @@ function ChannelModal({ channel, onClose }: { channel: NotificationChannel | nul
       open
       onClose={onClose}
       wide="lg"
-      title={channel ? `Edit ${channel.name}` : 'Add channel'}
-      description="Alerts and the weekly digest are sent to channels."
+      title={channel ? t('sourcesPage.editName', { name: channel.name }) : t('notif.add')}
+      description={t('notif.formHelp')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button variant="primary" form="channel-form" type="submit" loading={save.isPending} disabled={invalid}>
-            {channel ? 'Save' : 'Add channel'}
+            {channel ? t('sourcesPage.save') : t('notif.add')}
           </Button>
         </>
       }
@@ -313,7 +326,7 @@ function ChannelModal({ channel, onClose }: { channel: NotificationChannel | nul
         }}
       >
         {!channel && (
-          <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Kind of channel">
+          <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={t('notif.kind')}>
             {(['webhook', 'email'] as const).map((k) => {
               const Icon = k === 'email' ? Mail : Webhook
               const disabled = k === 'email' && !config.features.email
@@ -332,13 +345,9 @@ function ChannelModal({ channel, onClose }: { channel: NotificationChannel | nul
                 >
                   <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
                   <span>
-                    <b className="block text-sm font-medium">{k === 'email' ? 'Email' : 'Webhook'}</b>
+                    <b className="block text-sm font-medium">{k === 'email' ? t('notif.email') : t('notif.webhook')}</b>
                     <small className="block text-xs text-ink-3">
-                      {k === 'webhook'
-                        ? 'A signed POST request for each alert.'
-                        : disabled
-                          ? 'Not configured on this instance.'
-                          : 'Alerts and the weekly digest by email.'}
+                      {k === 'webhook' ? t('notif.webhookHelp') : disabled ? t('notif.notConfigured') : t('notif.emailHelp')}
                     </small>
                   </span>
                 </button>
@@ -346,34 +355,42 @@ function ChannelModal({ channel, onClose }: { channel: NotificationChannel | nul
             })}
           </div>
         )}
-        <Field label="Name">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === 'email' ? 'Ops team' : 'Incident webhook'} required maxLength={100} />
+        <Field label={t('domains.name')}>
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={kind === 'email' ? t('notif.emailPlaceholder') : t('notif.webhookPlaceholder')}
+            required
+            maxLength={100}
+          />
         </Field>
         {kind === 'email' ? (
           <>
-            <Field label="Recipients" hint="Press Enter after each address, up to 20.">
+            <Field label={t('notif.recipients')} hint={t('notif.recipientsHelp')}>
               <RecipientsInput value={recipients} onChange={setRecipients} />
             </Field>
             <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3">
-              <Switch checked={digest} onCheckedChange={setDigest} aria-label="Weekly digest" className="mt-0.5" />
+              <Switch checked={digest} onCheckedChange={setDigest} aria-label={t('notif.digest')} className="mt-0.5" />
               <div>
-                <b className="block text-sm font-medium">Weekly digest</b>
-                <p className="text-xs text-ink-3">A summary of the last week every Monday: pass rates, new senders and open alerts.</p>
+                <b className="block text-sm font-medium">{t('notif.digest')}</b>
+                <p className="text-xs text-ink-3">{t('notif.digestHelp')}</p>
               </div>
             </div>
           </>
         ) : (
           <>
-            <Field label="URL" hint="RuaLens sends a signed POST request for each alert.">
-              <Input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://hooks.example.com/rualens" required />
+            <Field label={'URL'} hint={t('notif.urlHelp')}>
+              <Input
+                type="url"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder={'https://hooks.example.com/rualens'}
+                required
+              />
             </Field>
             <Field
-              label="Signing secret"
-              hint={
-                channel
-                  ? 'Leave empty to keep the current secret. A new one replaces it on save.'
-                  : 'Leave empty to have RuaLens generate one, shown once after saving.'
-              }
+              label={t('notif.secret')}
+              hint={channel ? t('notif.secretKeep') : t('notif.secretGenerate')}
             >
               <div className="flex gap-2">
                 <Input
@@ -384,10 +401,10 @@ function ChannelModal({ channel, onClose }: { channel: NotificationChannel | nul
                   autoComplete="off"
                   spellCheck={false}
                   className="w-full font-mono text-xs"
-                  placeholder={channel?.has_secret ? 'Unchanged' : undefined}
+                  placeholder={channel?.has_secret ? t('sourcesPage.unchanged') : undefined}
                 />
                 <Button type="button" onClick={() => setSecret(randomSecret())}>
-                  <KeyRound className="size-3.5" aria-hidden /> Generate
+                  <KeyRound className="size-3.5" aria-hidden /> {t('notif.generate')}
                 </Button>
                 {secret && <CopyButton text={secret} />}
               </div>
@@ -401,6 +418,7 @@ function ChannelModal({ channel, onClose }: { channel: NotificationChannel | nul
 }
 
 export function AlertRules() {
+  const { t } = useTranslation()
   const { orgId, base, canAdmin } = useOrg()
   const channels = useChannels()
   const rules = useQuery({ queryKey: ['alert-rules', orgId], queryFn: () => api.get<AlertRule[]>(`${base}/alert-rules`) })
@@ -410,7 +428,7 @@ export function AlertRules() {
 
   return (
     <Card>
-      <CardHeader title="Alert rules" description="Which alerts are raised, their thresholds and the channels they notify." />
+      <CardHeader title={t('alertsPage.rules')} description={t('notif.rulesHelp')} />
       {rules.isPending || channels.isPending ? (
         <Spinner />
       ) : rules.error || channels.error ? (
@@ -447,6 +465,7 @@ function useSaveRule(type: string) {
 }
 
 function RuleRow({ rule, channels, onEdit }: { rule: AlertRule; channels: NotificationChannel[]; onEdit: () => void }) {
+  const { t } = useTranslation()
   const { canAdmin } = useOrg()
   const toggle = useSaveRule(rule.type)
   const params = rule.params as Record<string, number>
@@ -463,7 +482,7 @@ function RuleRow({ rule, channels, onEdit }: { rule: AlertRule; channels: Notifi
           toggle.mutate(
             { enabled },
             {
-              onSuccess: () => toast.success(`${label} ${enabled ? 'enabled' : 'disabled'}`),
+              onSuccess: () => toast.success(enabled ? t('notif.ruleOn', { rule: label }) : t('notif.ruleOff', { rule: label })),
               onError: (e) => toast.error(e.message),
             },
           )
@@ -475,11 +494,11 @@ function RuleRow({ rule, channels, onEdit }: { rule: AlertRule; channels: Notifi
         <div className="mt-2 flex flex-wrap gap-1.5">
           {(alertParams[rule.type] ?? []).map((f) => (
             <span key={f.key} className="rounded bg-surface-2 px-1.5 py-0.5 text-xs text-ink-2">
-              {i18n.t(f.label)}: <span className="num">{params[f.key]}</span>
+              {t(f.label)}: <span className="num">{fmtNumber(params[f.key])}</span>
             </span>
           ))}
           {notified.length === 0 ? (
-            <span className="rounded bg-surface-2 px-1.5 py-0.5 text-xs text-ink-3">Alerts page only</span>
+            <span className="rounded bg-surface-2 px-1.5 py-0.5 text-xs text-ink-3">{t('notif.pageOnly')}</span>
           ) : (
             notified.map((c) => {
               const Icon = c.kind === 'email' ? Mail : Webhook
@@ -494,7 +513,7 @@ function RuleRow({ rule, channels, onEdit }: { rule: AlertRule; channels: Notifi
       </div>
       {canAdmin && (
         <Button size="sm" onClick={onEdit}>
-          <Pencil className="size-3.5" aria-hidden /> Edit
+          <Pencil className="size-3.5" aria-hidden /> {t('sourcesPage.edit')}
         </Button>
       )}
     </li>
@@ -503,6 +522,7 @@ function RuleRow({ rule, channels, onEdit }: { rule: AlertRule; channels: Notifi
 
 /** RuleSheet edits the thresholds and channels of an alert rule in a drawer. */
 function RuleSheet({ rule, channels, onClose }: { rule: AlertRule | null; channels: NotificationChannel[]; onClose: () => void }) {
+  const { t } = useTranslation()
   const [params, setParams] = useState<Record<string, number>>((rule?.params ?? {}) as Record<string, number>)
   const [channelIds, setChannelIds] = useState(rule?.channel_ids ?? [])
   const save = useSaveRule(rule?.type ?? '')
@@ -521,7 +541,7 @@ function RuleSheet({ rule, channels, onClose }: { rule: AlertRule | null; channe
                 { params, channel_ids: channelIds },
                 {
                   onSuccess: () => {
-                    toast.success('Alert rule saved')
+                    toast.success(t('notif.ruleSaved'))
                     onClose()
                   },
                 },
@@ -531,9 +551,9 @@ function RuleSheet({ rule, channels, onClose }: { rule: AlertRule | null; channe
             <SheetBody className="space-y-5">
               {fields.length > 0 ? (
                 <div className="space-y-3">
-                  <h3 className="text-xs font-medium tracking-wide text-ink-3 uppercase">Thresholds</h3>
+                  <h3 className="text-xs font-medium tracking-wide text-ink-3 uppercase">{t('notif.thresholds')}</h3>
                   {fields.map((f) => (
-                    <Field key={f.key} label={i18n.t(f.label)} hint={`Between ${f.min.toLocaleString()} and ${f.max.toLocaleString()}.`}>
+                    <Field key={f.key} label={t(f.label)} hint={t('notif.between', { min: f.min, max: f.max })}>
                       <Input
                         type="number"
                         min={f.min}
@@ -547,12 +567,12 @@ function RuleSheet({ rule, channels, onClose }: { rule: AlertRule | null; channe
                   ))}
                 </div>
               ) : (
-                <p className="text-sm text-ink-3">This rule has no thresholds.</p>
+                <p className="text-sm text-ink-3">{t('notif.noThresholds')}</p>
               )}
               <div className="space-y-2">
-                <h3 className="text-xs font-medium tracking-wide text-ink-3 uppercase">Notify</h3>
+                <h3 className="text-xs font-medium tracking-wide text-ink-3 uppercase">{t('notif.notify')}</h3>
                 {channels.length === 0 ? (
-                  <p className="text-sm text-ink-3">No channels yet: alerts are only listed on the alerts page.</p>
+                  <p className="text-sm text-ink-3">{t('notif.noChannels')}</p>
                 ) : (
                   channels.map((ch) => {
                     const Icon = ch.kind === 'email' ? Mail : Webhook
@@ -573,10 +593,10 @@ function RuleSheet({ rule, channels, onClose }: { rule: AlertRule | null; channe
             </SheetBody>
             <SheetFooter>
               <Button type="button" variant="ghost" onClick={onClose}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" variant="primary" loading={save.isPending}>
-                Save
+                {t('sourcesPage.save')}
               </Button>
             </SheetFooter>
           </form>

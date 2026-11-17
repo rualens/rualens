@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { LogOut, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { api } from '../../lib/api'
@@ -27,10 +28,11 @@ export function Danger() {
 }
 
 function DeleteOrg() {
+  const { t } = useTranslation()
   const { org, base } = useOrg()
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
-  const leave = useLeave(`${org?.name} deleted`)
+  const leave = useLeave(t('settings.danger.deleted', { name: org?.name }))
   const del = useMutation({ mutationFn: () => api.delete(base), onSuccess: leave })
   const close = () => {
     setOpen(false)
@@ -38,29 +40,26 @@ function DeleteOrg() {
   }
   return (
     <Card className="ring-1 ring-critical/30">
-      <CardHeader title="Delete organization" description="Permanently deletes every domain, source, report, alert, member and setting of this organization." />
+      <CardHeader title={t('settings.danger.delete')} description={t('settings.danger.deleteHelp')} />
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-5">
-        <p className="max-w-xl text-sm text-ink-2">
-          Mailboxes stop being read, API tokens stop working and members lose access right away. This cannot be undone; download
-          what you need to keep first.
-        </p>
+        <p className="max-w-xl text-sm text-ink-2">{t('settings.danger.deleteWarning')}</p>
         <Button variant="danger" onClick={() => setOpen(true)}>
-          <Trash2 className="size-4" aria-hidden /> Delete organization
+          <Trash2 className="size-4" aria-hidden /> {t('settings.danger.delete')}
         </Button>
       </div>
       {open && (
         <Modal
           open
           onClose={close}
-          title={`Delete ${org?.name}?`}
-          description="Everything in the organization is deleted for good."
+          title={t('settings.danger.deleteTitle', { name: org?.name })}
+          description={t('settings.danger.deleteForGood')}
           footer={
             <>
               <Button variant="ghost" onClick={close}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button variant="danger" type="submit" form="delete-org" loading={del.isPending} disabled={typed !== org?.name}>
-                Delete organization
+                {t('settings.danger.delete')}
               </Button>
             </>
           }
@@ -73,7 +72,13 @@ function DeleteOrg() {
               if (typed === org?.name) del.mutate()
             }}
           >
-            <Field label={<>Type <b className="font-mono">{org?.name}</b> to confirm</>}>
+            <Field
+              label={
+                <>
+                  {t('settings.danger.typeName')} <b className="font-mono">{org?.name}</b>
+                </>
+              }
+            >
               <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} autoFocus />
             </Field>
             {del.error && <ErrorBox error={del.error} />}
@@ -85,20 +90,21 @@ function DeleteOrg() {
 }
 
 function LeaveOrg() {
+  const { t } = useTranslation()
   const { org, base } = useOrg()
   const me = useMe()
-  const leave = useLeave(`You left ${org?.name}`)
+  const leave = useLeave(t('settings.danger.left', { name: org?.name }))
   const del = useMutation({ mutationFn: () => api.delete(`${base}/members/${me.data!.user.id}`), onSuccess: leave })
   return (
     <Card>
-      <CardHeader title="Leave organization" description="You lose access right away. An admin or owner can invite you again." />
+      <CardHeader title={t('settings.danger.leave')} description={t('settings.danger.leaveHelp')} />
       <div className="px-5 pb-5">
         <Button
           variant="danger"
           loading={del.isPending}
-          onClick={() => confirm(`Leave ${org?.name}? You lose access to its domains and reports right away.`) && del.mutate()}
+          onClick={() => confirm(t('settings.danger.leaveConfirm', { name: org?.name })) && del.mutate()}
         >
-          <LogOut className="size-4" aria-hidden /> Leave organization
+          <LogOut className="size-4" aria-hidden /> {t('settings.danger.leave')}
         </Button>
         {del.error && <div className="mt-3"><ErrorBox error={del.error} /></div>}
       </div>

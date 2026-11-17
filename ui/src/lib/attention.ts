@@ -1,5 +1,5 @@
-import { fmtDate, fmtPercent, ratio } from './format'
-import i18n, { localized } from './i18n'
+import { fmtDate, fmtList, fmtPercent, ratio } from './format'
+import i18n from './i18n'
 import { senderConcerning } from './senders'
 import type { Domain, DomainStat, Sender, StatsSummary } from './types'
 
@@ -23,11 +23,10 @@ const minDrop = 0.05
 /** Days without reports after which a domain is flagged: receivers report daily. */
 export const staleDays = 7
 
-const listFmt = localized((l) => new Intl.ListFormat(l, { type: 'conjunction' }))
 
 /** listNames shows up to two names, then how many more. */
 function listNames(names: string[]): string {
-  if (names.length <= 2) return listFmt().format(names)
+  if (names.length <= 2) return fmtList(names)
   return i18n.t('attention.andMore', { names: names.slice(0, 2).join(', '), count: names.length - 2 })
 }
 

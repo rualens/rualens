@@ -367,7 +367,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 /** authTone grades a reported result: aligned passes are good, unaligned passes only half. */
 function authTone(r: AuthResult): [Tone, string] {
-  if (r.result !== 'pass') return ['critical', r.result || 'none'] // i18n-ignore: protocol results
+  if (r.result !== 'pass') return ['critical', r.result || 'none'] // i18n-ignore
   return r.aligned ? ['good', 'pass'] : ['warning', i18n.t('sendersPage.passNotAligned')]
 }
 

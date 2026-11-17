@@ -70,59 +70,11 @@ for (const lang of readdirSync(locales).filter((f) => f.endsWith('.json')).map((
   for (const key of messages.keys()) if (!en.has(key)) report('warning', `${lang}: "${key}" is not in the English catalog`, file)
 }
 
-// The files moved to the catalog, checked for English literals. Grows until it covers src.
-const translated = [
-  'App.tsx',
-  'components/CommandPalette.tsx',
-  'components/CopyButton.tsx',
-  'components/DNSCards.tsx',
-  'components/DataTable.tsx',
-  'components/FailureBreakdown.tsx',
-  'components/Filters.tsx',
-  'components/Findings.tsx',
-  'components/Layout.tsx',
-  'components/PolicyTag.tsx',
-  'components/RatesPanel.tsx',
-  'components/RawModal.tsx',
-  'components/RolloutCard.tsx',
-  'components/SPFTree.tsx',
-  'components/SenderStatus.tsx',
-  'components/Sidebar.tsx',
-  'components/StatsCharts.tsx',
-  'components/TLSCard.tsx',
-  'components/TopSenders.tsx',
-  'components/ui/dialog.tsx',
-  'components/ui/index.tsx',
-  'components/ui/sheet.tsx',
-  'lib/alerts.ts',
-  'lib/attention.ts',
-  'lib/domains.ts',
-  'lib/errors.ts',
-  'lib/export.ts',
-  'lib/failures.ts',
-  'lib/filters.ts',
-  'lib/forensic.ts',
-  'lib/format.ts',
-  'lib/nav.ts',
-  'lib/rates.ts',
-  'lib/roles.ts',
-  'lib/senders.ts',
-  'lib/sources.ts',
-  'lib/tls.ts',
-  'main.tsx',
-  'pages/Alerts.tsx',
-  'pages/Dashboard.tsx',
-  'pages/DomainDetail.tsx',
-  'pages/Domains.tsx',
-  'pages/Forensic.tsx',
-  'pages/ForensicDetail.tsx',
-  'pages/ReportDetail.tsx',
-  'pages/Reports.tsx',
-  'pages/Senders.tsx',
-  'pages/Sources.tsx',
-  'pages/TLS.tsx',
-  'pages/TLSReportDetail.tsx',
-]
+// Every source file is checked for English literals, except the i18n setup and tests.
+const translated = readdirSync(src, { recursive: true })
+  .map(String)
+  .filter((f) => /\.tsx?$/.test(f) && !/\.(test|d)\.tsx?$/.test(f) && !f.startsWith('locales/') && f !== 'lib/i18n.ts')
+  .sort()
 const literals = [
   // Text between JSX tags, on one line or alone on its line. Words followed by a closing tag, or
   // phrases followed by any tag, so generics such as api.get<T> are not text.

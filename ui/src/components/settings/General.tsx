@@ -17,13 +17,14 @@ const defaultBrand = '#1f9e55'
 
 /** General holds the organization's name, logo, brand colour and defaults. */
 export function General() {
+  const { t } = useTranslation()
   const { org, canAdmin } = useOrg()
   if (!org) return null
   return (
     <div className="space-y-4">
       <Identity key={`${org.name}${org.brand_color}`} />
       <Defaults key={`${org.default_period}${org.week_start}`} />
-      {!canAdmin && <p className="text-sm text-ink-3">Only admins and owners can change these settings.</p>}
+      {!canAdmin && <p className="text-sm text-ink-3">{t('settings.adminOnly')}</p>}
     </div>
   )
 }
@@ -42,14 +43,15 @@ function useSaveOrg(done: string) {
 }
 
 function Identity() {
+  const { t } = useTranslation()
   const { org, canAdmin } = useOrg()
   const [name, setName] = useState(org!.name)
   const [color, setColor] = useState(org!.brand_color)
-  const save = useSaveOrg('Organization saved')
+  const save = useSaveOrg(t('settings.general.orgSaved'))
   const dirty = name.trim() !== org!.name || color !== org!.brand_color
   return (
     <Card>
-      <CardHeader title="Organization" description="The name appears in notifications; the logo and colour personalize the app for every member." />
+      <CardHeader title={t('settings.general.org')} description={t('settings.general.orgHelp')} />
       <form
         className="space-y-5 px-5 pb-5"
         onSubmit={(e) => {
@@ -58,7 +60,7 @@ function Identity() {
         }}
       >
         <div className="max-w-md">
-          <Field label="Name">
+          <Field label={t('domains.name')}>
             <Input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} disabled={!canAdmin} />
           </Field>
         </div>
@@ -68,7 +70,7 @@ function Identity() {
         {canAdmin && (
           <div className="flex gap-2">
             <Button type="submit" variant="primary" loading={save.isPending} disabled={!dirty}>
-              Save
+              {t('sourcesPage.save')}
             </Button>
             {dirty && (
               <Button
@@ -79,7 +81,7 @@ function Identity() {
                   setColor(org!.brand_color)
                 }}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
             )}
           </div>
@@ -91,6 +93,7 @@ function Identity() {
 
 /** Logo uploads the organization's logo, saved right away, or removes it. */
 function Logo() {
+  const { t } = useTranslation()
   const { org, base, canAdmin } = useOrg()
   const qc = useQueryClient()
   const logo = useOrgLogo(org)
@@ -100,23 +103,23 @@ function Logo() {
     mutationFn: (f: File) => api.putFile<Org>(`${base}/logo`, f),
     onSuccess: async () => {
       await refresh()
-      toast.success('Logo saved')
+      toast.success(t('settings.general.logoSaved'))
     },
   })
   const remove = useMutation({
     mutationFn: () => api.delete(`${base}/logo`),
     onSuccess: async () => {
       await refresh()
-      toast.success('Logo removed')
+      toast.success(t('settings.general.logoRemoved'))
     },
   })
   return (
     <div className="space-y-2">
-      <span className="text-sm font-medium">Logo</span>
+      <span className="text-sm font-medium">{t('settings.general.logo')}</span>
       <div className="flex flex-wrap items-center gap-4">
         <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl border border-line bg-white">
           {logo ? (
-            <img src={logo} alt={`${org?.name} logo`} className="size-full object-contain p-1.5" />
+            <img src={logo} alt={t('settings.general.logoAlt', { name: org?.name })} className="size-full object-contain p-1.5" />
           ) : (
             <span className="text-lg font-semibold text-neutral-500">{org?.name.slice(0, 2).toUpperCase()}</span>
           )}
@@ -125,7 +128,7 @@ function Logo() {
           {canAdmin && (
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" loading={upload.isPending} onClick={() => input.current?.click()}>
-                <ImageUp className="size-3.5" aria-hidden /> {logo ? 'Replace' : 'Upload'}
+                <ImageUp className="size-3.5" aria-hidden /> {logo ? t('settings.general.replace') : t('settings.general.upload')}
               </Button>
               {logo && (
                 <Button
@@ -133,14 +136,14 @@ function Logo() {
                   size="sm"
                   variant="ghost"
                   loading={remove.isPending}
-                  onClick={() => confirm('Remove the logo? Members see the initials of the organization instead.') && remove.mutate()}
+                  onClick={() => confirm(t('settings.general.removeLogoConfirm')) && remove.mutate()}
                 >
-                  <Trash2 className="size-3.5" aria-hidden /> Remove
+                  <Trash2 className="size-3.5" aria-hidden /> {t('settings.general.remove')}
                 </Button>
               )}
             </div>
           )}
-          <p className="text-xs text-ink-3">PNG, JPEG or SVG up to 512 KB. A square image works best; it is shown in the sidebar.</p>
+          <p className="text-xs text-ink-3">{t('settings.general.logoHelp')}</p>
         </div>
         <input
           ref={input}
@@ -151,7 +154,7 @@ function Logo() {
             const f = e.target.files?.[0]
             e.target.value = ''
             if (!f) return
-            if (f.size > 512 << 10) toast.error('The logo is larger than 512 KB.')
+            if (f.size > 512 << 10) toast.error(t('settings.general.logoTooLarge'))
             else upload.mutate(f)
           }}
         />
@@ -163,21 +166,22 @@ function Logo() {
 
 /** BrandColor picks a preset or custom colour, with a chart drawn in it. */
 function BrandColor({ value, onChange, disabled }: { value: string | null; onChange: (c: string | null) => void; disabled?: boolean }) {
+  const { t } = useTranslation()
   const current = value ?? defaultBrand
   const custom = !!value && !brandPresets.includes(value)
   return (
     <div className="space-y-2">
-      <span className="text-sm font-medium">Brand colour</span>
+      <span className="text-sm font-medium">{t('settings.general.brand')}</span>
       <div className="flex flex-wrap items-start gap-6">
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Brand colour">
+          <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label={t('settings.general.brand')}>
             {brandPresets.map((c) => (
               <button
                 key={c}
                 type="button"
                 role="radio"
                 aria-checked={current === c}
-                aria-label={c === defaultBrand ? `${c} (default)` : c}
+                aria-label={c === defaultBrand ? t('settings.general.defaultColour', { colour: c }) : c}
                 disabled={disabled}
                 onClick={() => onChange(c === defaultBrand ? null : c)}
                 className={clsx(
@@ -195,12 +199,12 @@ function BrandColor({ value, onChange, disabled }: { value: string | null; onCha
                 custom && 'ring-2 ring-ink',
               )}
               style={custom ? { background: current, borderStyle: 'solid' } : undefined}
-              title="Custom colour"
+              title={t('settings.general.customColour')}
             >
               {!custom && '+'}
               <input
                 type="color"
-                aria-label="Custom colour"
+                aria-label={t('settings.general.customColour')}
                 value={current}
                 disabled={disabled}
                 onChange={(e) => onChange(e.target.value)}
@@ -209,7 +213,7 @@ function BrandColor({ value, onChange, disabled }: { value: string | null; onCha
             </label>
           </div>
           <p className="max-w-sm text-xs text-ink-3">
-            Used for chart series. Status colours stay green, amber and red. {value ? <span className="font-mono">{value}</span> : 'Default green.'}
+            {t('settings.general.brandHelp')} {value ? <span className="font-mono">{value}</span> : t('settings.general.defaultGreen')}
           </p>
         </div>
         <ChartPreview color={current} />
@@ -246,11 +250,11 @@ function Defaults() {
   const { org, canAdmin } = useOrg()
   const [period, setPeriod] = useState(org!.default_period)
   const [week, setWeek] = useState(org!.week_start)
-  const save = useSaveOrg('Defaults saved')
+  const save = useSaveOrg(t('settings.general.defaultsSaved'))
   const dirty = period !== org!.default_period || week !== org!.week_start
   return (
     <Card>
-      <CardHeader title="Defaults" description="Apply to every member and page." />
+      <CardHeader title={t('settings.general.defaults')} description={t('settings.general.defaultsHelp')} />
       <form
         className="space-y-4 px-5 pb-5"
         onSubmit={(e) => {
@@ -259,7 +263,7 @@ function Defaults() {
         }}
       >
         <div className="grid max-w-xl gap-4 sm:grid-cols-2">
-          <Field label="Default period" hint="Pages open with it unless a link sets another one.">
+          <Field label={t('settings.general.period')} hint={t('settings.general.periodHelp')}>
             <Select className="w-full" value={period} onChange={(e) => setPeriod(e.target.value)} disabled={!canAdmin}>
               {periodPresets.map((p) => (
                 <option key={p.key} value={p.key}>
@@ -268,17 +272,17 @@ function Defaults() {
               ))}
             </Select>
           </Field>
-          <Field label="Week starts on" hint="In the date picker.">
+          <Field label={t('settings.general.week')} hint={t('settings.general.weekHelp')}>
             <Select className="w-full" value={week} onChange={(e) => setWeek(e.target.value as typeof week)} disabled={!canAdmin}>
-              <option value="monday">Monday</option>
-              <option value="sunday">Sunday</option>
+              <option value="monday">{t('settings.general.monday')}</option>
+              <option value="sunday">{t('settings.general.sunday')}</option>
             </Select>
           </Field>
         </div>
         {save.error && <ErrorBox error={save.error} />}
         {canAdmin && (
           <Button type="submit" variant="primary" loading={save.isPending} disabled={!dirty}>
-            Save
+            {t('sourcesPage.save')}
           </Button>
         )}
       </form>

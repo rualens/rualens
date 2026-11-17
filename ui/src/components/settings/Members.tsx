@@ -3,6 +3,7 @@ import { Ellipsis, Mail, RefreshCw, Send, UserMinus, UserPlus, Users } from 'luc
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
+import { useTranslation } from 'react-i18next'
 
 import { api } from '../../lib/api'
 import { fmtDate } from '../../lib/format'
@@ -24,6 +25,7 @@ function useMembers() {
 
 /** Members lists who can access the organization and the invitations still pending. */
 export function Members() {
+  const { t } = useTranslation()
   const { canAdmin } = useOrg()
   const data = useMembers()
   const [inviting, setInviting] = useState(false)
@@ -31,12 +33,12 @@ export function Members() {
     <div className="space-y-4">
       <Card>
         <CardHeader
-          title="Members"
-          description="Invited users join after signing in with the invited, verified email address."
+          title={t('settings.tabs.members')}
+          description={t('members.description')}
           actions={
             canAdmin && (
               <Button size="sm" variant="primary" onClick={() => setInviting(true)}>
-                <UserPlus className="size-3.5" aria-hidden /> Invite member
+                <UserPlus className="size-3.5" aria-hidden /> {t('members.invite')}
               </Button>
             )
           }
@@ -55,7 +57,7 @@ export function Members() {
           </ul>
         )}
         <p className="border-t border-line px-5 py-3 text-xs text-ink-3">
-          Owner: everything · Admin: manage domains, sources and alerts · Viewer: read reports and statistics
+          {t('members.rolesLegend')}
         </p>
       </Card>
       {data.data && data.data.invitations.length > 0 && <Invitations invitations={data.data.invitations} />}
@@ -81,6 +83,7 @@ const initials = (s: string) =>
     .join('')
 
 function MemberRow({ m }: { m: Member }) {
+  const { t } = useTranslation()
   const { orgId, base, canAdmin, isOwner } = useOrg()
   const me = useMe()
   const qc = useQueryClient()
@@ -89,13 +92,13 @@ function MemberRow({ m }: { m: Member }) {
   const invalidate = () => qc.invalidateQueries({ queryKey: ['members', orgId] })
   const changeRole = useMutation({
     mutationFn: (role: Role) => api.patch(`${base}/members/${m.user_id}`, { role }),
-    onSuccess: (_, r) => toast.success(`${m.name || m.email} is now ${r === 'viewer' ? 'a viewer' : `an ${r}`}`),
+    onSuccess: (_, r) => toast.success(t('members.roleChanged', { name: m.name || m.email, role: r })),
     onError: (e) => toast.error(e.message),
     onSettled: invalidate,
   })
   const remove = useMutation({
     mutationFn: () => api.delete(`${base}/members/${m.user_id}`),
-    onSuccess: () => toast.success(`${m.name || m.email} removed`),
+    onSuccess: () => toast.success(t('members.removed', { name: m.name || m.email })),
     onError: (e) => toast.error(e.message),
     onSettled: invalidate,
   })
@@ -103,8 +106,8 @@ function MemberRow({ m }: { m: Member }) {
   const confirmRemove = () =>
     confirm(
       fromGroup
-        ? `Remove ${m.email}? They lose access now, but join again at their next sign-in while they are in a mapped group. Remove them from the group in your identity provider to keep them out.`
-        : `Remove ${m.email}? They lose access to this organization right away. Their past actions stay in the audit log.`,
+        ? t('members.removeGroupConfirm', { email: m.email })
+        : t('members.removeConfirm', { email: m.email }),
     ) && remove.mutate()
 
   return (
@@ -114,7 +117,7 @@ function MemberRow({ m }: { m: Member }) {
         <div className="min-w-0 flex-1 basis-56">
           <div className="flex items-center gap-2 truncate text-sm font-medium">
             <span className="truncate">{m.name || m.email}</span>
-            {you && <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-2">You</span>}
+            {you && <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-2">{t('members.you')}</span>}
           </div>
           {m.name && <div className="truncate text-xs text-ink-3">{m.email}</div>}
         </div>
@@ -124,18 +127,18 @@ function MemberRow({ m }: { m: Member }) {
             <Link
               to={`/o/${orgId}/settings/access`}
               className="inline-flex items-center gap-1 text-xs text-ink-3 hover:text-ink hover:underline"
-              title="The role comes from a group mapping. Change it there."
+              title={t('members.fromGroupHelp')}
             >
-              <Users className="size-3.5" aria-hidden /> from group
+              <Users className="size-3.5" aria-hidden /> {t('members.fromGroup')}
             </Link>
           )}
-          <span className="text-xs whitespace-nowrap text-ink-3">Since {fmtDate(m.created_at)}</span>
+          <span className="text-xs whitespace-nowrap text-ink-3">{t('members.since', { date: fmtDate(m.created_at) })}</span>
         </div>
       </div>
       <div className="w-8 shrink-0">
         {canAdmin && !you && (
           <Dropdown
-            label={`Actions for ${m.email}`}
+            label={t('members.actions', { email: m.email })}
             align="end"
             triggerClassName="size-8 justify-center hover:bg-surface-2"
             trigger={<Ellipsis className="size-4" aria-hidden />}
@@ -144,7 +147,7 @@ function MemberRow({ m }: { m: Member }) {
               <>
                 {fromGroup ? (
                   <>
-                    <MenuLabel>The role comes from a group mapping. Change it there.</MenuLabel>
+                    <MenuLabel>{t('members.fromGroupHelp')}</MenuLabel>
                     <MenuItem
                       icon={<Users />}
                       onClick={() => {
@@ -152,7 +155,7 @@ function MemberRow({ m }: { m: Member }) {
                         navigate(`/o/${orgId}/settings/access`)
                       }}
                     >
-                      Open group mappings
+                      {t('members.openMappings')}
                     </MenuItem>
                   </>
                 ) : (
@@ -176,7 +179,7 @@ function MemberRow({ m }: { m: Member }) {
                     confirmRemove()
                   }}
                 >
-                  Remove from organization
+                  {t('members.remove')}
                 </MenuItem>
               </>
             )}
@@ -188,9 +191,10 @@ function MemberRow({ m }: { m: Member }) {
 }
 
 function Invitations({ invitations }: { invitations: Invitation[] }) {
+  const { t } = useTranslation()
   return (
     <Card>
-      <CardHeader title="Pending invitations" description="Invitations expire after 7 days. Resending or inviting again renews them." />
+      <CardHeader title={t('members.pending')} description={t('members.pendingHelp')} />
       <ul className="divide-y divide-line border-t border-line">
         {invitations.map((i) => (
           <InvitationRow key={i.id} i={i} />
@@ -201,6 +205,7 @@ function Invitations({ invitations }: { invitations: Invitation[] }) {
 }
 
 function InvitationRow({ i }: { i: Invitation }) {
+  const { t } = useTranslation()
   const { orgId, base, canAdmin } = useOrg()
   const qc = useQueryClient()
   const canEmail = useConfig().features.email
@@ -209,19 +214,19 @@ function InvitationRow({ i }: { i: Invitation }) {
   const expired = Date.parse(i.expires_at) <= now
   const resend = useMutation({
     mutationFn: () => api.post(`${base}/invitations/${i.id}/resend`),
-    onSuccess: () => toast.success(`Invitation sent again to ${i.email}`),
+    onSuccess: () => toast.success(t('members.resent', { email: i.email })),
     onError: (e) => toast.error(e.message),
     onSettled: invalidate,
   })
   const renew = useMutation({
     mutationFn: () => api.post(`${base}/invitations`, { email: i.email, role: i.role }),
-    onSuccess: () => toast.success(`Invitation for ${i.email} renewed`),
+    onSuccess: () => toast.success(t('members.renewed', { email: i.email })),
     onError: (e) => toast.error(e.message),
     onSettled: invalidate,
   })
   const revoke = useMutation({
     mutationFn: () => api.delete(`${base}/invitations/${i.id}`),
-    onSuccess: () => toast.success(`Invitation for ${i.email} revoked`),
+    onSuccess: () => toast.success(t('members.revoked', { email: i.email })),
     onError: (e) => toast.error(e.message),
     onSettled: invalidate,
   })
@@ -232,24 +237,28 @@ function InvitationRow({ i }: { i: Invitation }) {
         <div className="min-w-0">
           <div className="truncate text-sm font-medium">{i.email}</div>
           <div className="truncate text-xs text-ink-3">
-            {i.invited_by ? `Invited by ${i.invited_by}` : 'Invited'} · {fmtDate(i.created_at)}
+            {i.invited_by ? t('members.invitedBy', { name: i.invited_by }) : t('members.invited')} · {fmtDate(i.created_at)}
           </div>
         </div>
       </div>
       <RoleChip role={i.role} />
       <span className="text-xs whitespace-nowrap">
-        {expired ? <Badge tone="warning">Expired</Badge> : <span className="text-ink-3">Expires {fmtDate(i.expires_at)}</span>}
+        {expired ? (
+          <Badge tone="warning">{t('members.expired')}</Badge>
+        ) : (
+          <span className="text-ink-3">{t('members.expires', { date: fmtDate(i.expires_at) })}</span>
+        )}
       </span>
       {canAdmin && (
         <div className="ml-auto flex gap-1.5">
           {canEmail ? (
             <Button size="sm" loading={resend.isPending} onClick={() => resend.mutate()}>
-              <Send className="size-3.5" aria-hidden /> Resend
+              <Send className="size-3.5" aria-hidden /> {t('members.resend')}
             </Button>
           ) : (
             expired && (
               <Button size="sm" loading={renew.isPending} onClick={() => renew.mutate()}>
-                <RefreshCw className="size-3.5" aria-hidden /> Renew
+                <RefreshCw className="size-3.5" aria-hidden /> {t('members.renew')}
               </Button>
             )
           )}
@@ -258,11 +267,10 @@ function InvitationRow({ i }: { i: Invitation }) {
             variant="ghost"
             loading={revoke.isPending}
             onClick={() =>
-              confirm(`Revoke the invitation for ${i.email}? It stops working right away. You can invite them again later.`) &&
-              revoke.mutate()
+              confirm(t('members.revokeConfirm', { email: i.email })) && revoke.mutate()
             }
           >
-            Revoke
+            {t('sendersPage.revoke')}
           </Button>
         </div>
       )}
@@ -271,6 +279,7 @@ function InvitationRow({ i }: { i: Invitation }) {
 }
 
 function InviteDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
   const { orgId, base, isOwner } = useOrg()
   const qc = useQueryClient()
   const canEmail = useConfig().features.email
@@ -280,7 +289,7 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
     mutationFn: () => api.post(`${base}/invitations`, { email: email.trim(), role }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['members', orgId] })
-      toast.success(canEmail ? `Invitation sent to ${email.trim()}` : `${email.trim()} can join at their next sign-in`)
+      toast.success(canEmail ? t('members.sent', { email: email.trim() }) : t('members.canJoin', { email: email.trim() }))
       onClose()
     },
   })
@@ -289,15 +298,15 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       wide="lg"
-      title="Invite member"
-      description="They join after signing in with this verified email address."
+      title={t('members.invite')}
+      description={t('members.inviteHelp')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button variant="primary" type="submit" form="invite-form" loading={invite.isPending}>
-            {canEmail ? 'Send invitation' : 'Invite'}
+            {canEmail ? t('members.send') : t('members.inviteShort')}
           </Button>
         </>
       }
@@ -310,11 +319,11 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
           invite.mutate()
         }}
       >
-        <Field label="Email" hint={canEmail ? undefined : 'Email is not configured: tell them to sign in, the invitation is shown there.'}>
-          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" required autoFocus />
+        <Field label={t('notif.email')} hint={canEmail ? undefined : t('members.noEmail')}>
+          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={'name@example.com'} required autoFocus />
         </Field>
         <div className="space-y-1.5">
-          <span className="text-sm font-medium">Role</span>
+          <span className="text-sm font-medium">{t('roles.role')}</span>
           <RoleChoice value={role} roles={isOwner ? allRoles : ['viewer', 'admin']} onChange={setRole} />
         </div>
         {invite.error && <ErrorBox error={invite.error} />}

@@ -2,11 +2,12 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, History, KeyRound, User } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { useTranslation } from 'react-i18next'
 
 import { DataTable, ListToolbar } from '../DataTable'
 import { Badge, Button, Card, EmptyState, ErrorBox, Input, Select, Spinner } from '../ui'
 import { api, qs } from '../../lib/api'
-import { auditActionLabel, auditActionTone, auditGroups, auditTarget } from '../../lib/audit'
+import { auditActionLabel, auditActionTone, auditGroupLabel, auditGroups, auditTarget } from '../../lib/audit'
 import { fmtDateTime } from '../../lib/format'
 import { useOrg } from '../../lib/hooks'
 import { columnHelper } from '../../lib/table'
@@ -17,6 +18,7 @@ const col = columnHelper<AuditEvent>()
 
 /** AuditLog lists who changed what in the organization, for admins and owners. */
 export function AuditLog() {
+  const { t } = useTranslation()
   const { orgId, base, canAdmin } = useOrg()
   const [params, setParams] = useSearchParams()
   const filters = {
@@ -59,13 +61,13 @@ export function AuditLog() {
         col.display({
           id: 'toggle',
           meta: { hideOnPhone: true, className: 'w-8 !pr-0' },
-          header: () => <span className="sr-only">Details</span>,
+          header: () => <span className="sr-only">{t('alertsPage.details')}</span>,
           cell: ({ row: { original: e } }) => (
             <button
               type="button"
               onClick={() => toggle(e.id)}
               aria-expanded={open.has(e.id)}
-              aria-label={open.has(e.id) ? 'Hide details' : 'Show details'}
+              aria-label={open.has(e.id) ? t('audit.hideDetails') : t('audit.showDetails')}
               className="grid size-6 place-items-center rounded text-ink-3 hover:text-ink pointer-coarse:size-11"
             >
               {open.has(e.id) ? <ChevronDown className="size-4" aria-hidden /> : <ChevronRight className="size-4" aria-hidden />}
@@ -73,18 +75,18 @@ export function AuditLog() {
           ),
         }),
         col.accessor('action', {
-          header: 'Action',
+          header: t('audit.actionLabel'),
           meta: { primary: true },
           cell: (c) => <Badge tone={auditActionTone(c.getValue())}>{auditActionLabel(c.getValue())}</Badge>,
         }),
         col.accessor('created_at', {
-          header: 'Time',
+          header: t('audit.time'),
           cell: (c) => <span className="num whitespace-nowrap text-ink-2">{fmtDateTime(c.getValue())}</span>,
         }),
-        col.display({ id: 'actor', header: 'Actor', cell: ({ row: { original: e } }) => <Actor e={e} /> }),
+        col.display({ id: 'actor', header: t('audit.actor'), cell: ({ row: { original: e } }) => <Actor e={e} /> }),
         col.display({
           id: 'target',
-          header: 'Target',
+          header: t('audit.target'),
           cell: ({ row: { original: e } }) => {
             const target = auditTarget(e)
             return (
@@ -95,7 +97,7 @@ export function AuditLog() {
           },
         }),
       ]),
-    [open, toggle],
+    [open, toggle, t],
   )
 
   // Load the next page when the end of the list scrolls into view.
@@ -115,7 +117,7 @@ export function AuditLog() {
     return (
       <>
         <Card>
-          <EmptyState icon={<History />} title="Only admins and owners can see the audit log" />
+          <EmptyState icon={<History />} title={t('audit.adminOnly')} />
         </Card>
       </>
     )
@@ -124,14 +126,14 @@ export function AuditLog() {
     <>
       <ListToolbar active={Object.values(filters).filter(Boolean).length} onReset={() => setParams({}, { replace: true })}>
         <ActorSelect value={filters.actor} onChange={(v) => setFilter('actor', v)} />
-        <Select aria-label="Action" value={filters.action} onChange={(e) => setFilter('action', e.target.value)} className="max-w-56">
-          <option value="">All actions</option>
+        <Select aria-label={t('audit.actionLabel')} value={filters.action} onChange={(e) => setFilter('action', e.target.value)} className="max-w-56">
+          <option value="">{t('audit.allActions')}</option>
           {auditGroups.map((g) => (
-            <optgroup key={g.type} label={g.label}>
-              <option value={`${g.type}.`}>All {g.label.toLowerCase()}</option>
-              {Object.entries(g.actions).map(([a, label]) => (
+            <optgroup key={g.type} label={auditGroupLabel(g.type)}>
+              <option value={`${g.type}.`}>{auditGroupLabel(g.type, true)}</option>
+              {g.actions.map((a) => (
                 <option key={a} value={a}>
-                  {label}
+                  {auditActionLabel(a)}
                 </option>
               ))}
             </optgroup>
@@ -140,7 +142,7 @@ export function AuditLog() {
         <div className="flex items-center gap-1.5">
           <Input
             type="date"
-            aria-label="From"
+            aria-label={t('audit.from')}
             value={filters.from}
             max={filters.to || undefined}
             onChange={(e) => setFilter('from', e.target.value)}
@@ -151,7 +153,7 @@ export function AuditLog() {
           </span>
           <Input
             type="date"
-            aria-label="To"
+            aria-label={t('audit.to')}
             value={filters.to}
             min={filters.from || undefined}
             onChange={(e) => setFilter('to', e.target.value)}
@@ -160,7 +162,7 @@ export function AuditLog() {
         </div>
         {filtered && (
           <Button variant="ghost" onClick={() => setParams({}, { replace: true })}>
-            Clear filters
+            {t('audit.clearFilters')}
           </Button>
         )}
       </ListToolbar>
@@ -172,13 +174,13 @@ export function AuditLog() {
             <ErrorBox error={log.error} />
           </div>
         ) : events.length === 0 ? (
-          <EmptyState icon={<History />} title={filtered ? 'No matching events' : 'No events yet'}>
-            {!filtered && 'Changes to domains, sources, members and settings will show here.'}
+          <EmptyState icon={<History />} title={filtered ? t('audit.noMatch') : t('audit.empty')}>
+            {!filtered && t('audit.emptyHelp')}
           </EmptyState>
         ) : (
           <>
             <DataTable
-              label="Audit log"
+              label={t('settings.tabs.audit')}
               columns={columns}
               data={events}
               rowKey={(e) => String(e.id)}
@@ -189,12 +191,10 @@ export function AuditLog() {
             <div ref={sentinel} className="flex justify-center px-4 py-3">
               {log.hasNextPage ? (
                 <Button size="sm" loading={log.isFetchingNextPage} onClick={() => void log.fetchNextPage()}>
-                  Load more
+                  {t('audit.loadMore')}
                 </Button>
               ) : (
-                <span className="text-xs text-ink-3">
-                  {events.length === 1 ? '1 event' : `${events.length} events`}
-                </span>
+                <span className="text-xs text-ink-3">{t('audit.events', { count: events.length })}</span>
               )}
             </div>
             {nextPageError && (
@@ -211,19 +211,20 @@ export function AuditLog() {
 
 /** ActorSelect lists the members and API tokens, and keeps a selected actor that is no longer either. */
 function ActorSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { t } = useTranslation()
   const { orgId, base } = useOrg()
   const members = useQuery({
     queryKey: ['members', orgId],
     queryFn: () => api.get<{ members: Member[]; invitations: Invitation[] }>(`${base}/members`),
   })
   const tokens = useQuery({ queryKey: ['api-tokens', orgId], queryFn: () => api.get<APIToken[]>(`${base}/api-tokens`) })
-  const known = [...(members.data?.members ?? []).map((m) => m.user_id), ...(tokens.data ?? []).map((t) => t.id)]
+  const known = [...(members.data?.members ?? []).map((m) => m.user_id), ...(tokens.data ?? []).map((tok) => tok.id)]
   return (
-    <Select aria-label="Actor" value={value} onChange={(e) => onChange(e.target.value)} className="max-w-56">
-      <option value="">Everyone</option>
-      {value && !known.includes(value) && <option value={value}>Selected actor</option>}
+    <Select aria-label={t('audit.actor')} value={value} onChange={(e) => onChange(e.target.value)} className="max-w-56">
+      <option value="">{t('audit.everyone')}</option>
+      {value && !known.includes(value) && <option value={value}>{t('audit.selectedActor')}</option>}
       {members.data && members.data.members.length > 0 && (
-        <optgroup label="Members">
+        <optgroup label={t('settings.tabs.members')}>
           {members.data.members.map((m) => (
             <option key={m.user_id} value={m.user_id}>
               {m.email || m.name}
@@ -232,10 +233,10 @@ function ActorSelect({ value, onChange }: { value: string; onChange: (v: string)
         </optgroup>
       )}
       {tokens.data && tokens.data.length > 0 && (
-        <optgroup label="API tokens">
-          {tokens.data.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
+        <optgroup label={t('tokens.title')}>
+          {tokens.data.map((tok) => (
+            <option key={tok.id} value={tok.id}>
+              {tok.name}
             </option>
           ))}
         </optgroup>
@@ -245,25 +246,27 @@ function ActorSelect({ value, onChange }: { value: string; onChange: (v: string)
 }
 
 function Actor({ e }: { e: AuditEvent }) {
+  const { t } = useTranslation()
   const isToken = e.actor_token_id !== null
   const ActorIcon = isToken ? KeyRound : User
   return (
-    <span className="flex min-w-0 items-center gap-1.5" title={isToken ? 'API token' : 'User'}>
-      <ActorIcon className="size-3.5 shrink-0 text-ink-3" aria-label={isToken ? 'API token' : 'User'} />
-      <span className="truncate">{e.actor_name || 'Unknown'}</span>
+    <span className="flex min-w-0 items-center gap-1.5" title={isToken ? t('audit.apiToken') : t('audit.user')}>
+      <ActorIcon className="size-3.5 shrink-0 text-ink-3" aria-label={isToken ? t('audit.apiToken') : t('audit.user')} />
+      <span className="truncate">{e.actor_name || t('alertsPage.ev.unknown')}</span>
     </span>
   )
 }
 
 function EventDetails({ e }: { e: AuditEvent }) {
+  const { t } = useTranslation()
   const isToken = e.actor_token_id !== null
   return (
     <div className="text-left">
       <dl className="mb-2 flex flex-wrap gap-x-6 gap-y-1 text-xs">
-        <Detail label="Action" value={e.action} />
-        <Detail label="Target" value={e.target_id ? `${e.target_type} ${e.target_id}` : e.target_type} />
-        <Detail label={isToken ? 'Token ID' : 'User ID'} value={e.actor_token_id ?? e.actor_user_id ?? '–'} />
-        <Detail label="IP" value={e.ip ?? '–'} />
+        <Detail label={t('audit.actionLabel')} value={e.action} />
+        <Detail label={t('audit.target')} value={e.target_id ? `${e.target_type} ${e.target_id}` : e.target_type} />
+        <Detail label={isToken ? t('audit.tokenId') : t('audit.userId')} value={e.actor_token_id ?? e.actor_user_id ?? '–'} />
+        <Detail label={'IP'} value={e.ip ?? '–'} />
       </dl>
       {Object.keys(e.details).length > 0 && (
         <pre className="max-h-80 overflow-auto rounded-md bg-surface p-3 font-mono text-xs break-all whitespace-pre-wrap">
