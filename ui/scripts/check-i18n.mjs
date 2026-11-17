@@ -4,7 +4,8 @@
 // - other catalogs miss no English key and add none (warning), and English has no unused key (warning);
 // - the translated files show no English literal (error): JSX text, visible attributes and sentences in
 //   strings. A line ending with `// i18n-ignore` is skipped, for text that is not language, like a DNS record.
-// Keys are found in t('…'), tr('…'), i18n.t('…'), msg('…') and i18nKey="…".
+// Keys are found in t('…'), tr('…'), i18n.t('…'), msg('…') and i18nKey="…"; t(`group.${code}`) uses every key of
+// the group, for texts picked by a code from the API.
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { IntlMessageFormat } from 'intl-messageformat'
@@ -33,18 +34,25 @@ const files = (dir) =>
 
 const en = catalog('en')
 const used = new Map()
+const groups = new Set()
+const groupPattern = /\b(?:t|tr|i18n\.t|i18n\.exists)\(\s*`([\w.]+)\.\$\{/g
 const keyPattern = /\b(?:t|tr|i18n\.t|msg)\(\s*['"]([\w.]+)['"]|i18nKey=["']([\w.]+)["']/g
 for (const file of files(src)) {
   for (const m of readFileSync(file, 'utf8').matchAll(keyPattern)) {
     const key = m[1] ?? m[2]
     if (!used.has(key)) used.set(key, file)
   }
+  for (const m of readFileSync(file, 'utf8').matchAll(groupPattern)) groups.add(m[1])
+  // Keys picked by a condition, as in t(ok ? 'a.ok' : 'a.failed').
+  for (const m of readFileSync(file, 'utf8').matchAll(/'([\w]+(?:\.[\w]+)+)'/g)) {
+    if (en.has(m[1]) && !used.has(m[1])) used.set(m[1], file)
+  }
 }
 for (const [key, file] of used) {
   if (!en.has(key)) report('error', `"${key}" is used but missing from the English catalog`, file)
 }
 for (const key of en.keys()) {
-  if (!used.has(key)) report('warning', `"${key}" is in the English catalog but not used`)
+  if (!used.has(key) && ![...groups].some((g) => key.startsWith(`${g}.`))) report('warning', `"${key}" is in the English catalog but not used`)
 }
 
 for (const lang of readdirSync(locales).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5))) {
@@ -65,15 +73,20 @@ for (const lang of readdirSync(locales).filter((f) => f.endsWith('.json')).map((
 // The files moved to the catalog, checked for English literals. Grows until it covers src.
 const translated = [
   'App.tsx',
-  'main.tsx',
   'components/CommandPalette.tsx',
   'components/CopyButton.tsx',
-  'components/FailureBreakdown.tsx',
+  'components/DNSCards.tsx',
   'components/DataTable.tsx',
+  'components/FailureBreakdown.tsx',
   'components/Filters.tsx',
+  'components/Findings.tsx',
   'components/Layout.tsx',
+  'components/PolicyTag.tsx',
   'components/RatesPanel.tsx',
   'components/RawModal.tsx',
+  'components/RolloutCard.tsx',
+  'components/SPFTree.tsx',
+  'components/SenderStatus.tsx',
   'components/Sidebar.tsx',
   'components/StatsCharts.tsx',
   'components/TLSCard.tsx',
@@ -81,19 +94,32 @@ const translated = [
   'components/ui/dialog.tsx',
   'components/ui/index.tsx',
   'components/ui/sheet.tsx',
+  'lib/alerts.ts',
+  'lib/attention.ts',
+  'lib/domains.ts',
   'lib/errors.ts',
+  'lib/export.ts',
+  'lib/failures.ts',
   'lib/filters.ts',
   'lib/forensic.ts',
   'lib/format.ts',
   'lib/nav.ts',
   'lib/rates.ts',
   'lib/roles.ts',
+  'lib/senders.ts',
+  'lib/sources.ts',
   'lib/tls.ts',
+  'main.tsx',
+  'pages/Alerts.tsx',
   'pages/Dashboard.tsx',
+  'pages/DomainDetail.tsx',
+  'pages/Domains.tsx',
   'pages/Forensic.tsx',
   'pages/ForensicDetail.tsx',
   'pages/ReportDetail.tsx',
   'pages/Reports.tsx',
+  'pages/Senders.tsx',
+  'pages/Sources.tsx',
   'pages/TLS.tsx',
   'pages/TLSReportDetail.tsx',
 ]

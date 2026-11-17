@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import { ShieldCheck } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 import { brandLogo } from '../lib/brands'
 import { senderState, senderStateLabel, senderStateTone } from '../lib/senders'
@@ -9,15 +10,16 @@ import { Badge } from './ui'
 /** SenderStatus is a sender's one status: passing, or the main cause of its failing mail. */
 export function SenderStatus({ s }: { s: Sender }) {
   const state = senderState(s)
-  return <Badge tone={senderStateTone[state]}>{senderStateLabel[state]}</Badge>
+  return <Badge tone={senderStateTone[state]}>{senderStateLabel(state)}</Badge>
 }
 
 /** ApprovedChip marks an approved sender, apart from its status. */
 export function ApprovedChip({ partly }: { partly?: boolean }) {
+  const { t } = useTranslation()
   return (
     <span className="inline-flex h-5.5 items-center gap-1 rounded-full border border-line-strong px-2 text-xs font-medium whitespace-nowrap text-ink-2">
       <ShieldCheck className="size-3.5" aria-hidden />
-      {partly ? 'Partly approved' : 'Approved'}
+      {partly ? t('senders.partlyApproved') : t('senders.approved')}
     </span>
   )
 }

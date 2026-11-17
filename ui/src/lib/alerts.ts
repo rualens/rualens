@@ -4,7 +4,8 @@ import type { Tone } from '../components/ui'
 import { api } from './api'
 import { useOrg } from './hooks'
 import { orgPath } from './nav'
-import { fmtDate, fmtDateTime, fmtNumber } from './format'
+import { fmtDate, fmtDateTime, fmtRate } from './format'
+import i18n, { msg, type MessageKey } from './i18n'
 import type {
   Alert,
   DNSChangeDetails,
@@ -17,33 +18,38 @@ import type {
   TLSFailureDetails,
 } from './types'
 
-/** Human names of the alert types, in display order. */
-export const alertTypes: Record<string, string> = {
-  new_failing_sender: 'New failing sender',
-  pass_rate_drop: 'Pass rate drop',
-  missing_reports: 'Missing reports',
-  source_failure: 'Source failure',
-  dns_change: 'DNS record change',
-  rollout_ready: 'Ready for the next policy step',
-  tls_failures: 'TLS failures',
+/** The names of the alert types, in display order. */
+const typeLabels: Record<string, MessageKey> = {
+  new_failing_sender: msg('alerts.type.new_failing_sender'),
+  pass_rate_drop: msg('alerts.type.pass_rate_drop'),
+  missing_reports: msg('alerts.type.missing_reports'),
+  source_failure: msg('alerts.type.source_failure'),
+  dns_change: msg('alerts.type.dns_change'),
+  rollout_ready: msg('alerts.type.rollout_ready'),
+  tls_failures: msg('alerts.type.tls_failures'),
 }
 
-export const alertTypeLabel = (type: string) => alertTypes[type] ?? type
+/** The alert types, in display order. */
+export const alertTypes = Object.keys(typeLabels)
+
+export const alertTypeLabel = (type: string) => (typeLabels[type] ? i18n.t(typeLabels[type]) : type)
 
 /** What each alert type watches, for the rule settings. */
-export const alertDescriptions: Record<string, string> = {
-  new_failing_sender: 'An IP not seen recently sends mail failing DMARC on the last complete day.',
-  pass_rate_drop: "A domain's DMARC pass rate on the last complete day falls below its rate over the previous 7 days.",
-  missing_reports: 'A domain that received aggregate reports stops receiving them.',
-  source_failure: 'A report source keeps failing, e.g. because of expired credentials.',
-  dns_change: 'The DMARC or SPF record of a domain changes, appears or disappears.',
-  rollout_ready: 'A domain meets the criteria for the next step of its DMARC policy rollout.',
-  tls_failures: 'Too many senders could not deliver mail to a domain over TLS on the last complete day, according to TLS reports.',
+const descriptions: Record<string, MessageKey> = {
+  new_failing_sender: msg('alerts.typeHelp.new_failing_sender'),
+  pass_rate_drop: msg('alerts.typeHelp.pass_rate_drop'),
+  missing_reports: msg('alerts.typeHelp.missing_reports'),
+  source_failure: msg('alerts.typeHelp.source_failure'),
+  dns_change: msg('alerts.typeHelp.dns_change'),
+  rollout_ready: msg('alerts.typeHelp.rollout_ready'),
+  tls_failures: msg('alerts.typeHelp.tls_failures'),
 }
+
+export const alertDescription = (type: string) => (descriptions[type] ? i18n.t(descriptions[type]) : '')
 
 export interface AlertParam {
   key: string
-  label: string
+  label: MessageKey
   min: number
   max: number
 }
@@ -51,20 +57,20 @@ export interface AlertParam {
 /** Thresholds of each alert type, matching the params the API validates. */
 export const alertParams: Record<string, AlertParam[]> = {
   new_failing_sender: [
-    { key: 'min_messages', label: 'Minimum failing messages in a day', min: 1, max: 1_000_000 },
-    { key: 'lookback_days', label: 'Days an IP counts as known', min: 1, max: 365 },
+    { key: 'min_messages', label: msg('alerts.param.minFailing'), min: 1, max: 1_000_000 },
+    { key: 'lookback_days', label: msg('alerts.param.lookbackDays'), min: 1, max: 365 },
   ],
   pass_rate_drop: [
-    { key: 'drop_points', label: 'Minimum drop (percentage points)', min: 1, max: 100 },
-    { key: 'min_messages', label: 'Minimum messages in the day and the week before', min: 1, max: 100_000_000 },
+    { key: 'drop_points', label: msg('alerts.param.dropPoints'), min: 1, max: 100 },
+    { key: 'min_messages', label: msg('alerts.param.minMessages'), min: 1, max: 100_000_000 },
   ],
-  missing_reports: [{ key: 'days', label: 'Days without reports', min: 1, max: 90 }],
-  source_failure: [{ key: 'hours', label: 'Hours without a successful fetch', min: 1, max: 720 }],
-  dns_change: [{ key: 'hours', label: 'Hours an alert stays open after a change', min: 1, max: 168 }],
+  missing_reports: [{ key: 'days', label: msg('alerts.param.days'), min: 1, max: 90 }],
+  source_failure: [{ key: 'hours', label: msg('alerts.param.sourceHours'), min: 1, max: 720 }],
+  dns_change: [{ key: 'hours', label: msg('alerts.param.dnsHours'), min: 1, max: 168 }],
   rollout_ready: [],
   tls_failures: [
-    { key: 'failure_percent', label: 'Failed sessions (percent)', min: 1, max: 100 },
-    { key: 'min_sessions', label: 'Minimum sessions in the day', min: 1, max: 100_000_000 },
+    { key: 'failure_percent', label: msg('alerts.param.failurePercent'), min: 1, max: 100 },
+    { key: 'min_sessions', label: msg('alerts.param.minSessions'), min: 1, max: 100_000_000 },
   ],
 }
 
@@ -89,45 +95,104 @@ export function alertObject(a: Alert): string {
   return d.domain ?? d.domains?.join(', ') ?? ''
 }
 
-const pct = (n: number) => `${n.toFixed(1)}%`
+const pct = (n: number) => fmtRate(n)
 const day = (s: string) => fmtDate(`${s}T12:00:00Z`)
-const plural = (n: number, one: string, many = `${one}s`) => `${fmtNumber(n)} ${n === 1 ? one : many}`
+
+/** alertSummary is an alert's one-line title in the UI language, from its details; the API's English one is the fallback. */
+export function alertSummary(a: Alert): string {
+  switch (a.type) {
+    case 'new_failing_sender': {
+      const d = alertDetails<NewSenderDetails>(a)
+      return i18n.t('alerts.summary.newSender', { host: d.ptr || d.ip, domains: d.domains.join(', '), count: d.messages, day: day(d.day) })
+    }
+    case 'pass_rate_drop': {
+      const d = alertDetails<PassRateDropDetails>(a)
+      return i18n.t('alerts.summary.passRateDrop', { domain: d.domain, from: pct(d.baseline_rate), to: pct(d.pass_rate), day: day(d.day) })
+    }
+    case 'missing_reports': {
+      const d = alertDetails<MissingReportsDetails>(a)
+      return i18n.t('alerts.summary.missingReports', { domain: d.domain, date: fmtDate(d.last_report_end) })
+    }
+    case 'source_failure': {
+      const d = alertDetails<SourceFailureDetails>(a)
+      return d.last_success_at
+        ? i18n.t('alerts.summary.sourceFailure', { name: d.name, date: fmtDate(d.last_success_at) })
+        : i18n.t('alerts.summary.sourceNever', { name: d.name })
+    }
+    case 'dns_change': {
+      const d = alertDetails<DNSChangeDetails>(a)
+      const p = { type: d.record_type.toUpperCase(), domain: d.domain }
+      if (!d.previous.length) return i18n.t('alerts.summary.dnsPublished', p)
+      if (!d.current.length) return i18n.t('alerts.summary.dnsRemoved', p)
+      return i18n.t('alerts.summary.dnsChanged', p)
+    }
+    case 'rollout_ready': {
+      const d = alertDetails<RolloutReadyDetails>(a)
+      return i18n.t('alerts.summary.rolloutReady', { domain: d.domain, policy: d.next.policy, pct: d.next.pct })
+    }
+    case 'tls_failures': {
+      const d = alertDetails<TLSFailureDetails>(a)
+      return i18n.t('alerts.summary.tlsFailures', { rate: pct(d.failure_rate), domain: d.domain, day: day(d.day) })
+    }
+  }
+  return a.summary
+}
 
 /** alertStory says in a sentence what happened, from the alert's details. */
 export function alertStory(a: Alert): string {
   switch (a.type) {
     case 'new_failing_sender': {
       const d = alertDetails<NewSenderDetails>(a)
-      return `A server not seen recently, ${d.ip}${d.ptr ? ` (${d.ptr})` : ''}, sent ${plural(d.messages, 'message')} as ${d.domains.join(', ')} on ${day(d.day)}, and all of them failed DMARC.`
+      return i18n.t('alerts.story.newSender', {
+        server: d.ptr ? `${d.ip} (${d.ptr})` : d.ip,
+        count: d.messages,
+        domains: d.domains.join(', '),
+        day: day(d.day),
+      })
     }
     case 'pass_rate_drop': {
       const d = alertDetails<PassRateDropDetails>(a)
-      return `On ${day(d.day)}, ${pct(d.pass_rate)} of the mail of ${d.domain} passed DMARC, ${(d.baseline_rate - d.pass_rate).toFixed(1)} points below its rate over the previous 7 days.`
+      return i18n.t('alerts.story.passRateDrop', {
+        day: day(d.day),
+        rate: pct(d.pass_rate),
+        domain: d.domain,
+        points: Math.round((d.baseline_rate - d.pass_rate) * 10) / 10,
+      })
     }
     case 'missing_reports': {
       const d = alertDetails<MissingReportsDetails>(a)
-      return `The latest aggregate report for ${d.domain} covers mail up to ${fmtDate(d.last_report_end)}. Receivers send one a day while the domain sends mail and its DMARC record has a rua address.`
+      return i18n.t('alerts.story.missingReports', { domain: d.domain, date: fmtDate(d.last_report_end) })
     }
     case 'source_failure': {
       const d = alertDetails<SourceFailureDetails>(a)
       return d.last_success_at
-        ? `The source ${d.name} has not fetched reports since ${fmtDateTime(d.last_success_at)}: every check since failed.`
-        : `The source ${d.name} has never fetched reports: every check failed.`
+        ? i18n.t('alerts.story.sourceFailure', { name: d.name, date: fmtDateTime(d.last_success_at) })
+        : i18n.t('alerts.story.sourceNever', { name: d.name })
     }
     case 'dns_change': {
       const d = alertDetails<DNSChangeDetails>(a)
-      const what = `The ${d.record_type.toUpperCase()} record${d.name ? ` ${d.name}` : ''} of ${d.domain}`
-      if (!d.previous.length) return `${what} was published.`
-      if (!d.current.length) return `${what} was removed.`
-      return `${what} changed.`
+      const record = d.name
+        ? i18n.t('alerts.story.dnsRecordNamed', { type: d.record_type.toUpperCase(), name: d.name, domain: d.domain })
+        : i18n.t('alerts.story.dnsRecord', { type: d.record_type.toUpperCase(), domain: d.domain })
+      if (!d.previous.length) return i18n.t('alerts.story.dnsPublished', { record })
+      if (!d.current.length) return i18n.t('alerts.story.dnsRemoved', { record })
+      return i18n.t('alerts.story.dnsChanged', { record })
     }
     case 'rollout_ready': {
       const d = alertDetails<RolloutReadyDetails>(a)
-      return `${d.domain} meets the criteria for the next step of its DMARC policy rollout: p=${d.next.policy}${d.next.pct < 100 ? ` on ${d.next.pct}% of the mail` : ''}.`
+      return d.next.pct < 100
+        ? i18n.t('alerts.story.rolloutReadyPct', { domain: d.domain, policy: d.next.policy, pct: d.next.pct })
+        : i18n.t('alerts.story.rolloutReady', { domain: d.domain, policy: d.next.policy })
     }
     case 'tls_failures': {
       const d = alertDetails<TLSFailureDetails>(a)
-      return `On ${day(d.day)}, ${plural(d.failed, 'TLS session')} of ${fmtNumber(d.sessions)} to ${d.domain} failed (${pct(d.failure_rate)}), so those senders could not deliver mail over TLS.`
+      return i18n.t('alerts.story.tlsFailures', {
+        day: day(d.day),
+        count: d.failed,
+        sessions: d.sessions,
+        domain: d.domain,
+        rate: pct(d.failure_rate),
+      })
     }
   }
   return a.summary
@@ -140,23 +205,23 @@ export function alertTarget(orgId: string, a: Alert): { label: string; to: strin
       const d = alertDetails<NewSenderDetails>(a)
       const range = `from=${d.day}&to=${d.day}`
       return d.sender_key
-        ? { label: 'Open sender', to: `${orgPath(orgId, 'senders')}?${range}&sender=${encodeURIComponent(d.sender_key)}` }
-        : { label: 'Find sender', to: `${orgPath(orgId, 'senders')}?${range}&q=${encodeURIComponent(d.ip)}` }
+        ? { label: i18n.t('alerts.target.sender'), to: `${orgPath(orgId, 'senders')}?${range}&sender=${encodeURIComponent(d.sender_key)}` }
+        : { label: i18n.t('alerts.target.findSender'), to: `${orgPath(orgId, 'senders')}?${range}&q=${encodeURIComponent(d.ip)}` }
     }
     case 'source_failure':
-      return { label: 'Open source', to: `${orgPath(orgId, 'sources')}?edit=${alertDetails<SourceFailureDetails>(a).source_id}` }
+      return { label: i18n.t('alerts.target.source'), to: `${orgPath(orgId, 'sources')}?edit=${alertDetails<SourceFailureDetails>(a).source_id}` }
     case 'dns_change':
-      return { label: 'Open DNS history', to: `${orgPath(orgId, `domains/${alertDetails<DNSChangeDetails>(a).domain_id}`)}?tab=history` }
+      return { label: i18n.t('alerts.target.dnsHistory'), to: `${orgPath(orgId, `domains/${alertDetails<DNSChangeDetails>(a).domain_id}`)}?tab=history` }
     case 'tls_failures': {
       const d = alertDetails<TLSFailureDetails>(a)
-      return { label: 'Open TLS reports', to: `${orgPath(orgId, 'tls')}?from=${d.day}&to=${d.day}&domain=${d.domain_id}` }
+      return { label: i18n.t('alerts.target.tls'), to: `${orgPath(orgId, 'tls')}?from=${d.day}&to=${d.day}&domain=${d.domain_id}` }
     }
     case 'pass_rate_drop':
     case 'missing_reports':
     case 'rollout_ready':
-      return { label: 'Open domain', to: orgPath(orgId, `domains/${(a.details as { domain_id: string }).domain_id}`) }
+      return { label: i18n.t('dashboard.openDomain'), to: orgPath(orgId, `domains/${(a.details as { domain_id: string }).domain_id}`) }
   }
-  return { label: 'Open alerts', to: orgPath(orgId, 'alerts') }
+  return { label: i18n.t('alerts.target.alerts'), to: orgPath(orgId, 'alerts') }
 }
 
 /** useOpenAlertCount returns the number of open alerts, refreshed every few minutes. */

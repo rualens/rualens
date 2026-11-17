@@ -2,16 +2,24 @@ import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ArrowRight, Check, CheckCircle2 } from 'lucide-react'
 import { Link } from 'react-router'
+import { useTranslation } from 'react-i18next'
 
 import { api } from '../lib/api'
+import { blockerMessage } from '../lib/findings'
 import { fmtDate, fmtNumber, fmtPercent } from '../lib/format'
 import { useOrg } from '../lib/hooks'
+import i18n from '../lib/i18n'
 import type { RolloutStatus, RolloutStep } from '../lib/types'
 import { SuggestedRecord } from './CopyButton'
 import { Badge, Card, CardHeader, ErrorBox, Spinner } from './ui'
 
-const stepLabel = (s: RolloutStep) =>
-  s.policy === 'none' ? 'Monitor' : s.policy === 'reject' ? 'Reject' : `Quarantine ${s.pct}%`
+/** stepLabel names a rollout step; inline, it is the form used within a sentence. */
+const stepLabel = (s: RolloutStep, inline = false) =>
+  s.policy === 'none'
+    ? i18n.t(inline ? 'rollout.step.monitorInline' : 'rollout.step.monitor')
+    : s.policy === 'reject'
+      ? i18n.t(inline ? 'rollout.step.rejectInline' : 'rollout.step.reject')
+      : i18n.t(inline ? 'rollout.step.quarantineInline' : 'rollout.step.quarantine', { pct: s.pct })
 
 const stepRecord = (s: RolloutStep) => `p=${s.policy}${s.pct < 100 ? `; pct=${s.pct}` : ''}`
 
@@ -21,9 +29,9 @@ function blockerLink(code: string, orgId: string, domainId: string): { to: strin
     case 'approved_failing':
     case 'unapproved_failures':
     case 'no_approved_senders':
-      return { to: `/o/${orgId}/senders?domain=${domainId}&days=30`, label: 'Senders' }
+      return { to: `/o/${orgId}/senders?domain=${domainId}&days=30`, label: i18n.t('nav.senders') }
     case 'no_reports':
-      return { to: `/o/${orgId}/sources`, label: 'Sources' }
+      return { to: `/o/${orgId}/sources`, label: i18n.t('nav.sources') }
   }
   return null
 }
@@ -34,6 +42,7 @@ function blockerLink(code: string, orgId: string, domainId: string): { to: strin
  * next record is already published but not yet picked up by the periodic check.
  */
 export function RolloutCard({ domainId, liveRecords }: { domainId: string; liveRecords?: string[] }) {
+  const { t } = useTranslation()
   const { orgId, base } = useOrg()
   const q = useQuery({
     queryKey: ['rollout', orgId, domainId],
@@ -42,8 +51,8 @@ export function RolloutCard({ domainId, liveRecords }: { domainId: string; liveR
   return (
     <Card>
       <CardHeader
-        title="Policy rollout"
-        description="Move from monitoring to rejecting spoofed mail in safe steps, with subdomains following"
+        title={t('rollout.title')}
+        description={t('rollout.description')}
         actions={q.data && <Status st={q.data} />}
       />
       {q.isPending ? (
@@ -60,20 +69,29 @@ export function RolloutCard({ domainId, liveRecords }: { domainId: string; liveR
 }
 
 function Status({ st }: { st: RolloutStatus }) {
-  if (st.done) return <Badge tone="good">Complete</Badge>
-  if (st.ready) return <Badge tone="good">Ready for the next step</Badge>
-  return <Badge tone="warning">Not ready yet</Badge>
+  const { t } = useTranslation()
+  if (st.done) return <Badge tone="good">{t('rollout.complete')}</Badge>
+  if (st.ready) return <Badge tone="good">{t('rollout.ready')}</Badge>
+  return <Badge tone="warning">{t('rollout.notReady')}</Badge>
 }
 
 function RolloutBody({ st, domainId, liveRecords }: { st: RolloutStatus; domainId: string; liveRecords?: string[] }) {
+  const { t } = useTranslation()
   const { orgId } = useOrg()
   const published = !!st.next_record && liveRecords?.length === 1 && liveRecords[0] === st.next_record.value
   return (
     <div className="space-y-5 p-4">
-      <ol className="grid gap-2 sm:grid-cols-5" aria-label="Rollout steps">
+      <ol className="grid gap-2 sm:grid-cols-5" aria-label={t('rollout.steps')}>
         {st.steps.map((s, i) => {
           const state = i < st.step || (i === st.step && st.done) ? 'done' : i === st.step ? 'current' : 'todo'
-          const when = state === 'done' ? 'Done' : state === 'current' ? 'Current' : i === st.step + 1 ? 'Next' : 'Later'
+          const when =
+            state === 'done'
+              ? t('rollout.when.done')
+              : state === 'current'
+                ? t('rollout.when.current')
+                : i === st.step + 1
+                  ? t('rollout.when.next')
+                  : t('rollout.when.later')
           return (
             <li
               key={i}
@@ -91,7 +109,7 @@ function RolloutBody({ st, domainId, liveRecords }: { st: RolloutStatus; domainI
                   state === 'todo' && 'border border-line text-ink-3',
                 )}
               >
-                {state === 'done' ? <Check className="size-3.5" aria-label="Done" /> : i + 1}
+                {state === 'done' ? <Check className="size-3.5" aria-label={t('rollout.when.done')} /> : i + 1}
               </span>
               <span className="min-w-0">
                 <span className={clsx('block text-sm', state === 'current' ? 'font-semibold' : 'text-ink-2')}>
@@ -107,33 +125,30 @@ function RolloutBody({ st, domainId, liveRecords }: { st: RolloutStatus; domainI
 
       {st.step >= 0 && st.since && (
         <p className="text-sm text-ink-2">
-          {st.done ? 'Rejecting failing mail' : `At ${stepLabel(st.steps[st.step]).toLowerCase()}`} for{' '}
-          <span className="tabular font-medium text-ink">
-            {st.days_at_step} {st.days_at_step === 1 ? 'day' : 'days'}
-          </span>
-          , since {fmtDate(st.since)}.
+          {st.done
+            ? t('rollout.rejectingFor', { count: st.days_at_step, since: fmtDate(st.since) })
+            : t('rollout.atStepFor', { step: stepLabel(st.steps[st.step], true), count: st.days_at_step, since: fmtDate(st.since) })}
         </p>
       )}
 
       {st.done ? (
         <p className="flex items-start gap-2 text-sm text-ink-2">
           <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-good" aria-hidden />
-          Receivers reject mail failing DMARC for this domain. Keep watching new senders and failures, so legitimate mail
-          keeps passing.
+          {t('rollout.doneHelp')}
         </p>
       ) : (
         st.step >= 0 && (
           <dl className="grid gap-3 sm:grid-cols-3">
-            <Metric label="Messages, last 30 days" value={fmtNumber(st.messages)} />
+            <Metric label={t('rollout.messages')} value={fmtNumber(st.messages)} />
             <Metric
-              label="Approved senders passing"
+              label={t('rollout.approvedPassing')}
               value={st.approved_messages ? fmtPercent(st.approved_compliant, st.approved_messages) : '–'}
-              hint="at least 98%"
+              hint={t('rollout.approvedPassingHint', { rate: fmtPercent(98, 100, 0) })}
             />
             <Metric
-              label="Unapproved, legitimate-looking failures"
+              label={t('rollout.legitFailures')}
               value={fmtNumber(st.legit_failures)}
-              hint="at most 1% of messages"
+              hint={t('rollout.legitFailuresHint', { rate: fmtPercent(1, 100, 0) })}
             />
           </dl>
         )
@@ -141,14 +156,14 @@ function RolloutBody({ st, domainId, liveRecords }: { st: RolloutStatus; domainI
 
       {st.blockers.length > 0 && (
         <section className="space-y-2">
-          <h3 className="text-sm font-semibold">{st.ready ? 'Notes' : 'Before the next step'}</h3>
+          <h3 className="text-sm font-semibold">{st.ready ? t('rollout.notes') : t('rollout.beforeNext')}</h3>
           <ul className="space-y-2">
             {st.blockers.map((b) => {
               const link = blockerLink(b.code, orgId, domainId)
               return (
                 <li key={b.code} className="flex flex-wrap items-start gap-x-2 gap-y-1 text-sm">
-                  <Badge tone="warning">blocker</Badge>
-                  <span className="min-w-0 flex-1 text-ink-2">{b.message}</span>
+                  <Badge tone="warning">{t('rollout.blocker')}</Badge>
+                  <span className="min-w-0 flex-1 text-ink-2">{blockerMessage(b)}</span>
                   {link && (
                     <Link
                       to={link.to}
@@ -167,16 +182,16 @@ function RolloutBody({ st, domainId, liveRecords }: { st: RolloutStatus; domainI
       {st.next && st.next_record && (
         <section className="space-y-2">
           <h3 className="text-sm font-semibold">
-            {st.step < 0 ? 'Record to publish' : `Next step: ${stepLabel(st.next).toLowerCase()}`}
+            {st.step < 0 ? t('rollout.recordToPublish') : t('rollout.nextStep', { step: stepLabel(st.next, true) })}
           </h3>
           {!st.ready && st.step >= 0 && (
-            <p className="text-xs text-ink-3">Publish it once the points above are resolved.</p>
+            <p className="text-xs text-ink-3">{t('rollout.publishWhenResolved')}</p>
           )}
           <SuggestedRecord type={st.next_record.type} name={st.next_record.name} value={st.next_record.value} />
           {published && (
             <p className="flex items-start gap-2 text-sm text-ink-2">
               <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-good" aria-hidden />
-              DNS already shows this record. The rollout moves to the next step after the next periodic check.
+              {t('rollout.alreadyPublished')}
             </p>
           )}
         </section>

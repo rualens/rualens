@@ -1,10 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ImageOff, KeyRound, Plus, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { api } from '../lib/api'
 import { fmtDate } from '../lib/format'
 import { useOrg } from '../lib/hooks'
+import i18n from '../lib/i18n'
 import type { BIMICheck, DKIMKey, DKIMSelector, DNSFinding, MTASTSCheck } from '../lib/types'
 import { CopyButton } from './CopyButton'
 import { Findings } from './Findings'
@@ -12,21 +14,23 @@ import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, Input, type Tone
 
 /** CheckStatus sums up findings: the worst severity with its count, OK, or not set up when nothing is published. */
 function CheckStatus({ findings, published }: { findings: DNSFinding[]; published: boolean }) {
+  const { t } = useTranslation()
   const errors = findings.filter((f) => f.severity === 'error').length
   const warnings = findings.filter((f) => f.severity === 'warning').length
-  if (errors) return <Badge tone="critical">{errors === 1 ? '1 error' : `${errors} errors`}</Badge>
-  if (warnings) return <Badge tone="warning">{warnings === 1 ? '1 warning' : `${warnings} warnings`}</Badge>
-  if (!published) return <Badge tone="neutral">Not set up</Badge>
-  return <Badge tone="good">OK</Badge>
+  if (errors) return <Badge tone="critical">{t('health.errorCount', { count: errors })}</Badge>
+  if (warnings) return <Badge tone="warning">{t('dnsCards.warningCount', { count: warnings })}</Badge>
+  if (!published) return <Badge tone="neutral">{t('health.notSetUp')}</Badge>
+  return <Badge tone="good">{t('health.ok')}</Badge>
 }
 
 function Record({ name, records, type = 'TXT' }: { name: string; records: string[]; type?: string }) {
+  const { t } = useTranslation()
   return (
     <div className="min-w-0">
       <p className="mb-1 text-xs break-all text-ink-3">
         {type} {name}
       </p>
-      {records.length === 0 && <p className="text-sm text-ink-3">No record published.</p>}
+      {records.length === 0 && <p className="text-sm text-ink-3">{t('domain.noRecord')}</p>}
       {records.map((r) => (
         <RecordValue key={r} value={r} />
       ))}
@@ -57,14 +61,15 @@ function Section({ title, status, children }: { title: string; status?: ReactNod
 }
 
 function keyLabel(k: DKIMKey): string {
-  if (k.records.length === 0) return 'No key'
-  if (k.revoked) return 'Revoked'
-  const type = k.key_type === 'ed25519' ? 'Ed25519' : (k.key_type?.toUpperCase() ?? 'Unknown type')
-  return k.key_bits ? `${type} ${k.key_bits}-bit` : type
+  if (k.records.length === 0) return i18n.t('dnsCards.noKey')
+  if (k.revoked) return i18n.t('dnsCards.revoked')
+  const type = k.key_type === 'ed25519' ? 'Ed25519' : (k.key_type?.toUpperCase() ?? i18n.t('dnsCards.unknownType'))
+  return k.key_bits ? i18n.t('dnsCards.keyBits', { type, bits: k.key_bits }) : type
 }
 
 /** DKIMCard lists the DKIM keys of a domain's selectors; admins add and remove selectors by hand. */
 export function DKIMCard({ domainId, domain, keys }: { domainId: string; domain: string; keys: DKIMKey[] }) {
+  const { t } = useTranslation()
   const { orgId, base, canAdmin } = useOrg()
   const qc = useQueryClient()
   const [selector, setSelector] = useState('')
@@ -83,12 +88,12 @@ export function DKIMCard({ domainId, domain, keys }: { domainId: string; domain:
   return (
     <Card>
       <CardHeader
-        title="DKIM"
-        description="Keys of the selectors seen in reports of the last 90 days and the selectors added by hand"
+        title={'DKIM'}
+        description={t('dnsCards.dkimHelp')}
       />
       {keys.length === 0 ? (
-        <EmptyState icon={<KeyRound className="size-8" />} title="No DKIM selectors yet">
-          Selectors appear once reports show mail signed for {domain}.{canAdmin && ' You can also add the selectors you use.'}
+        <EmptyState icon={<KeyRound className="size-8" />} title={t('dnsCards.noSelectors')}>
+          {t(canAdmin ? 'dnsCards.noSelectorsAdmin' : 'dnsCards.noSelectorsHelp', { domain })}
         </EmptyState>
       ) : (
         <ul className="divide-y divide-line">
@@ -96,16 +101,16 @@ export function DKIMCard({ domainId, domain, keys }: { domainId: string; domain:
             <li key={k.selector} className="space-y-2 px-4 py-3">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="font-mono text-sm font-semibold break-all">{k.selector}</span>
-                <span className="text-xs text-ink-3">{k.source === 'manual' ? 'added by hand' : 'seen in reports'}</span>
+                <span className="text-xs text-ink-3">{k.source === 'manual' ? t('dnsCards.manual') : t('dnsCards.seen')}</span>
                 <span className="text-xs text-ink-2">{keyLabel(k)}</span>
-                {k.testing && <Badge tone="warning">test mode</Badge>}
+                {k.testing && <Badge tone="warning">{t('dnsCards.testMode')}</Badge>}
                 <span className="ml-auto flex items-center gap-2">
                   <CheckStatus findings={k.findings} published />
                   {canAdmin && k.source === 'manual' && (
                     <Button
                       size="sm"
                       variant="ghost"
-                      aria-label={`Remove selector ${k.selector}`}
+                      aria-label={t('dnsCards.removeSelector', { selector: k.selector })}
                       loading={remove.isPending && remove.variables === k.selector}
                       onClick={() => remove.mutate(k.selector)}
                     >
@@ -137,17 +142,17 @@ export function DKIMCard({ domainId, domain, keys }: { domainId: string; domain:
           }}
         >
           <label htmlFor="dkim-selector" className="sr-only">
-            Selector
+            {t('dnsCards.selector')}
           </label>
           <Input
             id="dkim-selector"
             value={selector}
             onChange={(e) => setSelector(e.target.value)}
-            placeholder="Selector, e.g. google or s1"
+            placeholder={t('dnsCards.selectorPlaceholder')}
             className="max-w-64 font-mono"
           />
           <Button type="submit" size="sm" loading={add.isPending} disabled={!selector.trim()}>
-            <Plus className="size-4" /> Add selector
+            <Plus className="size-4" /> {t('dnsCards.addSelector')}
           </Button>
         </form>
       )}
@@ -158,32 +163,33 @@ export function DKIMCard({ domainId, domain, keys }: { domainId: string; domain:
 const modeTone: Record<string, Tone> = { enforce: 'good', testing: 'warning', none: 'neutral' }
 
 function fmtSeconds(s: number): string {
-  if (s >= 86400) return `${Math.round(s / 86400)} ${Math.round(s / 86400) === 1 ? 'day' : 'days'}`
-  if (s >= 3600) return `${Math.round(s / 3600)} h`
-  return `${s} s`
+  if (s >= 86400) return i18n.t('dnsCards.days', { count: Math.round(s / 86400) })
+  if (s >= 3600) return i18n.t('dnsCards.hours', { count: Math.round(s / 3600) })
+  return i18n.t('dnsCards.seconds', { count: s })
 }
 
 /** MTASTSCard shows the MTA-STS record and policy and the TLS-RPT record. */
 export function MTASTSCard({ domain, check: m }: { domain: string; check: MTASTSCheck }) {
+  const { t } = useTranslation()
   return (
     <Card>
       <CardHeader
-        title="MTA-STS and TLS-RPT"
-        description="Require TLS for inbound mail and get reports of TLS failures"
+        title={t('dnsCards.mtasts')}
+        description={t('dnsCards.mtastsHelp')}
         actions={<CheckStatus findings={m.findings} published={m.records.length > 0} />}
       />
       <div className="space-y-5 p-4">
-        <Section title="MTA-STS">
+        <Section title={'MTA-STS'}>
           <Record name={`_mta-sts.${domain}`} records={m.records} />
           {m.policy && (
             <dl className="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-2 text-sm">
-              <dt className="text-ink-3">Mode</dt>
+              <dt className="text-ink-3">{t('dnsCards.mode')}</dt>
               <dd>
-                <Badge tone={modeTone[m.policy.mode] ?? 'critical'}>{m.policy.mode || 'missing'}</Badge>
+                <Badge tone={modeTone[m.policy.mode] ?? 'critical'}>{m.policy.mode || t('dnsCards.missing')}</Badge>
               </dd>
-              <dt className="text-ink-3">Max age</dt>
+              <dt className="text-ink-3">{t('dnsCards.maxAge')}</dt>
               <dd className="tabular">{m.policy.max_age ? fmtSeconds(m.policy.max_age) : '–'}</dd>
-              <dt className="self-start text-ink-3">MX hosts</dt>
+              <dt className="self-start text-ink-3">{t('tlsReport.mxHosts')}</dt>
               <dd className="min-w-0 font-mono text-xs break-all">
                 {m.policy.mx.length ? m.policy.mx.map((mx) => <div key={mx}>{mx}</div>) : '–'}
               </dd>
@@ -191,14 +197,14 @@ export function MTASTSCard({ domain, check: m }: { domain: string; check: MTASTS
           )}
           {m.policy_url && (
             <p className="text-xs break-all text-ink-3">
-              Policy:{' '}
+              {t('dnsCards.policy')}{' '}
               <a href={m.policy_url} target="_blank" rel="noreferrer noopener" className="text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current">
                 {m.policy_url}
               </a>
             </p>
           )}
         </Section>
-        <Section title="TLS-RPT">
+        <Section title={'TLS-RPT'}>
           <Record name={`_smtp._tls.${domain}`} records={m.tls_rpt.records} />
         </Section>
         <Findings findings={m.findings} />
@@ -209,12 +215,13 @@ export function MTASTSCard({ domain, check: m }: { domain: string; check: MTASTS
 
 /** BIMICard shows the BIMI record, a preview of the logo and the certificate. */
 export function BIMICard({ domain, check: b }: { domain: string; check: BIMICheck }) {
+  const { t } = useTranslation()
   const logo = b.logo ? `data:image/svg+xml;base64,${b.logo}` : null
   return (
     <Card>
       <CardHeader
-        title="BIMI"
-        description="Show your logo next to authenticated mail in supporting inboxes"
+        title={'BIMI'}
+        description={t('dnsCards.bimiHelp')}
         actions={<CheckStatus findings={b.findings} published={b.records.length > 0} />}
       />
       <div className="space-y-5 p-4">
@@ -222,17 +229,17 @@ export function BIMICard({ domain, check: b }: { domain: string; check: BIMIChec
         {b.logo_url && (
           <div className="flex items-start gap-4">
             {logo ? (
-              <div className="flex shrink-0 items-end gap-3" aria-label="Logo preview">
-                <img src={logo} alt="BIMI logo" className="size-16 rounded-md border border-line bg-white object-contain" />
+              <div className="flex shrink-0 items-end gap-3" aria-label={t('dnsCards.logoPreview')}>
+                <img src={logo} alt={t('dnsCards.bimiLogo')} className="size-16 rounded-md border border-line bg-white object-contain" />
                 <img src={logo} alt="" className="size-10 rounded-full border border-line bg-white object-contain" />
               </div>
             ) : (
               <div className="grid size-16 shrink-0 place-items-center rounded-md border border-line bg-surface-2 text-ink-3">
-                <ImageOff className="size-6" aria-label="No preview" />
+                <ImageOff className="size-6" aria-label={t('dnsCards.noPreview')} />
               </div>
             )}
             <dl className="min-w-0 space-y-1 text-xs">
-              <dt className="text-ink-3">Logo</dt>
+              <dt className="text-ink-3">{t('dnsCards.logo')}</dt>
               <dd className="break-all">
                 <a href={b.logo_url} target="_blank" rel="noreferrer noopener" className="text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current">
                   {b.logo_url}
@@ -240,13 +247,13 @@ export function BIMICard({ domain, check: b }: { domain: string; check: BIMIChec
               </dd>
               {b.certificate_url && (
                 <>
-                  <dt className="pt-1 text-ink-3">Certificate</dt>
+                  <dt className="pt-1 text-ink-3">{t('dnsCards.certificate')}</dt>
                   <dd className="break-all">
                     <a href={b.certificate_url} target="_blank" rel="noreferrer noopener" className="text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current">
                       {b.certificate_url}
                     </a>
                     {b.certificate_expires && (
-                      <span className="block text-ink-3">Expires {fmtDate(b.certificate_expires)}</span>
+                      <span className="block text-ink-3">{t('dnsCards.expires', { date: fmtDate(b.certificate_expires) })}</span>
                     )}
                   </dd>
                 </>

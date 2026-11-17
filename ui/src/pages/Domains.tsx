@@ -3,6 +3,7 @@ import { ArrowRight, Globe, MoreHorizontal, Plus, Send, Trash2 } from 'lucide-re
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
+import { useTranslation } from 'react-i18next'
 
 import { DataTable, ListToolbar, SearchInput } from '../components/DataTable'
 import { PolicyTag } from '../components/PolicyTag'
@@ -12,6 +13,7 @@ import { api } from '../lib/api'
 import { dailyPassRates, domainStatus, parentDomain } from '../lib/domains'
 import { fmtNumber, fmtPercent, fmtRelative, meterTone, ratio } from '../lib/format'
 import { useDomains, useOrg } from '../lib/hooks'
+import { msg } from '../lib/i18n'
 import { useDialogParam } from '../lib/navigation'
 import { columnHelper } from '../lib/table'
 import type { Domain } from '../lib/types'
@@ -20,14 +22,15 @@ const col = columnHelper<Domain>()
 const statusRank = (d: Domain) => ['critical', 'warning', 'info', 'neutral', 'good'].indexOf(domainStatus(d).tone)
 
 const sortOptions = [
-  { label: 'Status', sorting: [{ id: 'status', desc: false }] },
-  { label: 'Messages', sorting: [{ id: 'messages_30d', desc: true }] },
-  { label: 'DMARC pass', sorting: [{ id: 'pass', desc: false }] },
-  { label: 'Last report', sorting: [{ id: 'last_report', desc: true }] },
-  { label: 'Name', sorting: [{ id: 'name', desc: false }] },
+  { label: msg('topSenders.status'), sorting: [{ id: 'status', desc: false }] },
+  { label: msg('reports.messages'), sorting: [{ id: 'messages_30d', desc: true }] },
+  { label: msg('reports.dmarcPass'), sorting: [{ id: 'pass', desc: false }] },
+  { label: msg('domains.lastReport'), sorting: [{ id: 'last_report', desc: true }] },
+  { label: msg('domains.name'), sorting: [{ id: 'name', desc: false }] },
 ]
 
 export default function DomainsPage() {
+  const { t } = useTranslation()
   const { orgId, canAdmin } = useOrg()
   const domains = useDomains()
   const addDialog = useDialogParam('add')
@@ -44,7 +47,7 @@ export default function DomainsPage() {
     () =>
       col.columns([
         col.accessor('name', {
-          header: 'Domain',
+          header: t('forensic.list.domain'),
           meta: { primary: true },
           cell: (c) => (
             <Link to={`/o/${orgId}/domains/${c.row.original.id}`} className="block max-w-64 truncate font-medium" title={c.getValue()}>
@@ -53,12 +56,12 @@ export default function DomainsPage() {
           ),
         }),
         col.accessor('policy', {
-          header: 'Policy',
+          header: t('report.policy'),
           cell: (c) => <PolicyTag policy={c.getValue()} parent={parentDomain(c.row.original, all)} />,
         }),
         col.accessor((d) => (d.messages_30d ? ratio(d.compliant_30d, d.messages_30d) : undefined), {
           id: 'pass',
-          header: 'DMARC pass',
+          header: t('reports.dmarcPass'),
           sortUndefined: 'last',
           cell: ({ row: { original: d } }) =>
             d.messages_30d ? (
@@ -69,7 +72,7 @@ export default function DomainsPage() {
         }),
         col.display({
           id: 'trend',
-          header: 'Trend',
+          header: t('domains.trend'),
           meta: { secondary: true },
           cell: ({ row: { original: d } }) => {
             const rates = dailyPassRates(d)
@@ -77,27 +80,27 @@ export default function DomainsPage() {
             const tone = meterTone(ratio(d.compliant_30d, d.messages_30d))
             return (
               <span className={tone === 'good' ? 'text-good' : tone === 'warning' ? 'text-warning' : 'text-critical'}>
-                <Sparkline values={rates} label={`Daily DMARC pass rate of ${d.name} over 30 days`} />
+                <Sparkline values={rates} label={t('domains.trendLabel', { domain: d.name })} />
               </span>
             )
           },
         }),
         col.accessor('messages_30d', {
-          header: 'Messages (30 days)',
+          header: t('domains.messages30d'),
           meta: { align: 'end' },
           cell: (c) => fmtNumber(c.getValue()),
         }),
         col.accessor((d) => (d.last_report_at ? Date.parse(d.last_report_at) : undefined), {
           id: 'last_report',
-          header: 'Last report',
+          header: t('domains.lastReport'),
           sortUndefined: 'last',
           cell: ({ row: { original: d } }) => (
-            <span className="whitespace-nowrap text-ink-2">{d.last_report_at ? fmtRelative(d.last_report_at) : 'never'}</span>
+            <span className="whitespace-nowrap text-ink-2">{d.last_report_at ? fmtRelative(d.last_report_at) : t('domains.never')}</span>
           ),
         }),
         col.accessor((d) => statusRank(d), {
           id: 'status',
-          header: 'Status',
+          header: t('topSenders.status'),
           cell: ({ row: { original: d } }) => {
             const st = domainStatus(d)
             return <Badge tone={st.tone}>{st.label}</Badge>
@@ -105,28 +108,28 @@ export default function DomainsPage() {
         }),
         col.display({ id: 'actions', cell: ({ row: { original: d } }) => <DomainActions domain={d} />, meta: { className: 'w-12', label: '' } }),
       ]),
-    [orgId, all],
+    [orgId, all, t],
   )
 
   return (
     <>
       <PageHeader
-        title="Domains"
-        description="Domains are added automatically when reports for them arrive. Add them ahead of time to check their DNS. Open a domain for its records and trends."
+        title={t('nav.domains')}
+        description={t('domains.description')}
         actions={
           canAdmin && (
             <Button variant="primary" onClick={() => addDialog.open()}>
-              <Plus /> Add domain
+              <Plus /> {t('dashboard.start.domainAction')}
             </Button>
           )
         }
       />
       {!!domains.data?.length && (
         <ListToolbar
-          search={<SearchInput label="Search domains" placeholder="Search domains…" value={search} onChange={setSearch} />}
+          search={<SearchInput label={t('domains.search')} placeholder={t('domains.searchPlaceholder')} value={search} onChange={setSearch} />}
           active={search ? 1 : 0}
           onReset={() => setSearch('')}
-          sort={{ options: sortOptions, value: sorting, onChange: setSorting }}
+          sort={{ options: sortOptions.map((o) => ({ ...o, label: t(o.label) })), value: sorting, onChange: setSorting }}
         />
       )}
       {domains.error && <ErrorBox error={domains.error} />}
@@ -136,20 +139,20 @@ export default function DomainsPage() {
         ) : domains.data?.length === 0 ? (
           <EmptyState
             icon={<Globe />}
-            title="No domains yet"
+            title={t('domains.empty')}
             action={
               canAdmin && (
                 <Button variant="primary" onClick={() => addDialog.open()}>
-                  <Plus /> Add domain
+                  <Plus /> {t('dashboard.start.domainAction')}
                 </Button>
               )
             }
           />
         ) : rows.length === 0 ? (
-          <EmptyState icon={<Globe />} title="No matching domains" />
+          <EmptyState icon={<Globe />} title={t('domains.noMatch')} />
         ) : (
           <DataTable
-            label="Domains"
+            label={t('nav.domains')}
             columns={columns}
             data={rows}
             rowKey={(d) => d.id}
@@ -166,18 +169,19 @@ export default function DomainsPage() {
 
 /** DomainActions is a row's menu: open the domain, its senders, or delete it. */
 function DomainActions({ domain: d }: { domain: Domain }) {
+  const { t } = useTranslation()
   const { orgId, base, canAdmin } = useOrg()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const remove = useMutation({
     mutationFn: () => api.delete(`${base}/domains/${d.id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['domains', orgId] }),
-    onError: (e) => toast.error(`Could not delete ${d.name}`, { description: e.message }),
+    onError: (e) => toast.error(t('domains.deleteFailed', { domain: d.name }), { description: e.message }),
   })
   return (
     <div className="flex justify-end" data-no-row-click>
       <Dropdown
-        label={`Actions for ${d.name}`}
+        label={t('domains.actions', { domain: d.name })}
         align="end"
         triggerClassName="grid size-8 place-items-center rounded-md text-ink-3 hover:bg-surface-2 hover:text-ink pointer-coarse:size-11"
         trigger={<MoreHorizontal className="size-4" aria-hidden />}
@@ -185,20 +189,20 @@ function DomainActions({ domain: d }: { domain: Domain }) {
         {() => (
           <>
             <MenuItem icon={<ArrowRight className="size-4" />} onClick={() => void navigate(`/o/${orgId}/domains/${d.id}`)}>
-              Open
+              {t('domains.open')}
             </MenuItem>
             <MenuItem icon={<Send className="size-4" />} onClick={() => void navigate(`/o/${orgId}/senders?domain=${d.id}`)}>
-              View senders
+              {t('domains.viewSenders')}
             </MenuItem>
             {canAdmin && (
               <MenuItem
                 icon={<Trash2 className="size-4" />}
                 tone="danger"
                 onClick={() => {
-                  if (confirm(`Delete ${d.name} and all of its reports? This cannot be undone.`)) remove.mutate()
+                  if (confirm(t('domains.deleteConfirm', { domain: d.name }))) remove.mutate()
                 }}
               >
-                Delete…
+                {t('domains.delete')}
               </MenuItem>
             )}
           </>
@@ -209,6 +213,7 @@ function DomainActions({ domain: d }: { domain: Domain }) {
 }
 
 function AddDomainModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useTranslation()
   const { orgId, base } = useOrg()
   const qc = useQueryClient()
   const [name, setName] = useState('')
@@ -225,12 +230,12 @@ function AddDomainModal({ open, onClose }: { open: boolean; onClose: () => void 
       open={open}
       onClose={onClose}
       closeOnNavigate={false}
-      title="Add domain"
+      title={t('dashboard.start.domainAction')}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t('common.cancel')}</Button>
           <Button variant="primary" form="add-domain" type="submit" loading={add.isPending}>
-            Add
+            {t('domains.add')}
           </Button>
         </>
       }
@@ -243,8 +248,8 @@ function AddDomainModal({ open, onClose }: { open: boolean; onClose: () => void 
           add.mutate()
         }}
       >
-        <Field label="Domain name">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="example.com" autoFocus required />
+        <Field label={t('domains.domainName')}>
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={'example.com'} autoFocus required />
         </Field>
         {add.error && <ErrorBox error={add.error} />}
       </form>

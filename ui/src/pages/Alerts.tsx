@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '../components/CopyButton'
 import { ListToolbar } from '../components/DataTable'
@@ -26,21 +27,23 @@ import { Badge, Button, Card, DescItem, EmptyState, ErrorBox, PageHeader, Pagina
 import { ButtonBase } from '../components/ui/button'
 import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader } from '../components/ui/sheet'
 import {
-  alertDescriptions,
+  alertDescription,
   alertDetails,
   alertObject,
   alertParams,
   alertSeverity,
   alertStory,
+  alertSummary,
   alertTarget,
   alertTypeLabel,
   alertTypes,
 } from '../lib/alerts'
 import { api, qs } from '../lib/api'
-import { fmtDate, fmtDateTime, fmtNumber, fmtRelative } from '../lib/format'
+import { fmtDate, fmtDateTime, fmtDecimal, fmtNumber, fmtRate, fmtRelative } from '../lib/format'
 import { useOrg } from '../lib/hooks'
+import i18n, { msg } from '../lib/i18n'
 import { useDialogParam } from '../lib/navigation'
-import { sourceKindLabels } from '../lib/sources'
+import { sourceKindLabel } from '../lib/sources'
 import { tlsResultLabel } from '../lib/tls'
 import type {
   Alert,
@@ -79,6 +82,7 @@ function useAlertCount(state: string, type: string) {
 }
 
 export default function AlertsPage() {
+  const { t } = useTranslation()
   const { orgId, base } = useOrg()
   const [params, setParams] = useSearchParams()
   const drawer = useDialogParam('alert')
@@ -110,20 +114,20 @@ export default function AlertsPage() {
   const items = alerts.data?.items ?? []
   const segments = (
     <Segmented<Segment>
-      label="Show alerts"
+      label={t('alertsPage.show')}
       value={segment}
       onChange={(v) => update('state', v === 'open' ? '' : v)}
       options={(
         [
-          ['open', 'Open'],
-          ['resolved', 'Resolved'],
-          ['all', 'All'],
+          ['open', msg('alertsPage.open')],
+          ['resolved', msg('alertsPage.resolved')],
+          ['all', msg('alertsPage.all')],
         ] as const
       ).map(([value, label]) => ({
         value,
         label: (
           <>
-            {label}
+            {t(label)}
             {counts[value] !== undefined && <span className="num ml-1 text-ink-3">{fmtNumber(counts[value])}</span>}
           </>
         ),
@@ -134,12 +138,12 @@ export default function AlertsPage() {
   return (
     <>
       <PageHeader
-        title="Alerts"
-        description="Raised by your alert rules. They resolve on their own when the condition clears."
+        title={t('nav.alerts')}
+        description={t('alertsPage.description')}
         actions={
           <ButtonBase asChild variant="secondary">
             <Link to={`/o/${orgId}/settings/alerts`}>
-              <SlidersHorizontal className="size-4" aria-hidden /> Alert rules
+              <SlidersHorizontal className="size-4" aria-hidden /> {t('alertsPage.rules')}
             </Link>
           </ButtonBase>
         }
@@ -149,11 +153,11 @@ export default function AlertsPage() {
         <div className="mb-2 sm:mb-3">{segments}</div>
         <div className="min-w-0 flex-1 basis-60">
           <ListToolbar active={type ? 1 : 0} onReset={() => update('type', '')}>
-            <Select aria-label="Type" value={type} onChange={(e) => update('type', e.target.value)} className="max-w-56">
-              <option value="">All types</option>
-              {Object.entries(alertTypes).map(([value, label]) => (
+            <Select aria-label={t('alertsPage.type')} value={type} onChange={(e) => update('type', e.target.value)} className="max-w-56">
+              <option value="">{t('alertsPage.allTypes')}</option>
+              {alertTypes.map((value) => (
                 <option key={value} value={value}>
-                  {label}
+                  {alertTypeLabel(value)}
                 </option>
               ))}
             </Select>
@@ -166,12 +170,20 @@ export default function AlertsPage() {
           <Spinner />
         ) : items.length === 0 ? (
           segment === 'open' && !type ? (
-            <EmptyState icon={<CircleCheck />} title="No open alerts">
-              Alerts open when a rule fires, for example when a new sender fails DMARC or a domain stops receiving reports, and resolve
-              on their own when the condition clears.
+            <EmptyState icon={<CircleCheck />} title={t('alertsPage.noOpen')}>
+              {t('alertsPage.noOpenHelp')}
             </EmptyState>
           ) : (
-            <EmptyState icon={<BellOff />} title={type ? `No ${segment === 'all' ? '' : `${segment} `}${alertTypeLabel(type).toLowerCase()} alerts` : 'No alerts'} />
+            <EmptyState
+              icon={<BellOff />}
+              title={
+                type
+                  ? t(segment === 'open' ? 'alertsPage.noneOpenOfType' : segment === 'resolved' ? 'alertsPage.noneResolvedOfType' : 'alertsPage.noneOfType', {
+                      type: alertTypeLabel(type),
+                    })
+                  : t('alertsPage.none')
+              }
+            />
           )
         ) : (
           <>
@@ -214,9 +226,10 @@ function SeverityIcon({ a }: { a: Alert }) {
 }
 
 const StateBadge = ({ a }: { a: Alert }) =>
-  a.state === 'open' ? <Badge tone={alertSeverity[a.type] ?? 'info'}>Open</Badge> : <Badge tone="good">Resolved</Badge>
+  a.state === 'open' ? <Badge tone={alertSeverity[a.type] ?? 'info'}>{i18n.t('alertsPage.open')}</Badge> : <Badge tone="good">{i18n.t('alertsPage.resolved')}</Badge>
 
 function AlertRow({ a, onOpen }: { a: Alert; onOpen: () => void }) {
+  const { t } = useTranslation()
   const object = alertObject(a)
   return (
     <li className="border-t border-line first:border-t-0">
@@ -227,18 +240,18 @@ function AlertRow({ a, onOpen }: { a: Alert; onOpen: () => void }) {
       >
         <SeverityIcon a={a} />
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium [overflow-wrap:anywhere]">{a.summary}</span>
+          <span className="block text-sm font-medium [overflow-wrap:anywhere]">{alertSummary(a)}</span>
           <span className="mt-0.5 block text-[13px] text-ink-3">
             {alertTypeLabel(a.type)}
             {object && ` · ${object}`} ·{' '}
             <span title={fmtDateTime(a.resolved_at ?? a.opened_at)}>
-              {a.resolved_at ? `resolved ${fmtRelative(a.resolved_at)}` : `opened ${fmtRelative(a.opened_at)}`}
+              {a.resolved_at ? t('alertsPage.resolvedWhen', { when: fmtRelative(a.resolved_at) }) : t('alertsPage.openedWhen', { when: fmtRelative(a.opened_at) })}
             </span>
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-2">
           <StateBadge a={a} />
-          <span className="hidden h-8 items-center rounded-md border border-line px-3 text-xs font-medium sm:inline-flex">Details</span>
+          <span className="hidden h-8 items-center rounded-md border border-line px-3 text-xs font-medium sm:inline-flex">{t('alertsPage.details')}</span>
         </span>
       </button>
     </li>
@@ -247,6 +260,7 @@ function AlertRow({ a, onOpen }: { a: Alert; onOpen: () => void }) {
 
 /** AlertSheet explains one alert: what happened, the evidence, the rule and its timeline. */
 function AlertSheet({ id, listed, onClose }: { id: string | null; listed?: Alert; onClose: () => void }) {
+  const { t } = useTranslation()
   const { orgId, base } = useOrg()
   const alert = useQuery({
     queryKey: ['alert', orgId, id],
@@ -264,13 +278,13 @@ function AlertSheet({ id, listed, onClose }: { id: string | null; listed?: Alert
       <SheetContent aria-describedby={undefined}>
         {!a ? (
           <>
-            <SheetHeader title="Alert" />
+            <SheetHeader title={t('alertsPage.alert')} />
             <SheetBody>{alert.error ? <ErrorBox error={alert.error} /> : <Spinner />}</SheetBody>
           </>
         ) : (
           <>
             <SheetHeader
-              title={a.summary}
+              title={alertSummary(a)}
               description={[alertTypeLabel(a.type), alertObject(a)].filter(Boolean).join(' · ')}
               icon={<SeverityIcon a={a} />}
             />
@@ -278,23 +292,23 @@ function AlertSheet({ id, listed, onClose }: { id: string | null; listed?: Alert
               <div className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
                 <StateBadge a={a} />
                 <span title={fmtDateTime(a.resolved_at ?? a.opened_at)}>
-                  {a.resolved_at ? `Resolved ${fmtRelative(a.resolved_at)}` : `Opened ${fmtRelative(a.opened_at)}`}
+                  {a.resolved_at ? t('alertsPage.resolvedAt', { when: fmtRelative(a.resolved_at) }) : t('alertsPage.openedAt', { when: fmtRelative(a.opened_at) })}
                 </span>
               </div>
-              <Section title="What happened">
+              <Section title={t('alertsPage.whatHappened')}>
                 <p className="text-sm">{alertStory(a)}</p>
               </Section>
               <Evidence a={a} params={(rule?.params ?? {}) as Record<string, number>} />
-              <Section title="Rule">
+              <Section title={t('alertsPage.rule')}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1 basis-60">
                     <p className="text-sm font-medium">{alertTypeLabel(a.type)}</p>
-                    <p className="text-xs text-ink-3">{alertDescriptions[a.type]}</p>
+                    <p className="text-xs text-ink-3">{alertDescription(a.type)}</p>
                     {rule && (alertParams[a.type] ?? []).length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {(alertParams[a.type] ?? []).map((f) => (
                           <span key={f.key} className="rounded bg-surface-2 px-1.5 py-0.5 text-xs text-ink-2">
-                            {f.label}: <span className="num">{fmtNumber((rule.params as Record<string, number>)[f.key])}</span>
+                            {t(f.label)}: <span className="num">{fmtNumber((rule.params as Record<string, number>)[f.key])}</span>
                           </span>
                         ))}
                       </div>
@@ -302,7 +316,7 @@ function AlertSheet({ id, listed, onClose }: { id: string | null; listed?: Alert
                   </div>
                   <ButtonBase asChild variant="secondary" size="sm">
                     <Link to={`/o/${orgId}/settings/alerts?rule=${a.type}`}>
-                      <SlidersHorizontal className="size-3.5" aria-hidden /> Edit rule
+                      <SlidersHorizontal className="size-3.5" aria-hidden /> {t('alertsPage.editRule')}
                     </Link>
                   </ButtonBase>
                 </div>
@@ -311,7 +325,7 @@ function AlertSheet({ id, listed, onClose }: { id: string | null; listed?: Alert
             </SheetBody>
             <SheetFooter>
               <Button variant="ghost" onClick={onClose}>
-                Close
+                {t('common.close')}
               </Button>
               {target && (
                 <ButtonBase asChild variant="primary">
@@ -337,13 +351,15 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-const threshold = (v: number | undefined, unit = '') => (v === undefined ? '' : ` (threshold ${fmtNumber(v)}${unit})`)
-const pct = (n: number) => `${n.toFixed(1)}%`
+const threshold = (v: number | undefined, unit = '') =>
+  v === undefined ? '' : ` ${i18n.t('alertsPage.threshold', { value: `${fmtNumber(v)}${unit}` })}`
+const pct = (n: number) => fmtRate(n)
 const day = (s: string) => fmtDate(`${s}T12:00:00Z`)
 
 /** AuthResults lists DKIM or SPF results with whether each aligns with the From domain. */
 function AuthResults({ results }: { results?: AuthResult[] }) {
-  if (!results?.length) return <span className="text-ink-3">None reported</span>
+  const { t } = useTranslation()
+  if (!results?.length) return <span className="text-ink-3">{t('alertsPage.noneReported')}</span>
   return (
     <ul className="space-y-1">
       {results.map((r) => (
@@ -351,7 +367,7 @@ function AuthResults({ results }: { results?: AuthResult[] }) {
           <span className="font-mono text-xs">{r.domain || '–'}</span>
           <Badge tone={r.result === 'pass' ? (r.aligned ? 'good' : 'warning') : 'critical'}>
             {r.result}
-            {r.result === 'pass' && !r.aligned && ', not aligned'}
+            {r.result === 'pass' && !r.aligned && `, ${t('forensic.detail.notAligned')}`}
           </Badge>
           <span className="num text-xs text-ink-3">{fmtNumber(r.messages)}</span>
         </li>
@@ -362,6 +378,7 @@ function AuthResults({ results }: { results?: AuthResult[] }) {
 
 /** Evidence shows the facts behind an alert, by type. */
 function Evidence({ a, params }: { a: Alert; params: Record<string, number> }) {
+  const { t } = useTranslation()
   let rows: [string, ReactNode][] = []
   let extra: ReactNode = null
   switch (a.type) {
@@ -369,32 +386,35 @@ function Evidence({ a, params }: { a: Alert; params: Record<string, number> }) {
       const d = alertDetails<NewSenderDetails>(a)
       rows = [
         [
-          'IP address',
+          t('alertsPage.ev.ip'),
           <span key="ip" className="inline-flex items-center gap-1.5">
             <span className="font-mono text-xs">{d.ip}</span>
             <CopyButton text={d.ip} />
           </span>,
         ],
-        ['Reverse DNS', d.ptr || <span key="none" className="text-ink-3">None</span>],
-        ['Network', [d.asn && `AS${d.asn}`, d.as_org, d.country].filter(Boolean).join(' · ') || <span key="none" className="text-ink-3">Unknown</span>],
-        ['Day', day(d.day)],
-        ['Failing messages', `${fmtNumber(d.messages)}${threshold(params.min_messages)}`],
-        ['Domains', d.domains.join(', ')],
-        ['DKIM', <AuthResults key="dkim" results={d.dkim} />],
-        ['SPF', <AuthResults key="spf" results={d.spf} />],
+        [t('alertsPage.ev.ptr'), d.ptr || <span key="none" className="text-ink-3">{t('health.none')}</span>],
+        [
+          t('alertsPage.ev.network'),
+          [d.asn && `AS${d.asn}`, d.as_org, d.country].filter(Boolean).join(' · ') || <span key="none" className="text-ink-3">{t('alertsPage.ev.unknown')}</span>,
+        ],
+        [t('alertsPage.ev.day'), day(d.day)],
+        [t('alertsPage.ev.failingMessages'), `${fmtNumber(d.messages)}${threshold(params.min_messages)}`],
+        [t('alertsPage.ev.domains'), d.domains.join(', ')],
+        [t('forensic.authFailure.dkim'), <AuthResults key="dkim" results={d.dkim} />],
+        [t('forensic.authFailure.spf'), <AuthResults key="spf" results={d.spf} />],
       ]
       break
     }
     case 'pass_rate_drop': {
       const d = alertDetails<PassRateDropDetails>(a)
       rows = [
-        ['Day', day(d.day)],
-        ['Pass rate', `${pct(d.pass_rate)} of ${fmtNumber(d.messages)} messages`],
-        ['Previous 7 days', `${pct(d.baseline_rate)} of ${fmtNumber(d.baseline_messages)} messages`],
+        [t('alertsPage.ev.day'), day(d.day)],
+        [t('alertsPage.ev.passRate'), t('alertsPage.ev.rateOf', { rate: pct(d.pass_rate), count: d.messages })],
+        [t('alertsPage.ev.previous7'), t('alertsPage.ev.rateOf', { rate: pct(d.baseline_rate), count: d.baseline_messages })],
         [
-          'Drop',
+          t('alertsPage.ev.drop'),
           <>
-            <span className="num text-critical-ink">−{(d.baseline_rate - d.pass_rate).toFixed(1)} pt</span>
+            <span className="num text-critical-ink">−{fmtDecimal(d.baseline_rate - d.pass_rate)} pt</span>
             {threshold(params.drop_points, ' pt')}
           </>,
         ],
@@ -405,28 +425,28 @@ function Evidence({ a, params }: { a: Alert; params: Record<string, number> }) {
       const d = alertDetails<MissingReportsDetails>(a)
       const days = Math.floor((Date.parse(a.resolved_at ?? a.opened_at) - Date.parse(d.last_report_end)) / 86_400_000)
       rows = [
-        ['Domain', d.domain],
-        ['Last report covers', fmtDate(d.last_report_end)],
-        [a.resolved_at ? 'Days without reports' : 'Days without reports when opened', `${fmtNumber(days)}${threshold(params.days)}`],
+        [t('forensic.list.domain'), d.domain],
+        [t('alertsPage.ev.lastReportCovers'), fmtDate(d.last_report_end)],
+        [a.resolved_at ? t('alerts.param.days') : t('alertsPage.ev.daysWhenOpened'), `${fmtNumber(days)}${threshold(params.days)}`],
       ]
       break
     }
     case 'source_failure': {
       const d = alertDetails<SourceFailureDetails>(a)
       rows = [
-        ['Source', `${d.name} · ${sourceKindLabels[d.kind] ?? d.kind}`],
-        ['Last error', <span key="error" className="text-critical-ink [overflow-wrap:anywhere]">{d.last_error}</span>],
-        ['Last check', fmtDateTime(d.last_run_at)],
-        ['Last success', d.last_success_at ? fmtDateTime(d.last_success_at) : 'Never'],
-        ['Threshold', `${fmtNumber(params.hours ?? 0)} hours without a successful fetch`],
+        [t('domain.source'), `${d.name} · ${sourceKindLabel(d.kind) ?? d.kind}`],
+        [t('alertsPage.ev.lastError'), <span key="error" className="text-critical-ink [overflow-wrap:anywhere]">{d.last_error}</span>],
+        [t('alertsPage.ev.lastCheck'), fmtDateTime(d.last_run_at)],
+        [t('alertsPage.ev.lastSuccess'), d.last_success_at ? fmtDateTime(d.last_success_at) : t('alertsPage.ev.never')],
+        [t('alertsPage.ev.threshold'), t('alertsPage.ev.sourceThreshold', { count: params.hours ?? 0 })],
       ]
       break
     }
     case 'dns_change': {
       const d = alertDetails<DNSChangeDetails>(a)
       rows = [
-        ['Record', `${d.record_type.toUpperCase()}${d.name ? ` ${d.name}` : ''} · ${d.domain}`],
-        ['Changed at', fmtDateTime(d.changed_at)],
+        [t('alertsPage.ev.record'), `${d.record_type.toUpperCase()}${d.name ? ` ${d.name}` : ''} · ${d.domain}`],
+        [t('alertsPage.ev.changedAt'), fmtDateTime(d.changed_at)],
       ]
       extra = (
         <pre className="overflow-x-auto rounded-md bg-surface-2 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
@@ -447,15 +467,15 @@ function Evidence({ a, params }: { a: Alert; params: Record<string, number> }) {
     case 'rollout_ready': {
       const d = alertDetails<RolloutReadyDetails>(a)
       rows = [
-        ['Domain', d.domain],
-        ['Next step', `p=${d.next.policy}${d.next.pct < 100 ? `, pct=${d.next.pct}` : ''}`],
+        [t('forensic.list.domain'), d.domain],
+        [t('alertsPage.ev.nextStep'), `p=${d.next.policy}${d.next.pct < 100 ? `, pct=${d.next.pct}` : ''}`],
       ]
       if (d.record) {
         extra = (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs text-ink-3">
-                Publish this {d.record.type} record at <span className="font-mono">{d.record.name}</span>
+                {t('alertsPage.ev.publishAt', { type: d.record.type, name: d.record.name })}
               </span>
               <CopyButton text={d.record.value} />
             </div>
@@ -468,10 +488,13 @@ function Evidence({ a, params }: { a: Alert; params: Record<string, number> }) {
     case 'tls_failures': {
       const d = alertDetails<TLSFailureDetails>(a)
       rows = [
-        ['Day', day(d.day)],
-        ['Failed sessions', `${fmtNumber(d.failed)} of ${fmtNumber(d.sessions)} (${pct(d.failure_rate)})${threshold(params.failure_percent, '%')}`],
+        [t('alertsPage.ev.day'), day(d.day)],
         [
-          'Failures',
+          t('tlsReport.failedSessions'),
+          `${t('alertsPage.ev.sessionsOf', { failed: d.failed, count: d.sessions, rate: pct(d.failure_rate) })}${threshold(params.failure_percent, '%')}`,
+        ],
+        [
+          t('alertsPage.ev.failures'),
           <ul key="failures" className="space-y-0.5">
             {d.results.map((r) => (
               <li key={r.result_type}>
@@ -486,7 +509,7 @@ function Evidence({ a, params }: { a: Alert; params: Record<string, number> }) {
   }
   if (!rows.length && !extra) return null
   return (
-    <Section title="Evidence">
+    <Section title={t('alertsPage.evidence')}>
       <div className="space-y-3">
         {rows.length > 0 && (
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 text-sm">
@@ -505,15 +528,16 @@ function Evidence({ a, params }: { a: Alert; params: Record<string, number> }) {
 
 /** Timeline lists when the alert opened, who was notified, and when it resolved. */
 function Timeline({ a, rule }: { a: Alert; rule?: AlertRule }) {
+  const { t } = useTranslation()
   const { orgId, canAdmin } = useOrg()
   const sentOpen = a.notifications.some((n) => n.state === 'open')
   type Step = { at: string; icon: LucideIcon; title: string; detail: ReactNode }
-  const steps: Step[] = [{ at: a.opened_at, icon: Bell, title: 'Opened', detail: fmtDateTime(a.opened_at) }]
+  const steps: Step[] = [{ at: a.opened_at, icon: Bell, title: t('alertsPage.tl.opened'), detail: fmtDateTime(a.opened_at) }]
   for (const n of a.notifications) {
     steps.push({
       at: n.at,
       icon: Send,
-      title: n.state === 'open' ? 'Notified' : 'Resolution notified',
+      title: n.state === 'open' ? t('alertsPage.tl.notified') : t('alertsPage.tl.resolutionNotified'),
       detail: `${fmtDateTime(n.at)} · ${n.channels.join(', ')}`,
     })
   }
@@ -521,13 +545,13 @@ function Timeline({ a, rule }: { a: Alert; rule?: AlertRule }) {
     steps.push({
       at: a.opened_at,
       icon: Send,
-      title: 'Not sent',
+      title: t('alertsPage.tl.notSent'),
       detail: (
         <>
-          No notification channel is set for this rule.{' '}
+          {t('alertsPage.tl.noChannel')}{' '}
           {canAdmin && (
             <Link to={`/o/${orgId}/settings/alerts?rule=${a.type}`} className="text-ink underline decoration-line-strong underline-offset-2">
-              Choose channels
+              {t('alertsPage.tl.chooseChannels')}
             </Link>
           )}
         </>
@@ -535,15 +559,20 @@ function Timeline({ a, rule }: { a: Alert; rule?: AlertRule }) {
     })
   }
   if (a.resolved_at) {
-    steps.push({ at: a.resolved_at, icon: CircleCheck, title: 'Resolved', detail: `${fmtDateTime(a.resolved_at)} · the condition cleared` })
+    steps.push({
+      at: a.resolved_at,
+      icon: CircleCheck,
+      title: t('alertsPage.resolved'),
+      detail: `${fmtDateTime(a.resolved_at)} · ${t('alertsPage.tl.cleared')}`,
+    })
   }
   // In time order; a notification follows the change it reports, so ties keep the order above.
   steps.sort((x, y) => Date.parse(x.at) - Date.parse(y.at))
   if (!a.resolved_at) {
-    steps.push({ at: '', icon: Hourglass, title: 'Still open', detail: 'It resolves on its own when the condition clears.' })
+    steps.push({ at: '', icon: Hourglass, title: t('alertsPage.tl.stillOpen'), detail: t('alertsPage.tl.stillOpenHelp') })
   }
   return (
-    <Section title="Timeline">
+    <Section title={t('alertsPage.timeline')}>
       <ol className="space-y-3">
         {steps.map((s, i) => (
           <li key={i} className="flex gap-3">

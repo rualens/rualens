@@ -1,11 +1,10 @@
 import { api } from "./api";
+import i18n, { localized } from "./i18n";
 import type { OAuthStartInput, OAuthStartResult, Source } from "./types";
 
-export const sourceKindLabels: Record<Source["kind"], string> = {
-  imap: "IMAP mailbox",
-  msgraph: "Microsoft 365",
-  gmail: "Gmail",
-};
+/** sourceKindLabel names a kind of source. */
+export const sourceKindLabel = (k: Source["kind"]) =>
+  k === "imap" ? i18n.t("sources.kind.imap") : k === "msgraph" ? "Microsoft 365" : "Gmail"; // i18n-ignore
 
 /**
  * startOAuth asks the API for the provider's authorization URL and leaves the
@@ -44,7 +43,7 @@ export const defaultMoveTo: Record<Source["kind"], string> = {
 export const folderLabel = (path: string) =>
   path
     .split("/")
-    .map((p, i) => (i === 0 && p.toUpperCase() === "INBOX" ? "Inbox" : p))
+    .map((p, i) => (i === 0 && p.toUpperCase() === "INBOX" ? i18n.t("sources.inbox") : p))
     .join(" / ");
 
 /** How often a source can be checked, in seconds. */
@@ -52,16 +51,18 @@ export const pollIntervals = [300, 900, 3600, 21600, 86400];
 
 /** fmtInterval shows an interval in seconds as 15 minutes or 6 hours. */
 export function fmtInterval(seconds: number): string {
-  const unit = seconds % 3600 === 0 ? ["hour", 3600] : ["minute", 60];
-  const n = Math.round(seconds / (unit[1] as number));
-  return `${n} ${unit[0]}${n === 1 ? "" : "s"}`;
+  return seconds % 3600 === 0
+    ? i18n.t("sources.interval.hours", { count: seconds / 3600 })
+    : i18n.t("sources.interval.minutes", { count: Math.round(seconds / 60) });
 }
+
+const relFmt = localized((l) => new Intl.RelativeTimeFormat(l, { numeric: "auto" }));
 
 /** fmtUntil shows how long until a time, such as in 6 minutes, or "now" when it is due. */
 export function fmtUntil(s: string): string {
   const diff = (new Date(s).getTime() - Date.now()) / 1000;
-  if (diff < 60) return "now";
-  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  if (diff < 60) return i18n.t("sources.now");
+  const rtf = relFmt();
   if (diff < 3600) return rtf.format(Math.round(diff / 60), "minute");
   if (diff < 86400) return rtf.format(Math.round(diff / 3600), "hour");
   return rtf.format(Math.round(diff / 86400), "day");
@@ -72,12 +73,12 @@ export function sourceStatus(s: Source): {
   tone: "good" | "warning" | "critical" | "info" | "neutral";
   label: string;
 } {
-  if (!s.enabled) return { tone: "neutral", label: "Paused" };
-  if (s.needs_reconnect) return { tone: "warning", label: "Reconnect needed" };
-  if (s.running) return { tone: "info", label: "Checking" };
-  if (s.last_status === "error") return { tone: "critical", label: "Failing" };
-  if (s.last_status === "ok") return { tone: "good", label: "Healthy" };
-  return { tone: "neutral", label: "Waiting for the first check" };
+  if (!s.enabled) return { tone: "neutral", label: i18n.t("sources.status.paused") };
+  if (s.needs_reconnect) return { tone: "warning", label: i18n.t("sources.status.reconnect") };
+  if (s.running) return { tone: "info", label: i18n.t("sources.status.checking") };
+  if (s.last_status === "error") return { tone: "critical", label: i18n.t("sources.status.failing") };
+  if (s.last_status === "ok") return { tone: "good", label: i18n.t("domains.status.healthy") };
+  return { tone: "neutral", label: i18n.t("sources.status.waiting") };
 }
 
 /** afterImport says what happens to messages once a source has read them. */
@@ -86,10 +87,9 @@ export function afterImport(cfg: {
   delete_non_reports?: boolean;
   delete_processed?: boolean;
 }): string {
-  if (cfg.delete_processed) return "Deleted";
-  const what = [
-    cfg.mark_read && "Marked as read",
-    cfg.delete_non_reports && "other messages deleted",
-  ].filter(Boolean);
-  return what.length ? what.join(" · ") : "Left as they are";
+  if (cfg.delete_processed) return i18n.t("sources.after.deleted");
+  if (cfg.mark_read && cfg.delete_non_reports) return i18n.t("sources.after.readOthersDeleted");
+  if (cfg.mark_read) return i18n.t("sources.after.read");
+  if (cfg.delete_non_reports) return i18n.t("sources.after.othersDeleted");
+  return i18n.t("sources.after.kept");
 }

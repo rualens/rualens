@@ -11,7 +11,7 @@ import { useConfig, useDomains, useFilters, useOrg } from '../lib/hooks'
 import { nav, orgPath } from '../lib/nav'
 import { useOnNavigate } from '../lib/navigation'
 import { onOpenSearch } from '../lib/search'
-import { sourceKindLabels } from '../lib/sources'
+import { sourceKindLabel } from '../lib/sources'
 import { setThemePref } from '../lib/theme'
 import type { Sender, Source } from '../lib/types'
 
@@ -133,10 +133,10 @@ export function CommandPalette() {
                     <Item
                       key={k}
                       icon={Inbox}
-                      value={t('palette.addSource', { kind: sourceKindLabels[k] })}
+                      value={t('palette.addSource', { kind: sourceKindLabel(k) })}
                       onSelect={go(withParam(orgPath(orgId, 'sources'), 'add', k))}
                     >
-                      {t('palette.addSource', { kind: sourceKindLabels[k] })}
+                      {t('palette.addSource', { kind: sourceKindLabel(k) })}
                     </Item>
                   ))}
                 </Command.Group>

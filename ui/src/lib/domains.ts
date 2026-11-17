@@ -1,16 +1,20 @@
 import type { Tone } from '../components/ui'
 import { staleDays } from './attention'
+import { findingMessage } from './findings'
 import { meterTone, ratio } from './format'
+import i18n, { localized, msg, type MessageKey } from './i18n'
 import type { DNSCheck, DNSFinding, Domain, SPFAnalysis } from './types'
 
 /** A domain's status in the list, from its reports and sources. */
 export function domainStatus(d: Domain, now = Date.now()): { tone: Tone; label: string } {
   const recent = !!d.last_report_at && now - Date.parse(d.last_report_at) < staleDays * 86_400_000
-  if (!recent) return d.sources.length ? { tone: 'warning', label: 'No recent reports' } : { tone: 'warning', label: 'No connected source' }
-  if (d.messages_30d && meterTone(ratio(d.compliant_30d, d.messages_30d)) !== 'good') {
-    return { tone: meterTone(ratio(d.compliant_30d, d.messages_30d)), label: 'Low pass rate' }
+  if (!recent) {
+    return { tone: 'warning', label: i18n.t(d.sources.length ? 'domains.status.noRecentReports' : 'domains.status.noSource') }
   }
-  return { tone: 'good', label: 'Healthy' }
+  if (d.messages_30d && meterTone(ratio(d.compliant_30d, d.messages_30d)) !== 'good') {
+    return { tone: meterTone(ratio(d.compliant_30d, d.messages_30d)), label: i18n.t('domains.status.lowPassRate') }
+  }
+  return { tone: 'good', label: i18n.t('domains.status.healthy') }
 }
 
 /**
@@ -46,7 +50,8 @@ export interface HealthCell {
 
 const errorsIn = (f: DNSFinding[]) => f.filter((x) => x.severity === 'error')
 const warningsIn = (f: DNSFinding[]) => f.filter((x) => x.severity === 'warning')
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+const listFmt = localized((l) => new Intl.ListFormat(l, { type: 'conjunction' }))
+const errorCount = (n: number) => i18n.t('health.errorCount', { count: n })
 
 /** healthCells sums up a domain's DNS records, for the strip at the top of its page. */
 export function healthCells(dns: DNSCheck, spf: SPFAnalysis | undefined, d: Domain, parent?: string): HealthCell[] {
@@ -54,105 +59,146 @@ export function healthCells(dns: DNSCheck, spf: SPFAnalysis | undefined, d: Doma
 }
 
 function dmarcCell(dns: DNSCheck, d: Domain, parent?: string): HealthCell {
-  const base = { key: 'dmarc', title: 'DMARC' } as const
+  const base = { key: 'dmarc', title: 'DMARC' } as const // i18n-ignore
   const t = dns.dmarc.tags
   const rua = (t?.rua ?? '')
     .split(',')
     .map((r) => r.trim().replace(/^mailto:/i, '').replace(/!.*$/, ''))
     .filter(Boolean)
   if ((dns.dmarc.records.length === 0 || !t) && parent) {
-    return { ...base, tone: 'neutral', label: 'Inherited', text: `No record of its own: the policy of ${parent} applies.` }
+    return { ...base, tone: 'neutral', label: i18n.t('health.inherited'), text: i18n.t('health.dmarc.inherited', { parent }) }
   }
-  if (dns.dmarc.records.length === 0 || !t) return { ...base, tone: 'critical', label: 'Missing', text: 'No DMARC record: receivers apply no policy and send no reports.' }
+  if (dns.dmarc.records.length === 0 || !t) {
+    return { ...base, tone: 'critical', label: i18n.t('health.missing'), text: i18n.t('health.dmarc.missing') }
+  }
   const errors = errorsIn(dns.dmarc.findings)
-  if (errors.length) return { ...base, tone: 'critical', label: plural(errors.length, 'error', 'errors'), text: errors[0].message }
-  if (!rua.length) return { ...base, tone: 'warning', label: 'No rua', text: `p=${t.p}, but no rua address: receivers send no reports.` }
-  if (!d.sources.length) return { ...base, tone: 'warning', label: 'No source', text: `Reports go to ${rua.join(', ')}, which no source reads.` }
-  if (t.p === 'none') return { ...base, tone: 'warning', label: 'Monitoring', text: 'p=none: failing mail is still delivered.' }
+  if (errors.length) return { ...base, tone: 'critical', label: errorCount(errors.length), text: findingMessage(errors[0]) }
+  if (!rua.length) return { ...base, tone: 'warning', label: i18n.t('health.dmarc.noRua'), text: i18n.t('health.dmarc.noRuaHelp', { p: t.p }) }
+  if (!d.sources.length) {
+    return { ...base, tone: 'warning', label: i18n.t('health.dmarc.noSource'), text: i18n.t('health.dmarc.noSourceHelp', { rua: rua.join(', ') }) }
+  }
+  if (t.p === 'none') return { ...base, tone: 'warning', label: i18n.t('health.dmarc.monitoring'), text: i18n.t('health.dmarc.monitoringHelp') }
   return {
     ...base,
     tone: 'good',
-    label: 'OK',
-    text: `p=${t.p}, ${t.adkim === 's' || t.aspf === 's' ? 'strict' : 'relaxed'} alignment, reports to ${rua.join(', ')}`,
+    label: i18n.t('health.ok'),
+    text: i18n.t(t.adkim === 's' || t.aspf === 's' ? 'health.dmarc.okStrict' : 'health.dmarc.okRelaxed', { p: t.p, rua: rua.join(', ') }),
   }
 }
 
 function spfCell(dns: DNSCheck, spf?: SPFAnalysis): HealthCell {
-  const base = { key: 'spf', title: 'SPF' } as const
-  if (dns.spf.records.length === 0) return { ...base, tone: 'neutral', label: 'None', text: 'No SPF record.' }
-  if (!spf) return { ...base, tone: 'neutral', label: '…', text: 'Counting DNS lookups…' }
+  const base = { key: 'spf', title: 'SPF' } as const // i18n-ignore
+  if (dns.spf.records.length === 0) return { ...base, tone: 'neutral', label: i18n.t('health.none'), text: i18n.t('health.spf.none') }
+  if (!spf) return { ...base, tone: 'neutral', label: '…', text: i18n.t('health.spf.counting') }
   const count = `${spf.lookups}/${spf.lookup_limit}`
   if (spf.lookups > spf.lookup_limit) {
-    return { ...base, tone: 'critical', label: count, text: 'Too many DNS lookups: receivers return permerror.' }
+    return { ...base, tone: 'critical', label: count, text: i18n.t('health.spf.tooMany') }
   }
   const errors = errorsIn([...dns.spf.findings, ...spf.findings])
-  if (errors.length) return { ...base, tone: 'critical', label: plural(errors.length, 'error', 'errors'), text: errors[0].message }
+  if (errors.length) return { ...base, tone: 'critical', label: errorCount(errors.length), text: findingMessage(errors[0]) }
   const all = dns.spf.records[0].match(/\s([-~?+]?)all\b/)
-  const ending = all ? `ends with ${all[1] || '+'}all` : 'no all term'
   const tone: Tone = warningsIn([...dns.spf.findings, ...spf.findings]).length ? 'warning' : 'good'
   return {
     ...base,
     tone,
     label: count,
-    text: `${plural(spf.lookups, 'DNS lookup', 'DNS lookups')}, ${plural(spf.void_lookups, 'void lookup', 'void lookups')}, ${ending}`,
+    text: i18n.t(all ? 'health.spf.summary' : 'health.spf.summaryNoAll', {
+      lookups: spf.lookups,
+      void: spf.void_lookups,
+      all: `${all?.[1] || '+'}all`,
+    }),
   }
 }
 
 function dkimCell(dns: DNSCheck): HealthCell {
-  const base = { key: 'dkim', title: 'DKIM' } as const
+  const base = { key: 'dkim', title: 'DKIM' } as const // i18n-ignore
   const keys = dns.dkim
-  if (keys.length === 0) return { ...base, tone: 'neutral', label: 'None', text: 'No selectors seen in reports.' }
+  if (keys.length === 0) return { ...base, tone: 'neutral', label: i18n.t('health.none'), text: i18n.t('health.dkim.none') }
   const missing = keys.filter((k) => k.records.length === 0 || k.revoked)
-  if (missing.length === keys.length) return { ...base, tone: 'critical', label: 'Not found', text: 'No published key for the selectors seen.' }
+  if (missing.length === keys.length) {
+    return { ...base, tone: 'critical', label: i18n.t('health.dkim.notFound'), text: i18n.t('health.dkim.notFoundHelp') }
+  }
   const errors = errorsIn(keys.flatMap((k) => k.findings))
   if (errors.length || missing.length) {
-    return { ...base, tone: 'critical', label: 'Errors', text: errors[0]?.message ?? `No key for ${missing.map((k) => k.selector).join(', ')}.` }
+    return {
+      ...base,
+      tone: 'critical',
+      label: i18n.t('health.errors'),
+      text: errors[0] ? findingMessage(errors[0]) : i18n.t('health.dkim.noKey', { selectors: missing.map((k) => k.selector).join(', ') }),
+    }
   }
   const weak = keys.filter((k) => k.key_type === 'rsa' && !!k.key_bits && k.key_bits < 2048)
   const names = keys.map((k) => k.selector)
-  const list = names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
-  if (weak.length) return { ...base, tone: 'warning', label: 'Weak key', text: `${weak.map((k) => k.selector).join(', ')} uses a ${weak[0].key_bits}-bit RSA key.` }
-  return { ...base, tone: 'good', label: plural(keys.length, 'key', 'keys'), text: list }
+  const list =
+    names.length <= 2
+      ? listFmt().format(names)
+      : i18n.t('attention.andMore', { names: names.slice(0, 2).join(', '), count: names.length - 2 })
+  if (weak.length) {
+    return {
+      ...base,
+      tone: 'warning',
+      label: i18n.t('health.dkim.weak'),
+      text: i18n.t('health.dkim.weakHelp', { selectors: weak.map((k) => k.selector).join(', '), bits: weak[0].key_bits }),
+    }
+  }
+  return { ...base, tone: 'good', label: i18n.t('health.dkim.keys', { count: keys.length }), text: list }
 }
 
 function mtaSTSCell(dns: DNSCheck): HealthCell {
-  const base = { key: 'mta-sts', title: 'MTA-STS' } as const
+  const base = { key: 'mta-sts', title: 'MTA-STS' } as const // i18n-ignore
   const m = dns.mta_sts
-  if (!m || m.records.length === 0) return { ...base, tone: 'neutral', label: 'Not set up', text: 'Inbound TLS is not enforced.' }
+  if (!m || m.records.length === 0) return { ...base, tone: 'neutral', label: i18n.t('health.notSetUp'), text: i18n.t('health.mtasts.none') }
   const errors = errorsIn(m.findings)
-  if (errors.length || !m.policy) return { ...base, tone: 'critical', label: 'Errors', text: errors[0]?.message ?? 'The policy cannot be fetched.' }
-  if (m.policy.mode === 'enforce') return { ...base, tone: 'good', label: 'Enforced', text: `Senders must use TLS to ${plural(m.policy.mx.length, 'MX host', 'MX hosts')}.` }
-  return { ...base, tone: 'warning', label: m.policy.mode === 'testing' ? 'Testing' : 'Off', text: `mode=${m.policy.mode}: TLS failures are reported, not blocked.` }
+  if (errors.length || !m.policy) {
+    return { ...base, tone: 'critical', label: i18n.t('health.errors'), text: errors[0] ? findingMessage(errors[0]) : i18n.t('health.mtasts.unfetched') }
+  }
+  if (m.policy.mode === 'enforce') {
+    return { ...base, tone: 'good', label: i18n.t('health.mtasts.enforced'), text: i18n.t('health.mtasts.enforcedHelp', { count: m.policy.mx.length }) }
+  }
+  return {
+    ...base,
+    tone: 'warning',
+    label: i18n.t(m.policy.mode === 'testing' ? 'health.mtasts.testing' : 'health.mtasts.off'),
+    text: i18n.t('health.mtasts.testingHelp', { mode: m.policy.mode }),
+  }
 }
 
 function bimiCell(dns: DNSCheck): HealthCell {
-  const base = { key: 'bimi', title: 'BIMI' } as const
+  const base = { key: 'bimi', title: 'BIMI' } as const // i18n-ignore
   const b = dns.bimi
   const p = dns.dmarc.tags?.p
   if (!b || b.records.length === 0) {
     return p === 'none'
-      ? { ...base, tone: 'neutral', label: 'Not eligible', text: 'Needs p=quarantine or p=reject.' }
-      : { ...base, tone: 'neutral', label: 'Not set up', text: 'No logo shown in supporting inboxes.' }
+      ? { ...base, tone: 'neutral', label: i18n.t('health.bimi.notEligible'), text: i18n.t('health.bimi.notEligibleHelp') }
+      : { ...base, tone: 'neutral', label: i18n.t('health.notSetUp'), text: i18n.t('health.bimi.none') }
   }
   const errors = errorsIn(b.findings)
-  if (errors.length) return { ...base, tone: 'critical', label: 'Errors', text: errors[0].message }
-  return { ...base, tone: 'good', label: 'Published', text: b.certificate_url ? 'Logo with a mark certificate.' : 'Logo without a mark certificate.' }
+  if (errors.length) return { ...base, tone: 'critical', label: i18n.t('health.errors'), text: findingMessage(errors[0]) }
+  return {
+    ...base,
+    tone: 'good',
+    label: i18n.t('health.bimi.published'),
+    text: i18n.t(b.certificate_url ? 'health.bimi.withCertificate' : 'health.bimi.withoutCertificate'),
+  }
 }
 
 /** What each DMARC tag means, for the DNS records tab. */
-export const dmarcTagInfo: Record<string, string> = {
-  v: 'Version; always DMARC1.',
-  p: 'Policy for mail failing DMARC: none delivers it, quarantine sends it to spam, reject refuses it.',
-  sp: 'Policy for subdomains; the p policy applies when absent.',
-  np: 'Policy for subdomains that do not exist; sp or p applies when absent.',
-  pct: 'Share of failing mail the policy applies to; the rest gets the next weaker policy.',
-  adkim: 'DKIM alignment: r (relaxed) accepts subdomains, s (strict) needs the exact domain.',
-  aspf: 'SPF alignment: r (relaxed) accepts subdomains, s (strict) needs the exact domain.',
-  rua: 'Addresses receivers send daily aggregate reports to.',
-  ruf: 'Addresses receivers send failure reports to; few receivers send them.',
-  fo: 'When failure reports are sent: 0 when both DKIM and SPF fail, 1 when either fails, d or s for DKIM or SPF.',
-  rf: 'Format of failure reports.',
-  ri: 'Requested interval between aggregate reports, in seconds.',
-  t: 'Testing flag (DMARCbis): y asks receivers to apply the next weaker policy.',
-  psd: 'Public suffix domain flag (DMARCbis).',
+const dmarcTags: Record<string, MessageKey> = {
+  v: msg('dmarcTags.v'),
+  p: msg('dmarcTags.p'),
+  sp: msg('dmarcTags.sp'),
+  np: msg('dmarcTags.np'),
+  pct: msg('dmarcTags.pct'),
+  adkim: msg('dmarcTags.adkim'),
+  aspf: msg('dmarcTags.aspf'),
+  rua: msg('dmarcTags.rua'),
+  ruf: msg('dmarcTags.ruf'),
+  fo: msg('dmarcTags.fo'),
+  rf: msg('dmarcTags.rf'),
+  ri: msg('dmarcTags.ri'),
+  t: msg('dmarcTags.t'),
+  psd: msg('dmarcTags.psd'),
 }
+
+/** dmarcTagInfo says what a DMARC tag means, if it is a known one. */
+export const dmarcTagInfo = (tag: string): string | undefined => (dmarcTags[tag] ? i18n.t(dmarcTags[tag]) : undefined)

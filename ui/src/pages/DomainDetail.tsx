@@ -3,6 +3,7 @@ import clsx from 'clsx'
 import { ArrowLeft, BarChart3, CircleCheck, FileText, Globe, History, Inbox, Minus, Plus, RefreshCw } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useTranslation } from 'react-i18next'
 
 import { BIMICard, DKIMCard, MTASTSCard, RecordValue } from '../components/DNSCards'
 import { DataTable } from '../components/DataTable'
@@ -38,6 +39,7 @@ import { api, qs } from '../lib/api'
 import { dmarcTagInfo, healthCells, parentDomain, type HealthCell } from '../lib/domains'
 import { periodDays, previousRange } from '../lib/filters'
 import { fmtDate, fmtDateTime, fmtNumber, fmtPercent, fmtRelative, meterTone, policyTone, ratio } from '../lib/format'
+import { msg } from '../lib/i18n'
 import { useDomains, useFilters, useOrg } from '../lib/hooks'
 import { change, pointChange } from '../lib/rates'
 import { senderSegment } from '../lib/senders'
@@ -59,6 +61,7 @@ import type {
 } from '../lib/types'
 
 export default function DomainDetailPage() {
+  const { t } = useTranslation()
   const { domainId = '' } = useParams()
   const { orgId } = useOrg()
   const domains = useDomains()
@@ -73,27 +76,27 @@ export default function DomainDetailPage() {
     <Card>
       <EmptyState
         icon={<Globe />}
-        title="Domain not found"
+        title={t('domain.notFound')}
         action={
           <Link to={`/o/${orgId}/domains`}>
             <Button>
-              <ArrowLeft /> Domains
+              <ArrowLeft /> {t('nav.domains')}
             </Button>
           </Link>
         }
       >
-        It may have been deleted, or it belongs to another organization.
+        {t('domain.notFoundHelp')}
       </EmptyState>
     </Card>
   )
 }
 
 const tabs = [
-  ['overview', 'Overview'],
-  ['dns', 'DNS records'],
-  ['senders', 'Senders'],
-  ['reports', 'Reports'],
-  ['history', 'History'],
+  ['overview', msg('domain.tabs.overview')],
+  ['dns', msg('domain.tabs.dns')],
+  ['senders', msg('nav.senders')],
+  ['reports', msg('domain.tabs.reports')],
+  ['history', msg('domain.tabs.history')],
 ] as const
 type Tab = (typeof tabs)[number][0]
 
@@ -148,15 +151,16 @@ function useDomainQueries(d: Domain) {
 type DomainQueries = ReturnType<typeof useDomainQueries>
 
 function DomainView({ domain: d }: { domain: Domain }) {
+  const { t } = useTranslation()
   const { orgId } = useOrg()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const tab: Tab = tabs.some(([t]) => t === params.get('tab')) ? (params.get('tab') as Tab) : 'overview'
-  const setTab = (t: string) =>
+  const tab: Tab = tabs.some(([v]) => v === params.get('tab')) ? (params.get('tab') as Tab) : 'overview'
+  const setTab = (v: string) =>
     setParams(
       (p) => {
-        if (t === 'overview') p.delete('tab')
-        else p.set('tab', t)
+        if (v === 'overview') p.delete('tab')
+        else p.set('tab', v)
         return p
       },
       { replace: true },
@@ -169,7 +173,7 @@ function DomainView({ domain: d }: { domain: Domain }) {
   return (
     <>
       <PageHeader
-        breadcrumb={[{ label: 'Domains', to: `/o/${orgId}/domains` }, { label: d.name }]}
+        breadcrumb={[{ label: t('nav.domains'), to: `/o/${orgId}/domains` }, { label: d.name }]}
         title={
           <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             <span className="min-w-0 break-all">{d.name}</span>
@@ -179,14 +183,14 @@ function DomainView({ domain: d }: { domain: Domain }) {
           </span>
         }
         description={[
-          `Added ${fmtDate(d.created_at)}`,
-          `last report ${d.last_report_at ? fmtRelative(d.last_report_at) : 'never'}`,
-          d.dns_checked_at && `DNS checked ${fmtRelative(d.dns_checked_at)}`,
+          t('domain.added', { date: fmtDate(d.created_at) }),
+          d.last_report_at ? t('domain.lastReport', { when: fmtRelative(d.last_report_at) }) : t('domain.neverReported'),
+          d.dns_checked_at && t('domain.dnsChecked', { when: fmtRelative(d.dns_checked_at) }),
         ]
           .filter(Boolean)
           .join(' · ')}
         secondary={[
-          { label: 'Open in dashboard', icon: <BarChart3 className="size-4" />, onSelect: () => void navigate(`/o/${orgId}?domain=${d.id}`) },
+          { label: t('domain.openDashboard'), icon: <BarChart3 className="size-4" />, onSelect: () => void navigate(`/o/${orgId}?domain=${d.id}`) },
         ]}
         actions={
           <>
@@ -198,7 +202,7 @@ function DomainView({ domain: d }: { domain: Domain }) {
                 void spf.refetch()
               }}
             >
-              {!checking && <RefreshCw className="size-4" />} Check DNS
+              {!checking && <RefreshCw className="size-4" />} {t('domain.checkDns')}
             </Button>
           </>
         }
@@ -206,10 +210,10 @@ function DomainView({ domain: d }: { domain: Domain }) {
       <div className="space-y-4">
         <HealthStrip domain={d} parent={parent} dns={dns.data} spf={spf.data} error={dns.error} onOpen={() => setTab('dns')} />
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList aria-label="Domain sections">
+          <TabsList aria-label={t('domain.sections')}>
             {tabs.map(([value, label]) => (
               <TabsTrigger key={value} value={value}>
-                {label}
+                {t(label)}
               </TabsTrigger>
             ))}
           </TabsList>
@@ -279,6 +283,7 @@ function HealthStrip({
 }
 
 function OverviewTab({ domain: d, data }: { domain: Domain; data: DomainQueries }) {
+  const { t } = useTranslation()
   const { orgId } = useOrg()
   const { search } = useLocation()
   const r = data.rollout.data
@@ -293,8 +298,8 @@ function OverviewTab({ domain: d, data }: { domain: Domain; data: DomainQueries 
     () =>
       (data.history.data?.pages.flat() ?? [])
         .filter((c) => c.previous !== null)
-        .map((c) => ({ day: c.changed_at.slice(0, 10), label: `${recordLabel(c)} changed` })),
-    [data.history.data],
+        .map((c) => ({ day: c.changed_at.slice(0, 10), label: t('domain.recordChanged', { record: recordLabel(c) }) })),
+    [data.history.data, t],
   )
   const sendersLink = () => {
     const p = new URLSearchParams(search)
@@ -314,32 +319,32 @@ function OverviewTab({ domain: d, data }: { domain: Domain; data: DomainQueries 
         <>
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <Kpi
-              label="Messages"
+              label={t('reports.messages')}
               value={fmtNumber(s.messages)}
               delta={delta(change(s.messages, prev?.messages))}
-              caption={`${fmtNumber(s.reports)} reports · ${fmtNumber(s.reporters)} receivers`}
+              caption={`${t('dashboard.reports', { count: s.reports })} · ${t('dashboard.receivers', { count: s.reporters })}`}
             />
             <Kpi
-              label="DMARC pass"
+              label={t('reports.dmarcPass')}
               value={s.messages ? fmtPercent(s.compliant, s.messages) : '–'}
               tone={s.messages ? meterTone(ratio(s.compliant, s.messages)) : undefined}
               delta={delta(pointChange(s.compliant, s.messages, prev?.compliant, prev?.messages), 'pt')}
-              caption={`${fmtNumber(s.messages - s.compliant)} messages failed`}
+              caption={t('report.messagesFailed', { count: s.messages - s.compliant })}
             />
             <Kpi
-              label="Blocked by receivers"
+              label={t('domain.blocked')}
               value={fmtNumber(s.quarantined + s.rejected)}
               delta={delta(change(s.quarantined + s.rejected, prev && prev.quarantined + prev.rejected), '%', false)}
-              caption={`${fmtNumber(s.rejected)} rejected · ${fmtNumber(s.quarantined)} quarantined`}
+              caption={`${t('report.rejected', { count: s.rejected })} · ${t('report.quarantined', { count: s.quarantined })}`}
             />
             <Kpi
-              label="Unapproved failing"
+              label={t('domain.unapprovedFailing')}
               value={review === undefined ? '…' : fmtNumber(review)}
               tone={review ? 'critical' : undefined}
               delta={review !== undefined ? delta(change(review, prevReview), '%', false) : undefined}
               caption={
                 <Link to={sendersLink()} className="underline decoration-line-strong underline-offset-2 hover:decoration-current">
-                  senders to review
+                  {t('domain.sendersToReview')}
                 </Link>
               }
             />
@@ -352,12 +357,12 @@ function OverviewTab({ domain: d, data }: { domain: Domain; data: DomainQueries 
               previousSeries={data.previousSeries.data}
               days={data.days}
               markers={markers}
-              description="Dashed vertical lines mark DNS changes."
+              description={t('domain.markersHelp')}
             />
           ) : (
             <Card>
-              <EmptyState icon={<BarChart3 className="size-8" />} title="No reports in this period">
-                Pass rates appear once receivers report mail for {d.name}.
+              <EmptyState icon={<BarChart3 className="size-8" />} title={t('reports.empty')}>
+                {t('domain.noReportsHelp', { domain: d.name })}
               </EmptyState>
             </Card>
           )}
@@ -371,6 +376,7 @@ function OverviewTab({ domain: d, data }: { domain: Domain; data: DomainQueries 
 
 /** NoSource offers to connect the mailbox that receives the domain's reports. */
 function NoSource({ domain: d }: { domain: Domain }) {
+  const { t } = useTranslation()
   const { orgId, canAdmin } = useOrg()
   const [linking, setLinking] = useState(false)
   return (
@@ -381,19 +387,17 @@ function NoSource({ domain: d }: { domain: Domain }) {
             <Inbox className="size-4" aria-hidden />
           </span>
           <div className="min-w-0">
-            <p className="text-sm font-medium">No source receives reports for {d.name}</p>
-            <p className="mt-0.5 text-[13px] text-ink-3">
-              Connect the mailbox its rua address points to, or link it to a source that receives its reports through a forward.
-            </p>
+            <p className="text-sm font-medium">{t('domain.noSource', { domain: d.name })}</p>
+            <p className="mt-0.5 text-[13px] text-ink-3">{t('domain.noSourceHelp')}</p>
           </div>
         </div>
         {canAdmin && (
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => setLinking(true)}>
-              Add to an existing source
+              {t('domain.linkSource')}
             </Button>
             <ButtonBase asChild size="sm" variant="primary">
-              <Link to={`/o/${orgId}/sources?add=1`}>Add source</Link>
+              <Link to={`/o/${orgId}/sources?add=1`}>{t('dashboard.start.mailboxAction')}</Link>
             </ButtonBase>
           </div>
         )}
@@ -404,6 +408,7 @@ function NoSource({ domain: d }: { domain: Domain }) {
 }
 
 function LinkSourceModal({ domain: d, open, onClose }: { domain: Domain; open: boolean; onClose: () => void }) {
+  const { t } = useTranslation()
   const { orgId, base } = useOrg()
   const qc = useQueryClient()
   const sources = useQuery({ queryKey: ['sources', orgId], queryFn: () => api.get<Source[]>(`${base}/sources`), enabled: open })
@@ -422,31 +427,28 @@ function LinkSourceModal({ domain: d, open, onClose }: { domain: Domain; open: b
     <Modal
       open={open}
       onClose={onClose}
-      title={`Link ${d.name} to a source`}
+      title={t('domain.linkTitle', { domain: d.name })}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button variant="primary" disabled={!chosen} loading={link.isPending} onClick={() => chosen && link.mutate(chosen)}>
-            Link
+            {t('domain.link')}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        <p className="text-sm text-ink-2">
-          For a domain whose reports reach a connected mailbox through an alias or a forward. RuaLens warns if none of its reports arrive
-          there.
-        </p>
+        <p className="text-sm text-ink-2">{t('domain.linkHelp')}</p>
         {sources.isPending ? (
           <Spinner />
         ) : sources.error ? (
           <ErrorBox error={sources.error} />
         ) : sources.data.length === 0 ? (
-          <p className="text-sm text-ink-3">No sources yet. Add the mailbox that receives the reports first.</p>
+          <p className="text-sm text-ink-3">{t('domain.noSources')}</p>
         ) : (
-          <Field label="Source">
+          <Field label={t('domain.source')}>
             <Select value={chosen?.id ?? ''} onChange={(e) => setID(e.target.value)} className="w-full">
               {sources.data.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -464,6 +466,7 @@ function LinkSourceModal({ domain: d, open, onClose }: { domain: Domain; open: b
 
 /** FindingsCard gathers what the DNS checks found, by record. */
 function FindingsCard({ dns, spf }: { dns?: DNSCheck; spf?: SPFAnalysis }) {
+  const { t } = useTranslation()
   if (!dns) return null
   const groups: [string, DNSFinding[], string][] = [
     ['DMARC', dns.dmarc.findings, `_dmarc.${dns.domain}`],
@@ -479,21 +482,15 @@ function FindingsCard({ dns, spf }: { dns?: DNSCheck; spf?: SPFAnalysis }) {
   return (
     <Card>
       <CardHeader
-        title="Findings"
-        description={
-          count
-            ? `${count} ${count === 1 ? 'issue' : 'issues'} to look at in the DNS records.`
-            : notes
-              ? `No issues in the DNS records, and ${notes === 1 ? 'one note' : `${notes} notes`}.`
-              : 'From the live DNS records.'
-        }
+        title={t('domain.findings')}
+        description={count ? t('domain.findingsIssues', { count }) : notes ? t('domain.findingsNotes', { count: notes }) : t('domain.findingsLive')}
       />
       {found.length === 0 ? (
         <div className="flex items-center gap-3 border-t border-line px-5 py-4 text-sm text-ink-2">
           <span className="grid size-8 shrink-0 place-items-center rounded-md bg-good-soft text-good-ink">
             <CircleCheck className="size-4" aria-hidden />
           </span>
-          No issues found in the DNS records.
+          {t('domain.findingsNone')}
         </div>
       ) : (
         <ul>
@@ -510,15 +507,16 @@ function FindingsCard({ dns, spf }: { dns?: DNSCheck; spf?: SPFAnalysis }) {
 }
 
 function DNSTab({ domain: d, data }: { domain: Domain; data: DomainQueries }) {
+  const { t } = useTranslation()
   const dns = data.dns
-  if (dns.isPending) return <Spinner label="Looking up records…" />
+  if (dns.isPending) return <Spinner label={t('domain.lookingUp')} />
   if (dns.error) return <ErrorBox error={dns.error} />
   const c = dns.data
   return (
     <div className="space-y-4">
       <DMARCRecord check={c.dmarc} name={`_dmarc.${c.domain}`} />
       <Card>
-        <CardHeader title="SPF" description="Which servers may send as the domain, looked up live from public DNS." />
+        <CardHeader title={'SPF'} description={t('domain.spfHelp')} />
         <div className="px-5 pb-4">
           <RecordSection name={c.domain} rec={c.spf} />
         </div>
@@ -536,10 +534,11 @@ function DNSTab({ domain: d, data }: { domain: Domain; data: DomainQueries }) {
 
 /** DMARCRecord shows the published record, each tag with what it means, and the findings. */
 function DMARCRecord({ check, name }: { check: DNSRecordCheck; name: string }) {
+  const { t } = useTranslation()
   const tags = Object.entries(check.tags ?? {})
   return (
     <Card>
-      <CardHeader title="DMARC" description="The policy receivers apply and where they send reports, looked up live." />
+      <CardHeader title={'DMARC'} description={t('domain.dmarcHelp')} />
       <div className="space-y-4 px-5 pb-4">
         <RecordSection name={name} rec={check} findings={false} />
         {tags.length > 0 && (
@@ -549,7 +548,7 @@ function DMARCRecord({ check, name }: { check: DNSRecordCheck; name: string }) {
                 <dt className="font-mono text-xs break-all">
                   {k}=<span className="text-ink-2">{v}</span>
                 </dt>
-                <dd className="text-[13px] text-ink-3">{dmarcTagInfo[k] ?? 'Unknown tag; receivers ignore it.'}</dd>
+                <dd className="text-[13px] text-ink-3">{dmarcTagInfo(k) ?? t('dmarcTags.unknown')}</dd>
               </div>
             ))}
           </dl>
@@ -561,10 +560,11 @@ function DMARCRecord({ check, name }: { check: DNSRecordCheck; name: string }) {
 }
 
 function RecordSection({ name, rec, findings = true }: { name: string; rec: DNSRecordCheck; findings?: boolean }) {
+  const { t } = useTranslation()
   return (
     <section className="min-w-0">
       <p className="mb-1 text-xs break-all text-ink-3">TXT {name}</p>
-      {rec.records.length === 0 && <p className="mb-2 text-sm text-ink-3">No record published.</p>}
+      {rec.records.length === 0 && <p className="mb-2 text-sm text-ink-3">{t('domain.noRecord')}</p>}
       {rec.records.map((r) => (
         <RecordValue key={r} value={r} />
       ))}
@@ -574,6 +574,7 @@ function RecordSection({ name, rec, findings = true }: { name: string; rec: DNSR
 }
 
 function SendersTab({ domain: d, data }: { domain: Domain; data: DomainQueries }) {
+  const { t } = useTranslation()
   const { search } = useLocation()
   const p = new URLSearchParams(search)
   p.delete('tab')
@@ -584,7 +585,7 @@ function SendersTab({ domain: d, data }: { domain: Domain; data: DomainQueries }
       senders={data.senders.data}
       search={`?${p}`}
       max={15}
-      description={`Services and servers sending as ${d.name} in this period.`}
+      description={t('domain.sendersHelp', { domain: d.name })}
     />
   )
 }
@@ -592,6 +593,7 @@ function SendersTab({ domain: d, data }: { domain: Domain; data: DomainQueries }
 const reportCol = columnHelper<ReportSummary>()
 
 function ReportsTab({ domain: d }: { domain: Domain }) {
+  const { t } = useTranslation()
   const { orgId, base } = useOrg()
   const f = useFilters()
   const q = qs({ from: f.from, to: f.to, domain_id: d.id, limit: 15 })
@@ -603,7 +605,7 @@ function ReportsTab({ domain: d }: { domain: Domain }) {
     () =>
       reportCol.columns([
         reportCol.accessor('date_begin', {
-          header: 'Period',
+          header: t('tlsPage.period'),
           meta: { primary: true },
           cell: (c) => (
             <Link to={`/o/${orgId}/reports/${c.row.original.id}`} className="font-medium whitespace-nowrap">
@@ -611,33 +613,33 @@ function ReportsTab({ domain: d }: { domain: Domain }) {
             </Link>
           ),
         }),
-        reportCol.accessor('reporter_org', { header: 'Reporter', cell: (c) => <span className="text-ink-2">{c.getValue()}</span> }),
+        reportCol.accessor('reporter_org', { header: t('tlsPage.reporter'), cell: (c) => <span className="text-ink-2">{c.getValue()}</span> }),
         reportCol.accessor('policy_p', {
-          header: 'Policy',
+          header: t('report.policy'),
           cell: (c) => (
             <Badge tone={policyTone(c.getValue())} icon={false}>
-              {c.getValue() || 'none'}
+              {c.getValue() || 'none' /* i18n-ignore: a DMARC policy value */}
             </Badge>
           ),
         }),
-        reportCol.accessor('message_count', { header: 'Messages', meta: { align: 'end' }, cell: (c) => fmtNumber(c.getValue()) }),
+        reportCol.accessor('message_count', { header: t('reports.messages'), meta: { align: 'end' }, cell: (c) => fmtNumber(c.getValue()) }),
         reportCol.display({
           id: 'pass',
-          header: 'DMARC pass',
+          header: t('reports.dmarcPass'),
           cell: ({ row: { original: r } }) => (
             <RateBar value={ratio(r.compliant_count, r.message_count)} label={fmtPercent(r.compliant_count, r.message_count)} />
           ),
         }),
       ]),
-    [orgId],
+    [orgId, t],
   )
   const total = reports.data?.total ?? 0
   return (
     <Card>
       <CardHeader
-        title="Aggregate reports"
-        description={reports.data ? `${fmtNumber(total)} ${total === 1 ? 'report' : 'reports'} in this period, the latest first.` : undefined}
-        actions={total > 0 && <TextLink to={`/o/${orgId}/reports?domain=${d.id}&from=${f.from}&to=${f.to}`}>All reports</TextLink>}
+        title={t('nav.aggregate')}
+        description={reports.data ? t('domain.reportsHelp', { count: total }) : undefined}
+        actions={total > 0 && <TextLink to={`/o/${orgId}/reports?domain=${d.id}&from=${f.from}&to=${f.to}`}>{t('domain.allReports')}</TextLink>}
       />
       {reports.isPending ? (
         <Spinner />
@@ -646,10 +648,10 @@ function ReportsTab({ domain: d }: { domain: Domain }) {
           <ErrorBox error={reports.error} />
         </div>
       ) : reports.data.items.length === 0 ? (
-        <EmptyState icon={<FileText className="size-8" />} title="No reports in this period" />
+        <EmptyState icon={<FileText className="size-8" />} title={t('reports.empty')} />
       ) : (
         <DataTable
-          label={`Reports for ${d.name}`}
+          label={t('domain.reportsFor', { domain: d.name })}
           columns={columns}
           data={reports.data.items}
           rowKey={(r) => r.id}
@@ -662,11 +664,12 @@ function ReportsTab({ domain: d }: { domain: Domain }) {
 }
 
 function HistoryCard({ data }: { data: DomainQueries }) {
+  const { t } = useTranslation()
   const history = data.history
   const changes = history.data?.pages.flat() ?? []
   return (
     <Card>
-      <CardHeader title="Change history" description="DNS record changes found by the periodic checks." />
+      <CardHeader title={t('domain.history')} description={t('domain.historyHelp')} />
       {history.isPending ? (
         <Spinner />
       ) : history.error ? (
@@ -674,8 +677,8 @@ function HistoryCard({ data }: { data: DomainQueries }) {
           <ErrorBox error={history.error} />
         </div>
       ) : changes.length === 0 ? (
-        <EmptyState icon={<History className="size-8" />} title="No checks yet">
-          Records are checked every few hours; changes appear here.
+        <EmptyState icon={<History className="size-8" />} title={t('domain.noChecks')}>
+          {t('domain.noChecksHelp')}
         </EmptyState>
       ) : (
         <>
@@ -687,7 +690,7 @@ function HistoryCard({ data }: { data: DomainQueries }) {
           {history.hasNextPage && (
             <div className="border-t border-line p-3 text-center">
               <Button size="sm" loading={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>
-                Show older changes
+                {t('domain.olderChanges')}
               </Button>
             </div>
           )}
@@ -702,17 +705,18 @@ const historyPage = 20
 const recordLabel = (c: DNSChange) => (c.name ? `${c.label} ${c.name}` : c.label)
 
 function ChangeItem({ change: c }: { change: DNSChange }) {
+  const { t } = useTranslation()
   const prev = c.previous ?? []
   const removed = prev.filter((r) => !c.current.includes(r))
   const added = c.current.filter((r) => !prev.includes(r))
   const [what, tone]: [string, Tone] =
     c.previous === null
-      ? ['First seen', 'neutral']
+      ? [t('domain.change.firstSeen'), 'neutral']
       : c.current.length === 0
-        ? ['Removed', 'warning']
+        ? [t('domain.change.removed'), 'warning']
         : prev.length === 0
-          ? ['Published', 'good']
-          : ['Changed', 'info']
+          ? [t('domain.change.published'), 'good']
+          : [t('domain.change.changed'), 'info']
   return (
     <li className="px-5 py-3">
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -722,7 +726,7 @@ function ChangeItem({ change: c }: { change: DNSChange }) {
       </div>
       {c.previous === null ? (
         c.current.length === 0 ? (
-          <p className="text-sm text-ink-3">No record published.</p>
+          <p className="text-sm text-ink-3">{t('domain.noRecord')}</p>
         ) : (
           c.current.map((r) => <DiffLine key={r} text={r} />)
         )
@@ -741,6 +745,7 @@ function ChangeItem({ change: c }: { change: DNSChange }) {
 }
 
 function DiffLine({ text, kind }: { text: string; kind?: 'added' | 'removed' }) {
+  const { t } = useTranslation()
   const Icon = kind === 'added' ? Plus : kind === 'removed' ? Minus : null
   return (
     <div
@@ -750,7 +755,7 @@ function DiffLine({ text, kind }: { text: string; kind?: 'added' | 'removed' }) 
         kind === 'removed' && 'text-critical-ink',
       )}
     >
-      {Icon && <Icon className="mt-px size-3.5 shrink-0" aria-label={kind} />}
+      {Icon && <Icon className="mt-px size-3.5 shrink-0" aria-label={t(kind === 'added' ? 'domain.change.added' : 'domain.change.removedLine')} />}
       <span className={clsx('min-w-0 break-all whitespace-pre-wrap', kind === 'removed' && 'line-through decoration-1')}>{text}</span>
     </div>
   )

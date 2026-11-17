@@ -4,10 +4,11 @@ import { Bell, Info, KeyRound, Mail, Pencil, Plus, Send, Trash2, Webhook, X } fr
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 
-import { alertDescriptions, alertParams, alertTypeLabel } from '../lib/alerts'
+import { alertDescription, alertParams, alertTypeLabel } from '../lib/alerts'
 import { api } from '../lib/api'
 import { fmtRelative } from '../lib/format'
 import { useConfig, useOrg } from '../lib/hooks'
+import i18n from '../lib/i18n'
 import { useDialogParam } from '../lib/navigation'
 import type { AlertRule, ChannelTestResult, NotificationChannel, SavedNotificationChannel } from '../lib/types'
 import { CopyButton } from './CopyButton'
@@ -470,11 +471,11 @@ function RuleRow({ rule, channels, onEdit }: { rule: AlertRule; channels: Notifi
       />
       <div className="min-w-0">
         <b className="block text-sm font-medium">{label}</b>
-        <p className="text-xs text-ink-3">{alertDescriptions[rule.type]}</p>
+        <p className="text-xs text-ink-3">{alertDescription(rule.type)}</p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {(alertParams[rule.type] ?? []).map((f) => (
             <span key={f.key} className="rounded bg-surface-2 px-1.5 py-0.5 text-xs text-ink-2">
-              {f.label}: <span className="num">{params[f.key]}</span>
+              {i18n.t(f.label)}: <span className="num">{params[f.key]}</span>
             </span>
           ))}
           {notified.length === 0 ? (
@@ -510,7 +511,7 @@ function RuleSheet({ rule, channels, onClose }: { rule: AlertRule | null; channe
     <Sheet open={!!rule} onOpenChange={(o) => !o && onClose()}>
       {rule && (
         <SheetContent>
-          <SheetHeader title={alertTypeLabel(rule.type)} description={alertDescriptions[rule.type]} />
+          <SheetHeader title={alertTypeLabel(rule.type)} description={alertDescription(rule.type)} />
           <form
             id="rule-form"
             className="contents"
@@ -532,7 +533,7 @@ function RuleSheet({ rule, channels, onClose }: { rule: AlertRule | null; channe
                 <div className="space-y-3">
                   <h3 className="text-xs font-medium tracking-wide text-ink-3 uppercase">Thresholds</h3>
                   {fields.map((f) => (
-                    <Field key={f.key} label={f.label} hint={`Between ${f.min.toLocaleString()} and ${f.max.toLocaleString()}.`}>
+                    <Field key={f.key} label={i18n.t(f.label)} hint={`Between ${f.min.toLocaleString()} and ${f.max.toLocaleString()}.`}>
                       <Input
                         type="number"
                         min={f.min}

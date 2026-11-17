@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
+import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 
 import {
@@ -33,8 +34,9 @@ import {
 import { Switch } from "../components/ui/switch";
 import { api } from "../lib/api";
 import { serviceLogo } from "../lib/brands";
-import { fmtNumber, fmtRelative } from "../lib/format";
+import { fmtDate, fmtRelative } from "../lib/format";
 import { useConfig, useDomains, useOrg } from "../lib/hooks";
+import i18n, { msg, type MessageKey } from "../lib/i18n";
 import { useDialogParam } from "../lib/navigation";
 import {
   afterImport,
@@ -44,7 +46,7 @@ import {
   folderLabel,
   folderPresets,
   pollIntervals,
-  sourceKindLabels,
+  sourceKindLabel,
   sourceStatus,
   startOAuth,
 } from "../lib/sources";
@@ -58,6 +60,7 @@ import type {
 type Kind = Source["kind"];
 
 export default function SourcesPage() {
+  const { t } = useTranslation();
   const { orgId, base, canAdmin } = useOrg();
   const kinds = useConfig().features.source_kinds as Kind[];
   // ?add=<kind> opens the form for a new source, ?edit=<id> for an existing one. The command palette links to ?add.
@@ -77,16 +80,16 @@ export default function SourcesPage() {
   return (
     <>
       <PageHeader
-        title="Sources"
-        description="Mailboxes that receive your DMARC and TLS reports. They are checked periodically for new reports."
+        title={t("nav.sources")}
+        description={t("sourcesPage.description")}
         actions={
           canAdmin && (
             <>
               <Button onClick={() => importDialog.open()}>
-                <Upload aria-hidden /> Import files
+                <Upload aria-hidden /> {t("sourcesPage.importFiles")}
               </Button>
               <Button variant="primary" onClick={() => addParam.open(kinds[0])}>
-                <Plus aria-hidden /> Add source
+                <Plus aria-hidden /> {t("sourcesPage.add")}
               </Button>
             </>
           )
@@ -108,18 +111,15 @@ export default function SourcesPage() {
           {sources.data?.length === 0 && (
             <div className="flex flex-col items-start justify-center gap-3 rounded-xl border-[1.5px] border-dashed border-line-strong p-5">
               <ProviderIcon kind="imap" />
-              <b className="font-medium">No sources yet</b>
-              <p className="text-sm text-ink-2">
-                Point the rua address of your DMARC records to a mailbox, then
-                connect that mailbox here. RuaLens checks it for new reports.
-              </p>
+              <b className="font-medium">{t("sourcesPage.empty")}</b>
+              <p className="text-sm text-ink-2">{t("sourcesPage.emptyHelp")}</p>
               {canAdmin && (
                 <Button
                   size="sm"
                   variant="primary"
                   onClick={() => addParam.open(kinds[0])}
                 >
-                  <Plus className="size-3.5" aria-hidden /> Add source
+                  <Plus className="size-3.5" aria-hidden /> {t("sourcesPage.add")}
                 </Button>
               )}
             </div>
@@ -128,14 +128,11 @@ export default function SourcesPage() {
             <span className="grid size-9.5 place-items-center rounded-[11px] border border-line bg-surface-2">
               <Upload className="size-4.5" aria-hidden />
             </span>
-            <b className="font-medium">No mailbox for a domain?</b>
-            <p className="text-sm text-ink-2">
-              Import report files you already have: DMARC XML, TLS report JSON,
-              .gz, .zip or whole .eml messages.
-            </p>
+            <b className="font-medium">{t("sourcesPage.noMailbox")}</b>
+            <p className="text-sm text-ink-2">{t("sourcesPage.noMailboxHelp")}</p>
             {canAdmin && (
               <Button size="sm" onClick={() => importDialog.open()}>
-                Import files
+                {t("sourcesPage.importFiles")}
               </Button>
             )}
           </div>
@@ -164,6 +161,7 @@ export default function SourcesPage() {
 
 /** OAuthResult reports the outcome of a provider authorization, then clears it from the URL. */
 function OAuthResult() {
+  const { t } = useTranslation();
   const { orgId, base } = useOrg();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -192,7 +190,7 @@ function OAuthResult() {
   if (result.error) {
     return (
       <div className="mb-4">
-        <ErrorBox error={`The mailbox was not connected: ${result.error}`} />
+        <ErrorBox error={t("sourcesPage.oauthError", { error: result.error })} />
       </div>
     );
   }
@@ -203,7 +201,7 @@ function OAuthResult() {
       className="mb-4 flex items-start gap-2 rounded-md border border-line bg-surface p-3 text-sm"
     >
       <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-good" aria-hidden />
-      <span>Mailbox connected. The first check has started.</span>
+      <span>{t("sourcesPage.oauthConnected")}</span>
     </p>
   );
 }
@@ -235,15 +233,16 @@ function mailboxLine(s: Source): string {
   if (s.kind === "imap")
     return `IMAP · ${s.config.host} · ${s.config.username}`;
   if (s.kind === "msgraph")
-    return `Microsoft 365 · ${s.config.mailbox || s.account || "signed-in mailbox"}`;
+    return `Microsoft 365 · ${s.config.mailbox || s.account || i18n.t("sourcesPage.signedInMailbox")}`;
   return `Gmail${s.account ? ` · ${s.account}` : ""}`;
 }
 
-const linkReasons: Record<SourceLinkReason, string> = {
-  reports: "reports arrive here",
-  rua: "rua address",
-  manual: "added by hand",
+const linkReasons: Record<SourceLinkReason, MessageKey> = {
+  reports: msg("sourcesPage.reason.reports"),
+  rua: msg("sourcesPage.reason.rua"),
+  manual: msg("sourcesPage.reason.manual"),
 };
+const linkReason = (r: SourceLinkReason) => i18n.t(linkReasons[r]);
 
 function CardItem({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -261,6 +260,7 @@ function SourceCard({
   source: Source;
   onEdit: () => void;
 }) {
+  const { t } = useTranslation();
   const { orgId, base, canAdmin } = useOrg();
   const qc = useQueryClient();
   const invalidate = () =>
@@ -268,7 +268,7 @@ function SourceCard({
   const sync = useMutation({
     mutationFn: () => api.post(`${base}/sources/${s.id}/sync`),
     onSuccess: () => {
-      toast.success(`Checking ${s.name}`);
+      toast.success(t("sourcesPage.checking", { name: s.name }));
       void invalidate();
     },
     onError: (e) => toast.error(e.message),
@@ -276,7 +276,7 @@ function SourceCard({
   const remove = useMutation({
     mutationFn: () => api.delete(`${base}/sources/${s.id}`),
     onSuccess: () => {
-      toast.success(`${s.name} deleted`);
+      toast.success(t("sourcesPage.deleted", { name: s.name }));
       void invalidate();
       void qc.invalidateQueries({ queryKey: ["domains", orgId] });
     },
@@ -306,7 +306,7 @@ function SourceCard({
         <Badge tone={status.tone}>{status.label}</Badge>
       </div>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[13px]">
-        <CardItem label={s.kind === "gmail" ? "Label" : "Folder"}>
+        <CardItem label={s.kind === "gmail" ? t("sourcesPage.label") : t("sourcesPage.folder")}>
           {folderLabel(read)}
           {s.config.move_to && (
             <span className="text-ink-3">
@@ -315,34 +315,36 @@ function SourceCard({
             </span>
           )}
         </CardItem>
-        <CardItem label="After import">{afterImport(s.config)}</CardItem>
+        <CardItem label={t("sourcesPage.afterImport")}>{afterImport(s.config)}</CardItem>
         {s.last_status === "error" && s.last_error && (
-          <CardItem label="Last error">
+          <CardItem label={t("alertsPage.ev.lastError")}>
             <span className="break-words text-critical-ink">
               {s.last_error}
             </span>
           </CardItem>
         )}
-        <CardItem label="Last check">
-          {s.last_run_at ? fmtRelative(s.last_run_at) : "Not yet"}
+        <CardItem label={t("alertsPage.ev.lastCheck")}>
+          {s.last_run_at ? fmtRelative(s.last_run_at) : t("sourcesPage.notYet")}
         </CardItem>
         {s.last_status === "error" && (
-          <CardItem label="Last success">
-            {s.last_success_at ? fmtRelative(s.last_success_at) : "Never"}
+          <CardItem label={t("alertsPage.ev.lastSuccess")}>
+            {s.last_success_at ? fmtRelative(s.last_success_at) : t("alertsPage.ev.never")}
           </CardItem>
         )}
-        <CardItem label="Next check">
+        <CardItem label={t("sourcesPage.nextCheck")}>
           {s.enabled
-            ? `${s.running ? "running now" : fmtUntil(s.next_poll_at)} · every ${fmtInterval(s.poll_interval_seconds)}`
-            : "Paused"}
+            ? t("sourcesPage.nextEvery", {
+                when: s.running ? t("sourcesPage.runningNow") : fmtUntil(s.next_poll_at),
+                interval: fmtInterval(s.poll_interval_seconds),
+              })
+            : t("sourcesPage.paused")}
         </CardItem>
-        <CardItem label="Imported">
-          <span className="num">{fmtNumber(s.reports_imported)}</span>{" "}
-          {s.reports_imported === 1 ? "report" : "reports"}
+        <CardItem label={t("sourcesPage.imported")}>
+          {t("sourcesPage.reportCount", { count: s.reports_imported })}
         </CardItem>
-        <CardItem label="Domains">
+        <CardItem label={t("alertsPage.ev.domains")}>
           {domains.length === 0 ? (
-            <span className="text-ink-3">None yet</span>
+            <span className="text-ink-3">{t("sourcesPage.noneYet")}</span>
           ) : (
             <span className="flex flex-wrap gap-x-2 gap-y-0.5">
               {domains.map((l) => (
@@ -352,13 +354,13 @@ function SourceCard({
                   className="max-w-full truncate hover:underline"
                   title={
                     l.warning ??
-                    `${l.domain_name}: ${l.reasons.map((r) => linkReasons[r]).join(", ")}`
+                    `${l.domain_name}: ${l.reasons.map(linkReason).join(", ")}`
                   }
                 >
                   {l.warning && (
                     <TriangleAlert
                       className="mr-0.5 inline size-3.5 text-warning-ink"
-                      aria-label="Warning"
+                      aria-label={t("sourcesPage.warning")}
                     />
                   )}
                   {l.domain_name}
@@ -366,7 +368,7 @@ function SourceCard({
               ))}
               {s.domains.length > domains.length && (
                 <span className="text-ink-3">
-                  +{s.domains.length - domains.length} more
+                  {t("sourcesPage.more", { count: s.domains.length - domains.length })}
                 </span>
               )}
             </span>
@@ -382,7 +384,7 @@ function SourceCard({
               onClick={() => reconnect.mutate()}
               loading={reconnect.isPending}
             >
-              <RefreshCw className="size-3.5" aria-hidden /> Reconnect
+              <RefreshCw className="size-3.5" aria-hidden /> {t("sourcesPage.reconnect")}
             </Button>
           ) : (
             <Button
@@ -391,14 +393,14 @@ function SourceCard({
               loading={sync.isPending}
               disabled={!s.enabled || s.running}
             >
-              <RefreshCw className="size-3.5" aria-hidden /> Check now
+              <RefreshCw className="size-3.5" aria-hidden /> {t("sourcesPage.checkNow")}
             </Button>
           )}
           <Button size="sm" variant="ghost" onClick={onEdit}>
-            <Pencil className="size-3.5" aria-hidden /> Edit
+            <Pencil className="size-3.5" aria-hidden /> {t("sourcesPage.edit")}
           </Button>
           <Dropdown
-            label={`More actions for ${s.name}`}
+            label={t("sourcesPage.moreActions", { name: s.name })}
             align="end"
             triggerClassName="ml-auto size-8 justify-center hover:bg-surface-2"
             trigger={<Ellipsis className="size-4" aria-hidden />}
@@ -409,15 +411,11 @@ function SourceCard({
                 tone="danger"
                 onClick={() => {
                   close();
-                  if (
-                    confirm(
-                      `Delete source ${s.name}? Reports already imported are kept.`,
-                    )
-                  )
+                  if (confirm(t("sourcesPage.deleteConfirm", { name: s.name })))
                     remove.mutate();
                 }}
               >
-                Delete…
+                {t("sourcesPage.deleteMenu")}
               </MenuItem>
             )}
           </Dropdown>
@@ -500,19 +498,25 @@ function configOf(kind: Kind, f: FormState): Record<string, unknown> {
   return { label: f.read.trim(), ...after };
 }
 
-const kindHints: Record<Kind, string> = {
-  msgraph: "Sign in with Microsoft. Shared mailboxes work too.",
-  gmail: "Sign in with Google and pick a label.",
-  imap: "Any mailbox with a username and password.",
+const kindHints: Record<Kind, MessageKey> = {
+  msgraph: msg("sourcesPage.kindHint.msgraph"),
+  gmail: msg("sourcesPage.kindHint.gmail"),
+  imap: msg("sourcesPage.kindHint.imap"),
 };
 const providerName: Record<Exclude<Kind, "imap">, string> = {
-  msgraph: "Microsoft",
-  gmail: "Google",
+  msgraph: "Microsoft", // i18n-ignore
+  gmail: "Google", // i18n-ignore
 };
-const trashName: Record<Kind, string> = {
-  imap: "deleted for good",
-  msgraph: "moved to Deleted Items",
-  gmail: "moved to the Trash",
+// The deletion notices, by how each provider deletes a message.
+const trashNotice: Record<Kind, MessageKey> = {
+  imap: msg("sourcesPage.trash.imap"),
+  msgraph: msg("sourcesPage.trash.msgraph"),
+  gmail: msg("sourcesPage.trash.gmail"),
+};
+const nonReportNotice: Record<Kind, MessageKey> = {
+  imap: msg("sourcesPage.nonReports.imap"),
+  msgraph: msg("sourcesPage.nonReports.msgraph"),
+  gmail: msg("sourcesPage.nonReports.gmail"),
 };
 
 /**
@@ -533,6 +537,7 @@ function SourceForm({
   source?: Source;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const { orgId, base } = useOrg();
   const qc = useQueryClient();
   const [f, setF] = useState(() => initialForm(kind, source));
@@ -588,9 +593,7 @@ function SourceForm({
       void qc.invalidateQueries({ queryKey: ["domains", orgId] });
       if (!result) return;
       if (!result.ok) return setTestError(result.error);
-      toast.success(
-        source ? "Changes saved" : "Source added; the first check has started",
-      );
+      toast.success(source ? t("sourcesPage.saved") : t("sourcesPage.added"));
       onClose();
     },
   });
@@ -600,17 +603,17 @@ function SourceForm({
   const remove = useMutation({
     mutationFn: () => api.delete(`${base}/sources/${source!.id}`),
     onSuccess: () => {
-      toast.success(`${source!.name} deleted`);
+      toast.success(t("sourcesPage.deleted", { name: source!.name }));
       void qc.invalidateQueries({ queryKey: ["sources", orgId] });
       onClose();
     },
   });
   const submitLabel =
     oauth && (!saved || needsConsent)
-      ? `Continue with ${providerName[kind]}`
+      ? t("sourcesPage.continueWith", { provider: providerName[kind] })
       : source
-        ? "Save"
-        : "Add source";
+        ? t("sourcesPage.save")
+        : t("sourcesPage.add");
 
   return (
     <Modal
@@ -618,11 +621,11 @@ function SourceForm({
       onClose={onClose}
       closeOnNavigate={false}
       wide="lg"
-      title={source ? `Edit ${source.name}` : "Add source"}
+      title={source ? t("sourcesPage.editName", { name: source.name }) : t("sourcesPage.add")}
       description={
         source
-          ? `${sourceKindLabels[kind]} source · added ${new Date(source.created_at).toLocaleDateString(undefined, { dateStyle: "medium" })}`
-          : "Connect the mailbox that receives your rua and TLS-RPT reports."
+          ? t("sourcesPage.formDescription", { kind: sourceKindLabel(kind), date: fmtDate(source.created_at) })
+          : t("sourcesPage.formHelp")
       }
       footer={
         <>
@@ -632,16 +635,15 @@ function SourceForm({
               className="mr-auto text-critical-ink"
               loading={remove.isPending}
               onClick={() =>
-                confirm(
-                  `Delete source ${source.name}? Reports already imported are kept.`,
-                ) && remove.mutate()
+                confirm(t("sourcesPage.deleteConfirm", { name: source.name })) &&
+                remove.mutate()
               }
             >
-              <Trash2 className="size-4" aria-hidden /> Delete source
+              <Trash2 className="size-4" aria-hidden /> {t("sourcesPage.delete")}
             </Button>
           )}
           <Button variant="ghost" onClick={onClose}>
-            {testError ? "Close" : "Cancel"}
+            {testError ? t("common.close") : t("common.cancel")}
           </Button>
           <Button
             variant="primary"
@@ -667,7 +669,7 @@ function SourceForm({
           <div
             className="grid gap-2 sm:col-span-2 sm:grid-cols-[repeat(auto-fit,minmax(0,1fr))]"
             role="radiogroup"
-            aria-label="Kind of source"
+            aria-label={t("sourcesPage.kind")}
           >
             {kinds.map((k) => (
               <button
@@ -686,10 +688,10 @@ function SourceForm({
                 <ProviderIcon kind={k} className="size-8" />
                 <span className="min-w-0">
                   <b className="block text-sm font-medium">
-                    {sourceKindLabels[k]}
+                    {sourceKindLabel(k)}
                   </b>
                   <small className="block text-xs text-ink-3">
-                    {kindHints[k]}
+                    {t(kindHints[k])}
                   </small>
                 </span>
               </button>
@@ -700,34 +702,34 @@ function SourceForm({
           <div className="flex items-start gap-2 rounded-md bg-critical-soft p-3 text-sm text-critical-ink sm:col-span-2">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span className="min-w-0 break-words">
-              {source.last_error}. Checks resume once the connection works.
+              {t("sourcesPage.lastErrorResume", { error: source.last_error })}
             </span>
           </div>
         )}
         <div className="sm:col-span-2">
-          <Field label="Name">
+          <Field label={t("domains.name")}>
             <Input
               value={f.name}
               onChange={(e) => set("name", e.target.value)}
-              placeholder="Reports mailbox"
+              placeholder={t("sourcesPage.namePlaceholder")}
               maxLength={100}
               required
             />
           </Field>
         </div>
 
-        <Section title="Connection" />
+        <Section title={t("sourcesPage.connection")} />
         {kind === "imap" ? (
           <>
-            <Field label="IMAP server">
+            <Field label={t("sourcesPage.imapServer")}>
               <Input
                 value={f.host}
                 onChange={(e) => set("host", e.target.value)}
-                placeholder="imap.example.com"
+                placeholder={"imap.example.com"}
                 required
               />
             </Field>
-            <Field label="Port and security">
+            <Field label={t("sourcesPage.portSecurity")}>
               <Select
                 className="w-full"
                 value={`${f.port}|${f.security}`}
@@ -747,33 +749,29 @@ function SourceForm({
                     {f.port} · {f.security}
                   </option>
                 )}
-                <option value="993|tls">993 · TLS</option>
-                <option value="143|starttls">143 · STARTTLS</option>
-                <option value="143|none">143 · none (insecure)</option>
+                <option value="993|tls">{"993 · TLS"}</option>
+                <option value="143|starttls">{"143 · STARTTLS"}</option>
+                <option value="143|none">{t("sourcesPage.insecure")}</option>
               </Select>
             </Field>
-            <Field label="Username">
+            <Field label={t("sourcesPage.username")}>
               <Input
                 value={f.username}
                 onChange={(e) => set("username", e.target.value)}
-                placeholder="dmarc@example.com"
+                placeholder={"dmarc@example.com"}
                 autoComplete="off"
                 required
               />
             </Field>
             <Field
-              label="Password"
-              hint={
-                saved
-                  ? "Leave empty to keep the current password."
-                  : "For Gmail, use an app password."
-              }
+              label={t("sourcesPage.password")}
+              hint={saved ? t("sourcesPage.passwordKeep") : t("sourcesPage.passwordGmail")}
             >
               <Input
                 type="password"
                 value={f.password}
                 onChange={(e) => set("password", e.target.value)}
-                placeholder={saved ? "Unchanged" : undefined}
+                placeholder={saved ? t("sourcesPage.unchanged") : undefined}
                 autoComplete="new-password"
                 required={!saved}
               />
@@ -782,8 +780,8 @@ function SourceForm({
               <Option
                 on={f.skipTLS}
                 onChange={(v) => set("skipTLS", v)}
-                title="Skip certificate verification"
-                text="Only for servers with a self-signed certificate."
+                title={t("sourcesPage.skipTls")}
+                text={t("sourcesPage.skipTlsHelp")}
               />
             </div>
           </>
@@ -793,55 +791,45 @@ function SourceForm({
             <div className="min-w-0 flex-1">
               <b className="block truncate text-sm font-medium">
                 {source.account
-                  ? `Connected as ${source.account}`
-                  : "Connected"}
+                  ? t("sourcesPage.connectedAs", { account: source.account })
+                  : t("sourcesPage.connected")}
               </b>
-              <span className="text-xs text-ink-3">
-                Access to one mailbox. RuaLens never sends mail.
-              </span>
+              <span className="text-xs text-ink-3">{t("sourcesPage.access")}</span>
             </div>
             <Button
               size="sm"
               onClick={() => reconnect.mutate()}
               loading={reconnect.isPending}
             >
-              <RefreshCw className="size-3.5" aria-hidden /> Reconnect
+              <RefreshCw className="size-3.5" aria-hidden /> {t("sourcesPage.reconnect")}
             </Button>
           </div>
         ) : (
           <p className="text-sm text-ink-2 sm:col-span-2">
-            You sign in with {providerName[kind]} and grant access to one
-            mailbox when you continue. RuaLens never sends mail.
+            {t("sourcesPage.signInHelp", { provider: providerName[kind] })}
           </p>
         )}
         {kind === "msgraph" && (
           <div className="sm:col-span-2">
             <Field
-              label="Shared mailbox (optional)"
-              hint={
-                needsConsent
-                  ? "Reading a shared mailbox needs your consent again: you will be sent to Microsoft."
-                  : "Leave empty to read the mailbox of the account you sign in with."
-              }
+              label={t("sourcesPage.sharedMailbox")}
+              hint={needsConsent ? t("sourcesPage.sharedConsent") : t("sourcesPage.sharedHelp")}
             >
               <Input
                 type="email"
                 value={f.mailbox}
                 onChange={(e) => set("mailbox", e.target.value)}
-                placeholder="reports@example.com"
+                placeholder={"reports@example.com"}
                 autoComplete="off"
               />
             </Field>
           </div>
         )}
 
-        <Section title="Domains" />
+        <Section title={t("alertsPage.ev.domains")} />
         <div className="sm:col-span-2">
           {oauth && !saved ? (
-            <p className="text-sm text-ink-3">
-              Domains are detected once reports arrive. You can add others after
-              connecting.
-            </p>
+            <p className="text-sm text-ink-3">{t("sourcesPage.domainsLater")}</p>
           ) : (
             <DomainsField
               source={saved}
@@ -851,28 +839,26 @@ function SourceForm({
           )}
         </div>
 
-        <Section title="Processing" />
+        <Section title={t("sourcesPage.processing")} />
         <Field
-          label={
-            kind === "gmail"
-              ? "Read reports with the label"
-              : "Read reports from"
-          }
-          hint={`${kind === "gmail" ? "Messages with this label are checked." : "Only this folder is checked, not its subfolders."} For a custom path, separate ${where === "label" ? "nested labels" : "subfolders"} with /.`}
+          label={kind === "gmail" ? t("sourcesPage.readLabel") : t("sourcesPage.readFolder")}
+          hint={kind === "gmail" ? t("sourcesPage.readLabelHelp") : t("sourcesPage.readFolderHelp")}
         >
           <FolderPicker
             kind={kind}
             value={f.read}
             onChange={(v) => set("read", v)}
-            label={where}
+            label={kind === "gmail" ? t("sourcesPage.label") : t("sourcesPage.folder")}
           />
         </Field>
         <Field
-          label="Check every"
+          label={t("sourcesPage.checkEvery")}
           hint={
             source
-              ? `Next check ${f.enabled ? fmtUntil(source.next_poll_at) : "when enabled"}.`
-              : "The first check starts right after saving."
+              ? f.enabled
+                ? t("sourcesPage.nextAt", { when: fmtUntil(source.next_poll_at) })
+                : t("sourcesPage.nextWhenEnabled")
+              : t("sourcesPage.firstCheck")
           }
         >
           <Select
@@ -894,8 +880,8 @@ function SourceForm({
           <Option
             on={f.deleteProcessed}
             onChange={(v) => set("deleteProcessed", v)}
-            title="Delete processed messages"
-            text="Every message is deleted once RuaLens has checked it, with or without a report. Reports stay in RuaLens and their original files can still be downloaded. The options below no longer apply."
+            title={t("sourcesPage.deleteProcessed")}
+            text={t("sourcesPage.deleteProcessedHelp")}
           >
             {f.deleteProcessed && (
               <p className="mt-2 flex items-start gap-2 rounded-md bg-warning-soft p-2.5 text-xs text-warning-ink">
@@ -903,11 +889,7 @@ function SourceForm({
                   className="mt-px size-3.5 shrink-0"
                   aria-hidden
                 />
-                <span>
-                  Messages are {trashName[kind]}, including anything that is not
-                  a report. Use it only on a mailbox dedicated to DMARC and TLS
-                  reports.
-                </span>
+                <span>{t(trashNotice[kind])}</span>
               </p>
             )}
           </Option>
@@ -922,15 +904,15 @@ function SourceForm({
               on={f.markRead}
               disabled={f.deleteProcessed}
               onChange={(v) => set("markRead", v)}
-              title="Mark processed messages as read"
-              text="Every message RuaLens has checked, with or without a report."
+              title={t("sourcesPage.markRead")}
+              text={t("sourcesPage.markReadHelp")}
             />
             <Option
               on={f.move}
               disabled={f.deleteProcessed}
               onChange={(v) => set("move", v)}
-              title={`Move messages with reports to another ${where}`}
-              text={`Keeps the ${where} it reads empty. Created if missing. Leave it off to keep messages where they are.`}
+              title={where === "label" ? t("sourcesPage.moveLabel") : t("sourcesPage.moveFolder")}
+              text={where === "label" ? t("sourcesPage.moveLabelHelp") : t("sourcesPage.moveFolderHelp")}
             >
               {f.move && (
                 <div className="mt-2 max-w-80">
@@ -938,7 +920,7 @@ function SourceForm({
                     kind={kind}
                     value={f.moveTo}
                     onChange={(v) => set("moveTo", v)}
-                    label={`${where} to move to`}
+                    label={where === "label" ? t("sourcesPage.moveToLabel") : t("sourcesPage.moveToFolder")}
                   />
                 </div>
               )}
@@ -947,21 +929,21 @@ function SourceForm({
               on={f.deleteNonReports}
               disabled={f.deleteProcessed}
               onChange={(v) => set("deleteNonReports", v)}
-              title="Delete messages without reports"
-              text={`For a mailbox used only for reports: bounces, notices and spam that land there are ${trashName[kind]}.`}
+              title={t("sourcesPage.deleteNonReports")}
+              text={t(nonReportNotice[kind])}
             />
           </div>
         </div>
 
         {source && (
           <>
-            <Section title="Status" />
+            <Section title={t("topSenders.status")} />
             <div className="sm:col-span-2">
               <Option
                 on={f.enabled}
                 onChange={(v) => set("enabled", v)}
-                title="Enabled"
-                text="A paused source is not checked. Its imported reports stay."
+                title={t("sourcesPage.enabled")}
+                text={t("sourcesPage.enabledHelp")}
               />
             </div>
           </>
@@ -974,7 +956,7 @@ function SourceForm({
         {testError && (
           <div className="sm:col-span-2">
             <ErrorBox
-              error={`Saved, but the connection test failed: ${testError}`}
+              error={t("sourcesPage.testFailed", { error: testError })}
             />
           </div>
         )}
@@ -1037,6 +1019,7 @@ function FolderPicker({
   onChange: (v: string) => void;
   label: string;
 }) {
+  const { t } = useTranslation();
   const presets = folderPresets[kind];
   const [custom, setCustom] = useState(!presets.includes(value));
   return (
@@ -1056,14 +1039,14 @@ function FolderPicker({
             {folderLabel(p)}
           </option>
         ))}
-        <option value="">Custom path…</option>
+        <option value="">{t("sourcesPage.customPath")}</option>
       </Select>
       {custom && (
         <Input
-          aria-label={`Custom ${label}`}
+          aria-label={t("sourcesPage.customPathLabel", { label })}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="Reports/DMARC"
+          placeholder={"Reports/DMARC"}
           required
         />
       )}
@@ -1081,6 +1064,7 @@ function DomainsField({
   manual: string[];
   onChange: (ids: string[]) => void;
 }) {
+  const { t } = useTranslation();
   const domains = useDomains();
   const detected =
     source?.domains.filter((l) => l.reasons.some((r) => r !== "manual")) ?? [];
@@ -1097,22 +1081,20 @@ function DomainsField({
     ) ?? [];
   return (
     <div className="space-y-2">
-      <span className="text-sm font-medium">
-        Reports for these domains arrive here
-      </span>
+      <span className="text-sm font-medium">{t("sourcesPage.domainsHere")}</span>
       <div className="flex flex-wrap items-center gap-1.5">
         {detected.map((l) => (
           <span
             key={l.domain_id}
             className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-surface-2 px-2.5 text-xs"
-            title={`Detected: ${l.reasons.map((r) => linkReasons[r]).join(", ")}`}
+            title={t("sourcesPage.detected", { reasons: l.reasons.map(linkReason).join(", ") })}
           >
             <Sparkles className="size-3.5 shrink-0 text-ink-3" aria-hidden />
             <span className="truncate">{l.domain_name}</span>
             <small className="text-ink-3">
               {l.reasons
                 .filter((r) => r !== "manual")
-                .map((r) => linkReasons[r])
+                .map(linkReason)
                 .join(", ")}
             </small>
           </span>
@@ -1126,14 +1108,14 @@ function DomainsField({
             {warnings.get(id) && (
               <TriangleAlert
                 className="size-3.5 shrink-0 text-warning-ink"
-                aria-label="Warning"
+                aria-label={t("sourcesPage.warning")}
               />
             )}
             <span className="truncate">{names.get(id) ?? id}</span>
             <button
               type="button"
               className="grid size-5 place-items-center rounded-full text-ink-3 hover:bg-surface-2 hover:text-ink"
-              aria-label={`Remove ${names.get(id) ?? "domain"}`}
+              aria-label={t("sourcesPage.removeDomain", { domain: names.get(id) ?? id })}
               onClick={() => onChange(manual.filter((x) => x !== id))}
             >
               <X className="size-3.5" aria-hidden />
@@ -1142,14 +1124,14 @@ function DomainsField({
         ))}
         {available.length > 0 && (
           <Select
-            aria-label="Add a domain"
+            aria-label={t("sourcesPage.addDomain")}
             className="h-7 w-auto text-xs"
             value=""
             onChange={(e) =>
               e.target.value && onChange([...manual, e.target.value])
             }
           >
-            <option value="">Add a domain…</option>
+            <option value="">{t("sourcesPage.addDomainOption")}</option>
             {available.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
@@ -1158,11 +1140,7 @@ function DomainsField({
           </Select>
         )}
       </div>
-      <p className="text-xs text-ink-3">
-        Domains are detected when their reports arrive here or their rua address
-        is this mailbox. Add the others whose reports reach this mailbox through
-        an alias or a forward, so they are not flagged as having no source.
-      </p>
+      <p className="text-xs text-ink-3">{t("sourcesPage.domainsHelp")}</p>
     </div>
   );
 }

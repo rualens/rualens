@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ChevronDown, ChevronRight, Network, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { api } from '../lib/api'
 import { useOrg } from '../lib/hooks'
@@ -11,6 +12,7 @@ import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, Spinner, type To
 
 /** SPFCard shows how many DNS lookups a domain's SPF record needs, with the tree of its includes. */
 export function SPFCard({ domainId }: { domainId: string }) {
+  const { t } = useTranslation()
   const { orgId, base } = useOrg()
   const spf = useQuery({
     queryKey: ['spf', orgId, domainId],
@@ -20,16 +22,16 @@ export function SPFCard({ domainId }: { domainId: string }) {
   return (
     <Card>
       <CardHeader
-        title="SPF lookups"
-        description="Receivers stop evaluating SPF after 10 DNS lookups, counted across every include"
+        title={t('spfTree.title')}
+        description={t('spfTree.description')}
         actions={
           <Button size="sm" loading={spf.isFetching} onClick={() => void spf.refetch()}>
-            <RefreshCw className="size-4" /> Check again
+            <RefreshCw className="size-4" /> {t('spfTree.checkAgain')}
           </Button>
         }
       />
       {spf.isPending ? (
-        <Spinner label="Resolving includes…" />
+        <Spinner label={t('spfTree.resolving')} />
       ) : spf.error ? (
         <div className="p-4">
           <ErrorBox error={spf.error} />
@@ -37,13 +39,13 @@ export function SPFCard({ domainId }: { domainId: string }) {
       ) : !spf.data.root ? (
         <>
           <Findings findings={spf.data.findings} className="px-4 pt-4" />
-          <EmptyState icon={<Network className="size-8" />} title="No SPF record to analyze" />
+          <EmptyState icon={<Network className="size-8" />} title={t('spfTree.none')} />
         </>
       ) : (
         <div className="space-y-4 p-4">
           <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
-            <Meter label="DNS lookups" value={spf.data.lookups} limit={spf.data.lookup_limit} />
-            <Meter label="Void lookups" value={spf.data.void_lookups} limit={spf.data.void_lookup_limit} />
+            <Meter label={t('spfTree.lookups')} value={spf.data.lookups} limit={spf.data.lookup_limit} />
+            <Meter label={t('spfTree.voidLookups')} value={spf.data.void_lookups} limit={spf.data.void_lookup_limit} />
           </div>
           <Findings findings={spf.data.findings} />
           <ul className="rounded-md border border-line">
@@ -98,6 +100,7 @@ const hasErrors = (n: SPFNode): boolean => n.findings.some((f) => f.severity ===
  * reach this record, including the include that leads to it, so records reached after the limit can be marked.
  */
 function TreeNode({ node, depth, counted, limit }: { node: SPFNode; depth: number; counted: number; limit: number }) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(depth < 2 || hasErrors(node))
   // Each include term counts when receivers reach it; the other lookups of a record are counted first. The
   // order of terms is not kept, so this is an estimate of where the limit is reached.
@@ -118,7 +121,7 @@ function TreeNode({ node, depth, counted, limit }: { node: SPFNode; depth: numbe
             type="button"
             className="mt-0.5 rounded text-ink-3 hover:text-ink"
             aria-expanded={open}
-            aria-label={open ? `Collapse ${node.domain}` : `Expand ${node.domain}`}
+            aria-label={t(open ? 'spfTree.collapse' : 'spfTree.expand', { domain: node.domain })}
             onClick={() => setOpen(!open)}
           >
             <Toggle className="size-4" />
@@ -130,10 +133,10 @@ function TreeNode({ node, depth, counted, limit }: { node: SPFNode; depth: numbe
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-xs font-semibold break-all">{node.term ?? node.domain}</span>
             <span className="tabular text-xs text-ink-3">
-              {node.lookups} {node.lookups === 1 ? 'lookup' : 'lookups'}
-              {node.total !== node.lookups && ` · ${node.total} with includes`}
+              {t('spfTree.nodeLookups', { count: node.lookups })}
+              {node.total !== node.lookups && ` · ${t('spfTree.withIncludes', { count: node.total })}`}
             </span>
-            {overLimit && <Badge tone="critical">beyond the limit</Badge>}
+            {overLimit && <Badge tone="critical">{t('spfTree.beyondLimit')}</Badge>}
           </div>
           {node.record && <p className="mt-1 font-mono text-xs break-all text-ink-3">{node.record}</p>}
           <Findings findings={node.findings} name={node.term ? undefined : node.domain} className="mt-1.5" />

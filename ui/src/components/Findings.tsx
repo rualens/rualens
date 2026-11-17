@@ -1,15 +1,25 @@
 import clsx from 'clsx'
+import { useTranslation } from 'react-i18next'
 
+import { findingMessage } from '../lib/findings'
 import { severityTone } from '../lib/format'
+import { msg } from '../lib/i18n'
 import type { DNSFinding } from '../lib/types'
 import { SuggestedRecord } from './CopyButton'
 import { Badge } from './ui'
+
+const severityLabel = {
+  error: msg('findings.severity.error'),
+  warning: msg('findings.severity.warning'),
+  info: msg('findings.severity.info'),
+}
 
 /**
  * Findings lists the findings of a DNS check, each with its severity, then the corrected records they suggest.
  * Findings fixed by the same record share it, so each record is shown once.
  */
 export function Findings({ findings, name, className }: { findings: DNSFinding[]; name?: string; className?: string }) {
+  const { t } = useTranslation()
   if (findings.length === 0) return null
   const fixes = [...new Set(findings.flatMap((f) => (f.fix ? [f.fix] : [])))]
   return (
@@ -17,8 +27,8 @@ export function Findings({ findings, name, className }: { findings: DNSFinding[]
       <ul className="space-y-1.5">
         {findings.map((f) => (
           <li key={f.message} className="flex items-start gap-2 text-sm">
-            <Badge tone={severityTone[f.severity]}>{f.severity}</Badge>
-            <span className="text-ink-2">{f.message}</span>
+            <Badge tone={severityTone[f.severity]}>{t(severityLabel[f.severity])}</Badge>
+            <span className="text-ink-2">{findingMessage(f)}</span>
           </li>
         ))}
       </ul>

@@ -35,13 +35,16 @@ export function senderState(s: Sender): SenderState {
   return s.failures.forwarding > 0 ? 'forwarding' : 'passing'
 }
 
-export const senderStateLabel: Record<SenderState, string> = {
-  passing: 'Passing',
-  forwarding: 'Forwarding',
-  misconfiguration: 'Misconfigured',
-  unknown: 'Unverified',
-  spoofing: 'Spoofing',
+const stateLabels: Record<SenderState, MessageKey> = {
+  passing: msg('senders.state.passing'),
+  forwarding: msg('senders.state.forwarding'),
+  misconfiguration: msg('senders.state.misconfiguration'),
+  unknown: msg('senders.state.unknown'),
+  spoofing: msg('senders.state.spoofing'),
 }
+
+/** senderStateLabel names a sender's status. */
+export const senderStateLabel = (s: SenderState) => i18n.t(stateLabels[s])
 
 export const senderStateTone: Record<SenderState, Tone> = {
   passing: 'good',
@@ -68,8 +71,8 @@ export type ApproveTarget =
 /** approveTargets lists what can be approved for a sender, the broadest first. */
 export function approveTargets(s: Sender): ApproveTarget[] {
   const out: ApproveTarget[] = []
-  if (s.provider) out.push({ kind: 'provider', provider: s.provider, label: `Every ${s.name} server` })
-  else if (s.kind === 'domain') out.push({ kind: 'ptr_domain', ptr_domain: s.key, label: `Every server in ${s.key}` })
+  if (s.provider) out.push({ kind: 'provider', provider: s.provider, label: i18n.t('senders.approve.provider', { name: s.name }) })
+  else if (s.kind === 'domain') out.push({ kind: 'ptr_domain', ptr_domain: s.key, label: i18n.t('senders.approve.domain', { domain: s.key }) })
   for (const ip of s.ips) out.push({ kind: 'ip_range', ip_range: ip.ip, label: ip.ip })
   return out
 }
