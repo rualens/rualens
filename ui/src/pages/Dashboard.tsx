@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BarChart3, Check, CircleCheck, Info } from 'lucide-react'
+import { BarChart3, Check, Info } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
@@ -109,6 +109,8 @@ function NeedsAttention({ stats }: { stats: PeriodStats }) {
   const open = alerts.data.items
   const issues = alerts.data.total
   const notes = figureNotes(summary)
+  // Nothing to review takes no room on the dashboard.
+  if (!issues && !notes.length) return null
 
   return (
     <Card>
@@ -119,20 +121,10 @@ function NeedsAttention({ stats }: { stats: PeriodStats }) {
             ? t('dashboard.issuesAndNotes', { issues, notes: notes.length })
             : issues
               ? t('dashboard.issues', { count: issues })
-              : notes.length
-                ? t('dashboard.notes', { count: notes.length })
-                : t('dashboard.attentionNone')
+              : t('dashboard.notes', { count: notes.length })
         }
         actions={<TextLink to={`/o/${orgId}/alerts`}>{t('dashboard.allAlerts')}</TextLink>}
       />
-      {issues === 0 && (
-        <div className="flex items-center gap-3 border-t border-line px-5 py-4 text-sm text-ink-2">
-          <span className="grid size-8 shrink-0 place-items-center rounded-md bg-good-soft text-good-ink">
-            <CircleCheck className="size-4" aria-hidden />
-          </span>
-          {t('dashboard.allClear')}
-        </div>
-      )}
       <ul>
         {open.map((a) => {
           const object = alertObject(a)

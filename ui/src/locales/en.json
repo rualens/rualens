@@ -294,10 +294,8 @@
   },
   "dashboard": {
     "allAlerts": "All alerts",
-    "allClear": "No open alerts: your alert rules found nothing to review.",
     "allDomains": "All domains",
     "attention": "Needs attention",
-    "attentionNone": "Nothing needs attention in this period.",
     "blocked": "Blocked",
     "description": "DMARC compliance across all reporting receivers.",
     "dkimAligned": "DKIM aligned",

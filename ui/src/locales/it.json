@@ -294,10 +294,8 @@
   },
   "dashboard": {
     "allAlerts": "Tutti gli avvisi",
-    "allClear": "Nessun avviso aperto: le regole di avviso non hanno trovato niente da controllare.",
     "allDomains": "Tutti i domini",
     "attention": "Da controllare",
-    "attentionNone": "Niente da controllare in questo periodo.",
     "blocked": "Bloccati",
     "description": "Conformità DMARC secondo tutti i destinatari che inviano report.",
     "dkimAligned": "DKIM allineato",
