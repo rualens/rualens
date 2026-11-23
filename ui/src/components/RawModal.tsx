@@ -3,6 +3,7 @@ import { Download } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { api } from '../lib/api'
+import { highlightJSON, highlightXML } from '../lib/highlight'
 import { useOrg } from '../lib/hooks'
 import { CopyButton } from './CopyButton'
 import { Button, ErrorBox, Modal, Spinner } from './ui'
@@ -11,6 +12,7 @@ import { Button, ErrorBox, Modal, Spinner } from './ui'
 export function RawModal({
   path,
   title,
+  description,
   filename,
   open,
   onClose,
@@ -18,6 +20,8 @@ export function RawModal({
   /** The API path of the file, under the organization. */
   path: string
   title: string
+  /** What the file is, such as who sent the report and for which period. */
+  description?: string
   filename: string
   open: boolean
   onClose: () => void
@@ -46,6 +50,7 @@ export function RawModal({
       closeOnNavigate={false}
       wide="xl"
       title={title}
+      description={description}
       footer={
         <>
           {raw.data && <CopyButton text={raw.data} />}
@@ -60,7 +65,17 @@ export function RawModal({
       ) : raw.error ? (
         <ErrorBox error={raw.error} />
       ) : (
-        <pre className="max-h-[60vh] overflow-auto rounded-md bg-surface-2 p-3 font-mono text-xs whitespace-pre">{raw.data}</pre>
+        <pre className="code max-h-[60vh] overflow-auto rounded-md bg-surface-2 p-3 font-mono text-xs whitespace-pre">
+          {(filename.endsWith('.json') ? highlightJSON : highlightXML)(raw.data).map((tok, i) =>
+            tok.kind ? (
+              <span key={i} className={`tok-${tok.kind}`}>
+                {tok.text}
+              </span>
+            ) : (
+              tok.text
+            ),
+          )}
+        </pre>
       )}
     </Modal>
   )

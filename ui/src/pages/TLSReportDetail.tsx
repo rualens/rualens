@@ -85,7 +85,20 @@ export default function TLSReportDetailPage() {
         ))}
       </div>
       {r.raw_available && (
-        <RawModal path={`${base}/tls-reports/${r.id}/raw`} title={t('tlsReport.originalJson')} filename="tls-report.json" open={json.isOpen} onClose={json.close} />
+        <RawModal
+          path={`${base}/tls-reports/${r.id}/raw`}
+          title={t('tlsReport.originalJson')}
+          description={t('report.rawDescription', {
+            reporter: r.reporter_org,
+            domain: r.domain,
+            from: fmtDateTimeUTC(r.date_begin),
+            to: fmtDateTimeUTC(r.date_end),
+            id: r.report_id,
+          })}
+          filename="tls-report.json"
+          open={json.isOpen}
+          onClose={json.close}
+        />
       )}
     </>
   )

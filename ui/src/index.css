@@ -41,6 +41,11 @@
   --critical: #e0453f;
   --critical-soft: #fbe4e2;
   --critical-ink: #b52b26;
+
+  /* Code: XML and JSON of original reports. */
+  --code-tag: #2a62c9;
+  --code-attr: #8a3fd1;
+  --code-punct: #8e8e89;
 }
 
 /* data-theme is set on <html> from the user's choice or the OS (lib/theme.ts). */
@@ -78,6 +83,10 @@
   --critical: #ef5e57;
   --critical-soft: #3a1918;
   --critical-ink: #ff8c86;
+
+  --code-tag: #7aa7f0;
+  --code-attr: #c49af5;
+  --code-punct: #74746e;
 }
 
 @theme inline {
@@ -136,6 +145,17 @@ body {
   font-size: 14px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Highlighted code (lib/highlight.ts): names in color, punctuation muted, text and values plain. */
+.code :is(.tok-tag, .tok-key) {
+  color: var(--code-tag);
+}
+.code :is(.tok-attr, .tok-number) {
+  color: var(--code-attr);
+}
+.code :is(.tok-punct, .tok-comment) {
+  color: var(--code-punct);
 }
 
 .tabular,

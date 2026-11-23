@@ -201,7 +201,20 @@ export default function ReportDetailPage() {
         </Card>
       </div>
       {r.raw_available && (
-        <RawModal path={`${base}/reports/${r.id}/raw`} title={t('report.originalXml')} filename="report.xml" open={xml.isOpen} onClose={xml.close} />
+        <RawModal
+          path={`${base}/reports/${r.id}/raw`}
+          title={t('report.originalXml')}
+          description={t('report.rawDescription', {
+            reporter: r.reporter_org,
+            domain: r.domain,
+            from: fmtDateTimeUTC(r.date_begin),
+            to: fmtDateTimeUTC(r.date_end),
+            id: r.report_id,
+          })}
+          filename="report.xml"
+          open={xml.isOpen}
+          onClose={xml.close}
+        />
       )}
     </>
   )

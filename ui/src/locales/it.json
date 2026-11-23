@@ -1055,6 +1055,7 @@
     "policy": "Policy",
     "publishedPolicy": "Policy pubblicata",
     "quarantined": "{count, plural, one {# in quarantena} other {# in quarantena}}",
+    "rawDescription": "Inviato da {reporter} per {domain}, {from} – {to}. ID del report {id}.",
     "recordCount": "{count, plural, one {# record} other {# record}}",
     "records": "Record",
     "rejected": "{count, plural, one {# rifiutato} other {# rifiutati}}",
