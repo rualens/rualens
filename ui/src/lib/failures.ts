@@ -15,11 +15,12 @@ const labels: Record<FailureClass, MessageKey> = {
 /** failureClassLabel names a failure class. */
 export const failureClassLabel = (c: FailureClass) => i18n.t(labels[c])
 
+/** The tone of each class, the same as the sender status it gives (senderStateTone). */
 export const failureClassTone: Record<FailureClass, Tone> = {
   misconfiguration: 'warning',
   forwarding: 'info',
   spoofing: 'critical',
-  unknown: 'neutral',
+  unknown: 'warning',
 }
 
 const descriptions: Record<FailureClass, MessageKey> = {

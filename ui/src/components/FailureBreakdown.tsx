@@ -8,7 +8,8 @@ import { fmtNumber, fmtPercent } from '../lib/format'
 import type { FailureClasses } from '../lib/types'
 import { Badge, Card, CardHeader } from './ui'
 
-const barColor = { critical: 'bg-critical', warning: 'bg-warning', info: 'bg-series-1', neutral: 'bg-ink-3', good: 'bg-good' }
+// Each segment takes the color of its legend badge; info and neutral badges are grey.
+const barColor = { critical: 'bg-critical', warning: 'bg-warning', info: 'bg-ink-3', neutral: 'bg-ink-3', good: 'bg-good' }
 
 /** FailureBreakdown splits the mail failing DMARC by likely cause, linking to the senders behind it. */
 export function FailureBreakdown({ failures, sendersLink }: { failures: FailureClasses; sendersLink: string }) {
@@ -27,13 +28,13 @@ export function FailureBreakdown({ failures, sendersLink }: { failures: FailureC
       />
       {total > 0 && (
         <div className="space-y-4 p-4">
-          <div className="flex h-2.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
+          <div className="flex h-2.5 gap-1" aria-hidden>
             {failureClasses.map(
               (c) =>
                 failures[c] > 0 && (
                   <div
                     key={c}
-                    className={clsx('h-full', barColor[failureClassTone[c]])}
+                    className={clsx('h-full min-w-1 rounded-full', barColor[failureClassTone[c]])}
                     style={{ width: `${(failures[c] / total) * 100}%` }}
                   />
                 ),
