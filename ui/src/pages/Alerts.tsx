@@ -123,15 +123,7 @@ export default function AlertsPage() {
           ['resolved', msg('alertsPage.resolved')],
           ['all', msg('alertsPage.all')],
         ] as const
-      ).map(([value, label]) => ({
-        value,
-        label: (
-          <>
-            {t(label)}
-            {counts[value] !== undefined && <span className="num ml-1 text-ink-3">{fmtNumber(counts[value])}</span>}
-          </>
-        ),
-      }))}
+      ).map(([value, label]) => ({ value, label: t(label), count: counts[value] }))}
     />
   )
 

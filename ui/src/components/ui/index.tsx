@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 
 import { errorMessage } from '../../lib/errors'
-import { fmtDecimal, fmtRate, meterTone } from '../../lib/format'
+import { fmtDecimal, fmtNumber, fmtRate, meterTone } from '../../lib/format'
 import { useOnNavigate } from '../../lib/navigation'
 import { cn } from '../../lib/utils'
 import { ButtonBase } from './button'
@@ -332,12 +332,13 @@ export function Segmented<T extends string>({
   onChange,
 }: {
   label: string
-  options: { value: T; label: ReactNode }[]
+  /** A count, when given, follows the label in grey. */
+  options: { value: T; label: ReactNode; count?: number }[]
   value: T
   onChange: (v: T) => void
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-md bg-surface-2 p-0.5">
+    <div role="radiogroup" aria-label={label} className="inline-flex max-w-full gap-0.5 overflow-x-auto rounded-lg border border-line bg-surface-2 p-[3px]">
       {options.map((o) => (
         <button
           key={o.value}
@@ -346,11 +347,12 @@ export function Segmented<T extends string>({
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
           className={clsx(
-            'h-7 shrink-0 rounded-[5px] px-3 text-xs font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:h-9',
-            o.value === value ? 'bg-surface text-ink shadow-xs' : 'text-ink-3 hover:text-ink',
+            'h-7 shrink-0 rounded-lg px-[11px] text-[13px] whitespace-nowrap focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:h-9',
+            o.value === value ? 'bg-surface font-medium text-ink shadow-xs' : 'text-ink-2 hover:text-ink',
           )}
         >
           {o.label}
+          {o.count !== undefined && <span className="num ml-1.5 text-[11.5px] font-normal text-ink-3">{fmtNumber(o.count)}</span>}
         </button>
       ))}
     </div>

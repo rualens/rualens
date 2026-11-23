@@ -150,15 +150,7 @@ export default function ReportsPage() {
             options={[
               { value: 'all', label: t('reports.all'), count: counts[0].data },
               { value: 'failing', label: t('reports.withFailures'), count: counts[1].data },
-            ].map(({ value, label, count }) => ({
-              value,
-              label: (
-                <>
-                  {label}
-                  {count !== undefined && <span className="num ml-1 text-ink-3">{fmtNumber(count)}</span>}
-                </>
-              ),
-            }))}
+            ]}
           />
         }
         search={

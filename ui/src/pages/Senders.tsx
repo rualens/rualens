@@ -214,14 +214,7 @@ export default function SendersPage() {
                     ['passing', msg('senders.state.passing')],
                     ['approved', msg('senders.approved')],
                   ] as const
-                ).map(([value, label]) => ({
-                  value,
-                  label: (
-                    <>
-                      {t(label)} <span className="num ml-1 text-ink-3">{counts[value]}</span>
-                    </>
-                  ),
-                }))}
+                ).map(([value, label]) => ({ value, label: t(label), count: counts[value] }))}
               />
             }
           >
