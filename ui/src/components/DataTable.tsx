@@ -192,19 +192,23 @@ export interface SortOption {
 }
 
 /**
- * ListToolbar sits above a list: search on the left, filters on the right, wrapping but staying
- * right-aligned. Below the sm breakpoint it becomes a sticky bar with a sort picker and a Filters
- * button that opens the same controls in a bottom sheet.
+ * ListToolbar sits above a list: search on the left, filters and then the segments on the right,
+ * wrapping but staying right-aligned. Below the sm breakpoint it becomes a sticky bar with a sort
+ * picker and a Filters button that opens the same controls in a bottom sheet; the segments stay
+ * on the page above it.
  */
 export function ListToolbar({
   search,
   children,
+  segments,
   active = 0,
   onReset,
   sort,
 }: {
   search?: ReactNode
   children?: ReactNode
+  /** Segments that split the list, such as open and resolved alerts. */
+  segments?: ReactNode
   /** How many filters differ from their default, shown on the Filters button. */
   active?: number
   onReset?: () => void
@@ -218,8 +222,14 @@ export function ListToolbar({
     <>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 max-sm:hidden">
         {search && <div className="w-72">{search}</div>}
-        {children && <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{children}</div>}
+        {(children || segments) && (
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            {children}
+            {segments}
+          </div>
+        )}
       </div>
+      {segments && <div className="mb-2 sm:hidden">{segments}</div>}
       {(search || children) && (
         <div className="sticky top-(--topbar-h) z-10 -mx-1 mb-2 flex gap-2 bg-bg px-1 pt-1 pb-2 sm:hidden">
           {sort && current && (

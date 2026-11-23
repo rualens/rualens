@@ -136,12 +136,31 @@ export default function ReportsPage() {
         }
       />
       <ListToolbar
-        active={f.active + (params.get('reporter') ? 1 : 0) + (failing ? 1 : 0)}
+        active={f.active + (params.get('reporter') ? 1 : 0)}
         sort={{ options: sortOptions.map((o) => ({ ...o, label: t(o.label) })), value: sorting, onChange: setSorting }}
         onReset={() => {
           setReporter('')
-          setParams({}, { replace: true })
+          setParams(failing ? { failing: 'true' } : {}, { replace: true })
         }}
+        segments={
+          <Segmented
+            label={t('reports.show')}
+            value={failing ? 'failing' : 'all'}
+            onChange={(v) => setParam('failing', v === 'failing' ? 'true' : '')}
+            options={[
+              { value: 'all', label: t('reports.all'), count: counts[0].data },
+              { value: 'failing', label: t('reports.withFailures'), count: counts[1].data },
+            ].map(({ value, label, count }) => ({
+              value,
+              label: (
+                <>
+                  {label}
+                  {count !== undefined && <span className="num ml-1 text-ink-3">{fmtNumber(count)}</span>}
+                </>
+              ),
+            }))}
+          />
+        }
         search={
           <SearchInput
             label={t('tlsPage.reporter')}
@@ -153,23 +172,6 @@ export default function ReportsPage() {
         }
       >
         <Filters />
-        <Segmented
-          label={t('reports.show')}
-          value={failing ? 'failing' : 'all'}
-          onChange={(v) => setParam('failing', v === 'failing' ? 'true' : '')}
-          options={[
-            { value: 'all', label: t('reports.all'), count: counts[0].data },
-            { value: 'failing', label: t('reports.withFailures'), count: counts[1].data },
-          ].map(({ value, label, count }) => ({
-            value,
-            label: (
-              <>
-                {label}
-                {count !== undefined && <span className="num ml-1 text-ink-3">{fmtNumber(count)}</span>}
-              </>
-            ),
-          }))}
-        />
       </ListToolbar>
       {reports.error && <ErrorBox error={reports.error} />}
       <Card>
