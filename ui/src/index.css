@@ -178,6 +178,10 @@ body {
 .data-table {
   overflow-x: clip;
 }
+/* A table that opens its panel keeps clear of the rounded top corners. */
+.data-table:first-child {
+  padding-top: 8px;
+}
 .data-table th {
   position: sticky;
   top: var(--topbar-h);
