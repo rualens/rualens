@@ -253,15 +253,18 @@ function VolumePanel({ stats }: { stats: PeriodStats }) {
 
 type DomainRow = { domain: Domain; stat?: DomainStat }
 
-function domainState(r: DomainRow): { tone: 'good' | 'warning' | 'critical'; label: MessageKey; rank: number } {
-  if (!r.stat?.messages) return { tone: 'warning', label: msg('dashboard.state.noReports'), rank: 1 }
+function domainState(r: DomainRow): { tone: 'good' | 'warning' | 'critical'; label: MessageKey } {
+  if (!r.stat?.messages) return { tone: 'warning', label: msg('dashboard.state.noReports') }
   const tone = meterTone(ratio(r.stat.compliant, r.stat.messages))
   return tone === 'good'
-    ? { tone, label: msg('dashboard.state.passing'), rank: 3 }
+    ? { tone, label: msg('dashboard.state.passing') }
     : tone === 'warning'
-      ? { tone, label: msg('dashboard.state.needsWork'), rank: 2 }
-      : { tone, label: msg('dashboard.state.failing'), rank: 0 }
+      ? { tone, label: msg('dashboard.state.needsWork') }
+      : { tone, label: msg('dashboard.state.failing') }
 }
+
+/** The pass rate a domain is sorted by; domains without reports come last. */
+const sortRate = (r: DomainRow) => (r.stat?.messages ? ratio(r.stat.compliant, r.stat.messages) : -1)
 
 const maxDomains = 6
 
@@ -275,7 +278,7 @@ function DomainsPanel({ stats, selected }: { stats: DomainStat[]; selected: stri
     return (domains.data ?? [])
       .filter((d) => !selected.length || selected.includes(d.id))
       .map((d) => ({ domain: d, stat: byId.get(d.id) }))
-      .sort((a, b) => domainState(a).rank - domainState(b).rank || (b.stat?.messages ?? 0) - (a.stat?.messages ?? 0))
+      .sort((a, b) => sortRate(b) - sortRate(a) || (b.stat?.messages ?? 0) - (a.stat?.messages ?? 0))
   }, [domains.data, stats, selected])
   const attention = rows.filter((r) => domainState(r).tone !== 'good').length
   return (
