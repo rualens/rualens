@@ -1163,6 +1163,7 @@
     "title": "Rollout della policy",
     "when": {
       "current": "Attuale",
+      "currentSince": "Attuale · dal {date}",
       "done": "Fatto",
       "later": "In seguito",
       "next": "Successivo"

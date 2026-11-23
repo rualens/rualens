@@ -1163,6 +1163,7 @@
     "title": "Policy rollout",
     "when": {
       "current": "Current",
+      "currentSince": "Current · since {date}",
       "done": "Done",
       "later": "Later",
       "next": "Next"

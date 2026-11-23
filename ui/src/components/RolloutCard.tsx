@@ -81,42 +81,51 @@ function RolloutBody({ st, domainId, liveRecords }: { st: RolloutStatus; domainI
   const published = !!st.next_record && liveRecords?.length === 1 && liveRecords[0] === st.next_record.value
   return (
     <div className="space-y-5 p-4">
-      <ol className="grid gap-2 sm:grid-cols-5" aria-label={t('rollout.steps')}>
+      <ol className="grid sm:grid-cols-5" aria-label={t('rollout.steps')}>
         {st.steps.map((s, i) => {
+          // The last step, once reached, is both done and current.
           const state = i < st.step || (i === st.step && st.done) ? 'done' : i === st.step ? 'current' : 'todo'
           const when =
-            state === 'done'
+            i < st.step
               ? t('rollout.when.done')
-              : state === 'current'
-                ? t('rollout.when.current')
+              : i === st.step
+                ? st.since
+                  ? t('rollout.when.currentSince', { date: fmtDate(st.since) })
+                  : t('rollout.when.current')
                 : i === st.step + 1
                   ? t('rollout.when.next')
                   : t('rollout.when.later')
           return (
             <li
               key={i}
-              aria-current={state === 'current' ? 'step' : undefined}
-              className={clsx(
-                'flex items-center gap-2.5 rounded-md border px-3 py-2 sm:flex-col sm:items-start sm:gap-1',
-                state === 'current' ? 'border-accent bg-surface-2' : 'border-line',
-              )}
+              aria-current={i === st.step ? 'step' : undefined}
+              className="relative flex min-w-0 gap-3 pb-5 last:pb-0 sm:flex-col sm:gap-2.5 sm:pr-3 sm:pb-0"
             >
+              {i < st.steps.length - 1 && (
+                <span
+                  aria-hidden
+                  className={clsx(
+                    'absolute rounded-full max-sm:top-9.5 max-sm:bottom-1 max-sm:left-[15px] max-sm:w-0.5 sm:top-[15px] sm:right-2.5 sm:left-10.5 sm:h-0.5',
+                    state === 'done' ? 'bg-good' : 'bg-line-strong',
+                  )}
+                />
+              )}
               <span
                 className={clsx(
-                  'grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold',
-                  state === 'done' && 'bg-good text-white',
-                  state === 'current' && 'bg-accent text-accent-ink',
-                  state === 'todo' && 'border border-line text-ink-3',
+                  'num grid size-8 shrink-0 place-items-center rounded-full border-[1.5px] text-[13px] font-medium',
+                  state === 'done' && 'border-good bg-good text-white',
+                  state === 'current' && 'border-accent bg-accent text-accent-ink ring-4 ring-surface-2',
+                  state === 'todo' && 'border-line-strong bg-surface text-ink-3',
                 )}
               >
-                {state === 'done' ? <Check className="size-3.5" aria-label={t('rollout.when.done')} /> : i + 1}
+                {state === 'done' ? <Check className="size-4 stroke-3" aria-label={t('rollout.when.done')} /> : i + 1}
               </span>
-              <span className="min-w-0">
-                <span className={clsx('block text-sm', state === 'current' ? 'font-semibold' : 'text-ink-2')}>
-                  {stepLabel(s)}
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className={clsx('text-[11px] tracking-wide uppercase', i === st.step ? 'font-medium text-ink' : 'text-ink-3')}>
+                  {when}
                 </span>
-                <span className="block font-mono text-[11px] text-ink-3">{stepRecord(s)}</span>
-                <span className={clsx('mt-0.5 block text-[11px] font-medium', state === 'current' ? 'text-ink' : 'text-ink-3')}>{when}</span>
+                <span className={clsx('text-sm font-medium', state === 'todo' && 'text-ink-2')}>{stepLabel(s)}</span>
+                <span className="font-mono text-[11.5px] [overflow-wrap:anywhere] text-ink-3">{stepRecord(s)}</span>
               </span>
             </li>
           )
