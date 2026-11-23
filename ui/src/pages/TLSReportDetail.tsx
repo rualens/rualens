@@ -59,7 +59,7 @@ export default function TLSReportDetailPage() {
           <Kpi
             label={t('charts.tlsSuccess')}
             value={sessions ? fmtPercent(r.successful, sessions) : '–'}
-            tone={sessions && tone !== 'neutral' && tone !== 'info' ? tone : undefined}
+            tone={sessions ? tone : undefined}
             caption={r.failed ? t('tlsPage.failedSessions', { count: r.failed }) : t('tlsPage.noFailedSessions')}
           />
           <Kpi

@@ -9,7 +9,7 @@ import type { FailureClasses } from '../lib/types'
 import { Badge, Card, CardHeader } from './ui'
 
 // Each segment takes the color of its legend badge; info and neutral badges are grey.
-const barColor = { critical: 'bg-critical', warning: 'bg-warning', info: 'bg-ink-3', neutral: 'bg-ink-3', good: 'bg-good' }
+const barColor = { critical: 'bg-critical', warning: 'bg-warning', notice: 'bg-notice', info: 'bg-ink-3', neutral: 'bg-ink-3', good: 'bg-good' }
 
 /** FailureBreakdown splits the mail failing DMARC by likely cause, linking to the senders behind it. */
 export function FailureBreakdown({ failures, sendersLink }: { failures: FailureClasses; sendersLink: string }) {

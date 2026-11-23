@@ -1,4 +1,3 @@
-import type { Tone } from '../components/ui'
 import { ratio } from './format'
 import i18n, { msg, type MessageKey } from './i18n'
 import type { MTASTSCheck, Source, TLSPolicyType } from './types'
@@ -31,7 +30,7 @@ const resultLabels: Record<string, MessageKey> = {
 export const tlsResultLabel = (r: string) => (r in resultLabels ? i18n.t(resultLabels[r]) : r)
 
 /** tlsTone grades a success rate: any failure is worth a look, many are critical. */
-export function tlsTone(successful: number, failed: number): Tone {
+export function tlsTone(successful: number, failed: number): 'good' | 'warning' | 'critical' {
   if (failed === 0) return 'good'
   return ratio(failed, successful + failed) >= 0.05 ? 'critical' : 'warning'
 }

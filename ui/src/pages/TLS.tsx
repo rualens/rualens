@@ -104,7 +104,7 @@ function Kpis({ s, prev }: { s: TLSStats; prev?: TLSStats }) {
       <Kpi
         label={t('charts.tlsSuccess')}
         value={sessions ? fmtPercent(s.successful, sessions) : '–'}
-        tone={sessions && tone !== 'neutral' && tone !== 'info' ? tone : undefined}
+        tone={sessions ? tone : undefined}
         delta={
           sessions > 0 && prevSessions > 0 && <Delta value={100 * (rate - ratio(prev!.successful, prevSessions))} unit="pt" />
         }

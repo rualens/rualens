@@ -49,7 +49,7 @@ export const senderStateLabel = (s: SenderState) => i18n.t(stateLabels[s])
 export const senderStateTone: Record<SenderState, Tone> = {
   passing: 'good',
   forwarding: 'info',
-  misconfiguration: 'warning',
+  misconfiguration: 'notice',
   unknown: 'warning',
   spoofing: 'critical',
 }

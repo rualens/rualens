@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import {
+  AlertCircle,
   AlertTriangle,
   ArrowDownRight,
   ArrowLeft,
@@ -241,10 +242,11 @@ export function ErrorBox({ error }: { error: unknown }) {
   )
 }
 
-export type Tone = 'neutral' | 'good' | 'warning' | 'critical' | 'info'
+export type Tone = 'neutral' | 'good' | 'notice' | 'warning' | 'critical' | 'info'
 
 const toneIcon = {
   good: CheckCircle2,
+  notice: AlertCircle,
   warning: AlertTriangle,
   critical: XCircle,
   info: Info,
@@ -259,6 +261,7 @@ export function Badge({ tone = 'neutral', children, icon = true }: { tone?: Tone
         'inline-flex h-5.5 items-center gap-1 rounded-full px-2 text-xs font-medium whitespace-nowrap [&_svg]:size-3.5',
         (tone === 'neutral' || tone === 'info') && 'bg-surface-2 text-ink-2',
         tone === 'good' && 'bg-good-soft text-good-ink',
+        tone === 'notice' && 'bg-notice-soft text-notice-ink',
         tone === 'warning' && 'bg-warning-soft text-warning-ink',
         tone === 'critical' && 'bg-critical-soft text-critical-ink',
       )}
