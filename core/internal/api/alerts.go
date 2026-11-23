@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -154,9 +155,10 @@ func (s *Server) listAlerts(w http.ResponseWriter, r *http.Request) error {
 		return a, scanAlert(row, &a, &total)
 	}, `SELECT `+alertJSONColumns+`, count(*) OVER () FROM alerts
 		WHERE org_id = $1 AND ($2 = '' OR state = $2) AND ($3 = '' OR type = $3)
+		  AND ($6 = '' OR strpos(lower(summary || ' ' || coalesce(details::text, '')), lower($6)) > 0)
 		ORDER BY state = 'open' DESC, opened_at DESC, id
 		LIMIT $4 OFFSET $5`,
-		orgFrom(ctx).ID, state, q.Get("type"), limit, offset)
+		orgFrom(ctx).ID, state, q.Get("type"), limit, offset, strings.TrimSpace(q.Get("q")))
 	if err != nil {
 		return err
 	}

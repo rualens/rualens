@@ -120,7 +120,7 @@ func TestListAlerts(t *testing.T) {
 	if _, err := pool.Exec(context.Background(), `
 		INSERT INTO alerts (org_id, type, subject, summary, state, opened_at, resolved_at) VALUES
 			($1, 'stub', 'a', 'A', 'resolved', now() - interval '3 days', now() - interval '2 days'),
-			($1, 'stub', 'b', 'B', 'open', now() - interval '2 days', NULL),
+			($1, 'stub', 'b', 'B on example.com', 'open', now() - interval '2 days', NULL),
 			($1, 'other', 'c', 'C', 'open', now() - interval '1 day', NULL),
 			($1, 'stub', 'd', 'D', 'resolved', now() - interval '1 hour', now())`, orgID); err != nil {
 		t.Fatal(err)
@@ -167,6 +167,16 @@ func TestListAlerts(t *testing.T) {
 	}
 	if got := subjects("?limit=2&offset=1", 4); !eq(got, "b", "d") {
 		t.Errorf("page = %v", got)
+	}
+	if got := subjects("?q=Example.COM", 1); !eq(got, "b") {
+		t.Errorf("search = %v", got)
+	}
+	if _, err := pool.Exec(context.Background(), `UPDATE alerts SET details = '{"ip": "192.0.2.7"}' WHERE org_id = $1 AND subject = 'd'`,
+		orgID); err != nil {
+		t.Fatal(err)
+	}
+	if got := subjects("?q=192.0.2&state=resolved", 1); !eq(got, "d") {
+		t.Errorf("search details = %v", got)
 	}
 	for _, q := range []string{"?state=closed", "?limit=0", "?offset=-1"} {
 		if code, _ := do(t, h, users["viewer"], http.MethodGet, base+q, ``); code != http.StatusBadRequest {
