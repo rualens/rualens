@@ -147,7 +147,7 @@ function dkimCell(dns: DNSCheck): HealthCell {
 function mtaSTSCell(dns: DNSCheck): HealthCell {
   const base = { key: 'mta-sts', title: 'MTA-STS' } as const // i18n-ignore
   const m = dns.mta_sts
-  if (!m || m.records.length === 0) return { ...base, tone: 'neutral', label: i18n.t('health.notSetUp'), text: i18n.t('health.mtasts.none') }
+  if (!m || m.records.length === 0) return { ...base, tone: 'info', label: i18n.t('health.notSetUp'), text: i18n.t('health.mtasts.none') }
   const errors = errorsIn(m.findings)
   if (errors.length || !m.policy) {
     return { ...base, tone: 'critical', label: i18n.t('health.errors'), text: errors[0] ? findingMessage(errors[0]) : i18n.t('health.mtasts.unfetched') }
@@ -170,7 +170,7 @@ function bimiCell(dns: DNSCheck): HealthCell {
   if (!b || b.records.length === 0) {
     return p === 'none'
       ? { ...base, tone: 'neutral', label: i18n.t('health.bimi.notEligible'), text: i18n.t('health.bimi.notEligibleHelp') }
-      : { ...base, tone: 'neutral', label: i18n.t('health.notSetUp'), text: i18n.t('health.bimi.none') }
+      : { ...base, tone: 'info', label: i18n.t('health.notSetUp'), text: i18n.t('health.bimi.none') }
   }
   const errors = errorsIn(b.findings)
   if (errors.length) return { ...base, tone: 'critical', label: i18n.t('health.errors'), text: findingMessage(errors[0]) }

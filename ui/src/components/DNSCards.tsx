@@ -19,7 +19,7 @@ function CheckStatus({ findings, published }: { findings: DNSFinding[]; publishe
   const warnings = findings.filter((f) => f.severity === 'warning').length
   if (errors) return <Badge tone="critical">{t('health.errorCount', { count: errors })}</Badge>
   if (warnings) return <Badge tone="warning">{t('dnsCards.warningCount', { count: warnings })}</Badge>
-  if (!published) return <Badge tone="neutral">{t('health.notSetUp')}</Badge>
+  if (!published) return <Badge tone="info">{t('health.notSetUp')}</Badge>
   return <Badge tone="good">{t('health.ok')}</Badge>
 }
 
