@@ -1,26 +1,19 @@
 import { useQuery } from '@tanstack/react-query'
-import clsx from 'clsx'
 import {
   ArrowRight,
   Bell,
   BellOff,
   CircleCheck,
-  FileDiff,
   Hourglass,
-  Inbox,
-  LockKeyholeOpen,
-  MailX,
-  Rocket,
   Send,
-  ShieldAlert,
   SlidersHorizontal,
-  TrendingDown,
   type LucideIcon,
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 
+import { AlertIcon } from '../components/AlertIcon'
 import { CopyButton } from '../components/CopyButton'
 import { ListToolbar, SearchInput } from '../components/DataTable'
 import { Badge, Button, Card, DescItem, EmptyState, ErrorBox, PageHeader, Pagination, Segmented, Select, Spinner } from '../components/ui'
@@ -58,16 +51,6 @@ import type {
   SourceFailureDetails,
   TLSFailureDetails,
 } from '../lib/types'
-
-const typeIcons: Record<string, LucideIcon> = {
-  new_failing_sender: ShieldAlert,
-  pass_rate_drop: TrendingDown,
-  missing_reports: MailX,
-  source_failure: Inbox,
-  dns_change: FileDiff,
-  rollout_ready: Rocket,
-  tls_failures: LockKeyholeOpen,
-}
 
 type Segment = 'open' | 'resolved' | 'all'
 
@@ -212,23 +195,6 @@ export default function AlertsPage() {
 }
 
 /** SeverityIcon shows an alert type's icon, colored by severity while the alert is open. */
-function SeverityIcon({ a }: { a: Alert }) {
-  const Icon = typeIcons[a.type] ?? Bell
-  const tone = a.state === 'open' ? (alertSeverity[a.type] ?? 'info') : 'neutral'
-  return (
-    <span
-      className={clsx(
-        'grid size-8 shrink-0 place-items-center rounded-md',
-        tone === 'critical' && 'bg-critical-soft text-critical-ink',
-        tone === 'warning' && 'bg-warning-soft text-warning-ink',
-        (tone === 'info' || tone === 'neutral') && 'bg-surface-2 text-ink-2',
-      )}
-    >
-      <Icon className="size-4" aria-hidden />
-    </span>
-  )
-}
-
 const StateBadge = ({ a }: { a: Alert }) =>
   a.state === 'open' ? <Badge tone={alertSeverity[a.type] ?? 'info'}>{i18n.t('alertsPage.open')}</Badge> : <Badge tone="good">{i18n.t('alertsPage.resolved')}</Badge>
 
@@ -242,7 +208,7 @@ function AlertRow({ a, onOpen }: { a: Alert; onOpen: () => void }) {
         onClick={onOpen}
         className="flex w-full items-start gap-3 px-5 py-3.5 text-left hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:items-center"
       >
-        <SeverityIcon a={a} />
+        <AlertIcon a={a} />
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium [overflow-wrap:anywhere]">{alertSummary(a)}</span>
           <span className="mt-0.5 block text-[13px] text-ink-3">
@@ -290,7 +256,7 @@ function AlertSheet({ id, listed, onClose }: { id: string | null; listed?: Alert
             <SheetHeader
               title={alertSummary(a)}
               description={[alertTypeLabel(a.type), alertObject(a)].filter(Boolean).join(' · ')}
-              icon={<SeverityIcon a={a} />}
+              icon={<AlertIcon a={a} />}
             />
             <SheetBody className="space-y-6">
               <div className="flex flex-wrap items-center gap-2 text-xs text-ink-3">

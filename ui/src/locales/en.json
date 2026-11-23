@@ -137,19 +137,8 @@
   },
   "attention": {
     "andMore": "{names} and {count, plural, other {# more}}",
-    "drop": "{domain} passes DMARC for {rate} of its mail",
-    "dropHelp": "{days, plural, one {Down from {rate} in the previous day.} other {Down from {rate} in the previous # days.}}",
-    "senders": "{count, plural, one {# unapproved sender fails DMARC} other {# unapproved senders fail DMARC}}",
-    "sendersHelp": "{count, plural, one {{names} sent # failing message using your domains.} other {{names} sent # failing messages using your domains.}}",
     "spfNote": "Low SPF alignment is expected here",
-    "spfNoteHelp": "{rate} of the mail passes DMARC, mostly through DKIM. Services that send with their own envelope domain do not align SPF, which is fine while DKIM aligns.",
-    "staleForwarded": "Check the forwards of the domains linked to a mailbox by hand.",
-    "staleList": "{names}. {hint}",
-    "staleMailbox": "Check that the connected mailbox still receives their reports.",
-    "staleMany": "{count, plural, other {# domains have had no reports for over a week}}",
-    "staleNever": "{domain} has not received any reports yet",
-    "staleSince": "{domain} has had no reports since {date}",
-    "staleUnlinked": "Check that their rua address reaches a connected mailbox."
+    "spfNoteHelp": "{rate} of the mail passes DMARC, mostly through DKIM. Services that send with their own envelope domain do not align SPF, which is fine while DKIM aligns."
   },
   "audit": {
     "action": {
@@ -305,7 +294,7 @@
   },
   "dashboard": {
     "allAlerts": "All alerts",
-    "allClear": "Unapproved senders pass, pass rates are steady and every domain received reports in the last {days, number} days.",
+    "allClear": "No open alerts: your alert rules found nothing to review.",
     "allDomains": "All domains",
     "attention": "Needs attention",
     "attentionNone": "Nothing needs attention in this period.",
@@ -324,6 +313,7 @@
     "issuesAndNotes": "{issues, plural, one {# issue to review} other {# issues to review}}, and {notes, plural, one {one note} other {# notes}} about the figures.",
     "lastReport": "Last report {when}",
     "messages": "{count, plural, one {# message} other {# messages}}",
+    "moreAlerts": "{count, plural, one {# more open alert} other {# more open alerts}}",
     "noData": "No report data in this period",
     "noDataHelp": "Reports appear here once a source collects them, or after you import report files. Try a longer period.",
     "noDomains": "No domains yet.",
@@ -333,7 +323,6 @@
     "passed": "Passed",
     "receivers": "{count, plural, one {# receiver} other {# receivers}}",
     "reports": "{count, plural, one {# report} other {# reports}}",
-    "reviewSenders": "Review senders",
     "spfAligned": "SPF aligned",
     "start": {
       "domain": "Add a domain",
@@ -355,7 +344,6 @@
       "noReports": "No reports",
       "passing": "Passing"
     },
-    "viewDomains": "View domains",
     "volume": "Message volume"
   },
   "dmarcTags": {

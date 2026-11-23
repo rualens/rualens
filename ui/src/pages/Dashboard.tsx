@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BarChart3, Check, CircleCheck, Info, MailX, ShieldAlert, TrendingDown, type LucideIcon } from 'lucide-react'
+import { BarChart3, Check, CircleCheck, Info } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
 
+import { AlertIcon } from '../components/AlertIcon'
 import { FailureBreakdown } from '../components/FailureBreakdown'
 import { Filters } from '../components/Filters'
 import { Figure, RatesPanel, TextLink } from '../components/RatesPanel'
@@ -13,14 +14,15 @@ import { TopSenders } from '../components/TopSenders'
 import { Badge, Button, Card, CardHeader, Delta, EmptyState, ErrorBox, Kpi, PageHeader, RateBar, Spinner } from '../components/ui'
 import { ButtonBase } from '../components/ui/button'
 import { api, qs } from '../lib/api'
-import { attentionItems, staleDays, type AttentionItem, type AttentionKind } from '../lib/attention'
+import { alertObject, alertSummary, alertTypeLabel } from '../lib/alerts'
+import { figureNotes } from '../lib/attention'
 import { periodDays, previousRange } from '../lib/filters'
 import { fmtNumber, fmtPercent, fmtRate, fmtRelative, meterTone, ratio } from '../lib/format'
 import { useDomains, useFilters, useOrg } from '../lib/hooks'
 import { msg, type MessageKey } from '../lib/i18n'
 import { useDialogParam } from '../lib/navigation'
 import { change, pointChange } from '../lib/rates'
-import type { Domain, DomainStat, Sender, Source, StatsSummary, TimeseriesPoint } from '../lib/types'
+import type { Alert, Domain, DomainStat, Page, Sender, Source, StatsSummary, TimeseriesPoint } from '../lib/types'
 
 /** The statistics of a period and of the one before it, for deltas. */
 function usePeriodStats() {
@@ -91,105 +93,84 @@ export default function DashboardPage() {
   )
 }
 
-const attentionIcon: Record<AttentionKind, LucideIcon> = {
-  senders: ShieldAlert,
-  'pass-drop': TrendingDown,
-  'no-reports': MailX,
-  'spf-note': Info,
-}
+/** How many open alerts the dashboard lists before linking to the rest. */
+const maxAlerts = 5
 
+/** NeedsAttention lists the open alerts, the same as the Alerts page, and notes that explain the figures. */
 function NeedsAttention({ stats }: { stats: PeriodStats }) {
   const { t } = useTranslation()
-  const { orgId } = useOrg()
-  const f = useFilters()
-  const location = useLocation()
-  const domains = useDomains()
-  const summary = stats.summary.data
-  const senders = stats.senders.data
-  const domainStats = stats.domains.data
-  const previousDomainStats = stats.previousDomains.data
-  if (!summary || !senders || !domainStats || !previousDomainStats || !domains.data) return null
-  const items = attentionItems({
-    summary,
-    senders,
-    domainStats,
-    previousDomainStats,
-    domains: domains.data.filter((d) => !f.domainIds.length || f.domainIds.includes(d.id)),
-    days: stats.days,
+  const { orgId, base } = useOrg()
+  const alerts = useQuery({
+    queryKey: ['alerts', orgId, qs({ state: 'open', limit: maxAlerts })],
+    queryFn: () => api.get<Page<Alert>>(`${base}/alerts${qs({ state: 'open', limit: maxAlerts })}`),
   })
-
-  const issues = items.filter((i) => i.tone !== 'info').length
-  const notes = items.length - issues
-  const action = (i: AttentionItem) => {
-    switch (i.kind) {
-      case 'senders':
-        return { label: t('dashboard.reviewSenders'), to: `/o/${orgId}/senders${location.search}` }
-      case 'pass-drop':
-        return { label: t('dashboard.openDomain'), to: `/o/${orgId}/domains/${i.domainId}${location.search}` }
-      case 'no-reports':
-        return i.domainId
-          ? { label: t('dashboard.openDomain'), to: `/o/${orgId}/domains/${i.domainId}` }
-          : { label: t('dashboard.viewDomains'), to: `/o/${orgId}/domains` }
-      case 'spf-note':
-        return null
-    }
-  }
+  const summary = stats.summary.data
+  if (!summary || !alerts.data) return null
+  const open = alerts.data.items
+  const issues = alerts.data.total
+  const notes = figureNotes(summary)
 
   return (
     <Card>
       <CardHeader
         title={t('dashboard.attention')}
         description={
-          items.length === 0
-            ? t('dashboard.attentionNone')
-            : issues && notes
-              ? t('dashboard.issuesAndNotes', { issues, notes })
-              : issues
-                ? t('dashboard.issues', { count: issues })
-                : t('dashboard.notes', { count: notes })
+          issues && notes.length
+            ? t('dashboard.issuesAndNotes', { issues, notes: notes.length })
+            : issues
+              ? t('dashboard.issues', { count: issues })
+              : notes.length
+                ? t('dashboard.notes', { count: notes.length })
+                : t('dashboard.attentionNone')
         }
         actions={<TextLink to={`/o/${orgId}/alerts`}>{t('dashboard.allAlerts')}</TextLink>}
       />
-      {items.length === 0 ? (
+      {issues === 0 && (
         <div className="flex items-center gap-3 border-t border-line px-5 py-4 text-sm text-ink-2">
           <span className="grid size-8 shrink-0 place-items-center rounded-md bg-good-soft text-good-ink">
             <CircleCheck className="size-4" aria-hidden />
           </span>
-          {t('dashboard.allClear', { days: staleDays })}
+          {t('dashboard.allClear')}
         </div>
-      ) : (
-        <ul>
-          {items.map((i) => {
-            const Icon = attentionIcon[i.kind]
-            const a = action(i)
-            return (
-              <li key={i.key} className="flex flex-col gap-3 border-t border-line px-5 py-3.5 sm:flex-row sm:items-center">
-                <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <span
-                    className={clsx(
-                      'grid size-8 shrink-0 place-items-center rounded-md',
-                      i.tone === 'critical' && 'bg-critical-soft text-critical-ink',
-                      i.tone === 'warning' && 'bg-warning-soft text-warning-ink',
-                      i.tone === 'info' && 'bg-surface-2 text-ink-2',
-                    )}
-                  >
-                    <Icon className="size-4" aria-hidden />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium">{i.title}</p>
-                    <p className="mt-0.5 text-[13px] text-ink-3">{i.description}</p>
-                  </div>
-                </div>
-                {a && (
-                  <ButtonBase asChild variant="secondary" size="sm" className="self-start sm:self-center">
-                    <Link to={a.to}>{a.label}</Link>
-                  </ButtonBase>
-                )}
-              </li>
-            )
-          })}
-        </ul>
       )}
+      <ul>
+        {open.map((a) => {
+          const object = alertObject(a)
+          return (
+            <li key={a.id} className="flex flex-col gap-3 border-t border-line px-5 py-3.5 sm:flex-row sm:items-center">
+              <div className="flex min-w-0 flex-1 items-start gap-3">
+                <AlertIcon a={a} />
+                <div className="min-w-0">
+                  <p className="text-sm font-medium [overflow-wrap:anywhere]">{alertSummary(a)}</p>
+                  <p className="mt-0.5 text-[13px] text-ink-3">
+                    {alertTypeLabel(a.type)}
+                    {object && ` · ${object}`} · {t('alertsPage.openedWhen', { when: fmtRelative(a.opened_at) })}
+                  </p>
+                </div>
+              </div>
+              <ButtonBase asChild variant="secondary" size="sm" className="self-start sm:self-center">
+                <Link to={`/o/${orgId}/alerts?alert=${a.id}`}>{t('alertsPage.details')}</Link>
+              </ButtonBase>
+            </li>
+          )
+        })}
+        {issues > open.length && (
+          <li className="border-t border-line px-5 py-3 text-[13px]">
+            <TextLink to={`/o/${orgId}/alerts`}>{t('dashboard.moreAlerts', { count: issues - open.length })}</TextLink>
+          </li>
+        )}
+        {notes.map((n) => (
+          <li key={n.key} className="flex items-start gap-3 border-t border-line px-5 py-3.5">
+            <span className="grid size-8 shrink-0 place-items-center rounded-md bg-surface-2 text-ink-2">
+              <Info className="size-4" aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-medium">{n.title}</p>
+              <p className="mt-0.5 text-[13px] text-ink-3">{n.description}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
     </Card>
   )
 }

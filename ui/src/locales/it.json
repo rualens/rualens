@@ -137,19 +137,8 @@
   },
   "attention": {
     "andMore": "{names} e {count, plural, one {un altro} other {altri #}}",
-    "drop": "{domain} supera DMARC per una quota del {rate} della sua posta",
-    "dropHelp": "{days, plural, one {In calo rispetto a {rate} del giorno precedente.} other {In calo rispetto a {rate} dei # giorni precedenti.}}",
-    "senders": "{count, plural, one {# mittente non approvato non supera DMARC} other {# mittenti non approvati non superano DMARC}}",
-    "sendersHelp": "{count, plural, one {{names} ha inviato # messaggio non conforme usando i tuoi domini.} other {{names} hanno inviato # messaggi non conformi usando i tuoi domini.}}",
     "spfNote": "Un basso allineamento SPF qui è normale",
-    "spfNoteHelp": "Una quota del {rate} della posta supera DMARC, soprattutto grazie a DKIM. I servizi che inviano con un proprio dominio envelope non allineano SPF, e va bene finché DKIM è allineato.",
-    "staleForwarded": "Controlla gli inoltri dei domini collegati a mano a una casella.",
-    "staleList": "{names}. {hint}",
-    "staleMailbox": "Controlla che la casella collegata riceva ancora i loro report.",
-    "staleMany": "{count, plural, one {# dominio non riceve report da oltre una settimana} other {# domini non ricevono report da oltre una settimana}}",
-    "staleNever": "{domain} non ha ancora ricevuto report",
-    "staleSince": "{domain} non riceve report dal {date}",
-    "staleUnlinked": "Controlla che il loro indirizzo rua arrivi a una casella collegata."
+    "spfNoteHelp": "Una quota del {rate} della posta supera DMARC, soprattutto grazie a DKIM. I servizi che inviano con un proprio dominio envelope non allineano SPF, e va bene finché DKIM è allineato."
   },
   "audit": {
     "action": {
@@ -305,7 +294,7 @@
   },
   "dashboard": {
     "allAlerts": "Tutti gli avvisi",
-    "allClear": "I mittenti non approvati superano DMARC, i tassi di superamento sono stabili e ogni dominio ha ricevuto report negli ultimi {days, number} giorni.",
+    "allClear": "Nessun avviso aperto: le regole di avviso non hanno trovato niente da controllare.",
     "allDomains": "Tutti i domini",
     "attention": "Da controllare",
     "attentionNone": "Niente da controllare in questo periodo.",
@@ -324,6 +313,7 @@
     "issuesAndNotes": "{issues, plural, one {# problema da esaminare} other {# problemi da esaminare}} e {notes, plural, one {una nota} other {# note}} sui dati.",
     "lastReport": "Ultimo report {when}",
     "messages": "{count, plural, one {# messaggio} other {# messaggi}}",
+    "moreAlerts": "{count, plural, one {Un altro avviso aperto} other {Altri # avvisi aperti}}",
     "noData": "Nessun dato dei report in questo periodo",
     "noDataHelp": "I report compaiono qui quando una sorgente li raccoglie o dopo che importi dei file di report. Prova un periodo più lungo.",
     "noDomains": "Ancora nessun dominio.",
@@ -333,7 +323,6 @@
     "passed": "Conformi",
     "receivers": "{count, plural, one {# destinatario} other {# destinatari}}",
     "reports": "{count, plural, one {# report} other {# report}}",
-    "reviewSenders": "Esamina mittenti",
     "spfAligned": "SPF allineato",
     "start": {
       "domain": "Aggiungi un dominio",
@@ -355,7 +344,6 @@
       "noReports": "Nessun report",
       "passing": "Conforme"
     },
-    "viewDomains": "Vedi domini",
     "volume": "Volume dei messaggi"
   },
   "dmarcTags": {
