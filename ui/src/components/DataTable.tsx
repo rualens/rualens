@@ -319,8 +319,15 @@ export function SearchInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onBlur={() => onCommit?.(value.trim())}
-        className="pl-9"
+        className="peer pr-9 pl-9"
       />
+      {/* "/" focuses the search (CommandPalette); the hint goes away while typing. */}
+      <kbd
+        className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 rounded border border-line-strong bg-surface px-1.5 font-mono text-[11px] text-ink-3 peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden pointer-coarse:hidden"
+        aria-hidden
+      >
+        /
+      </kbd>
     </form>
   )
 }
