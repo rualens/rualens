@@ -116,6 +116,8 @@
     "resolvedWhen": "risolto {when}",
     "rule": "Regola",
     "rules": "Regole di avviso",
+    "search": "Cerca negli avvisi",
+    "searchPlaceholder": "Filtra per IP, dominio o sorgente…",
     "show": "Mostra avvisi",
     "threshold": "(soglia {value})",
     "timeline": "Cronologia",

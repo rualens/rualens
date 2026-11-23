@@ -116,6 +116,8 @@
     "resolvedWhen": "resolved {when}",
     "rule": "Rule",
     "rules": "Alert rules",
+    "search": "Search alerts",
+    "searchPlaceholder": "Filter by IP, domain or source…",
     "show": "Show alerts",
     "threshold": "(threshold {value})",
     "timeline": "Timeline",

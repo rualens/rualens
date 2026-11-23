@@ -17,12 +17,12 @@ import {
   TrendingDown,
   type LucideIcon,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '../components/CopyButton'
-import { ListToolbar } from '../components/DataTable'
+import { ListToolbar, SearchInput } from '../components/DataTable'
 import { Badge, Button, Card, DescItem, EmptyState, ErrorBox, PageHeader, Pagination, Segmented, Select, Spinner } from '../components/ui'
 import { ButtonBase } from '../components/ui/button'
 import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader } from '../components/ui/sheet'
@@ -72,11 +72,11 @@ const typeIcons: Record<string, LucideIcon> = {
 type Segment = 'open' | 'resolved' | 'all'
 
 /** useAlertCount counts the alerts in a state, for the segments. */
-function useAlertCount(state: string, type: string) {
+function useAlertCount(state: string, type: string, search: string) {
   const { orgId, base } = useOrg()
   return useQuery({
-    queryKey: ['alerts', orgId, 'count', state, type],
-    queryFn: () => api.get<Page<Alert>>(`${base}/alerts${qs({ state, type, limit: 1 })}`),
+    queryKey: ['alerts', orgId, 'count', state, type, search],
+    queryFn: () => api.get<Page<Alert>>(`${base}/alerts${qs({ state, type, q: search, limit: 1 })}`),
     select: (p) => p.total,
   })
 }
@@ -88,16 +88,18 @@ export default function AlertsPage() {
   const drawer = useDialogParam('alert')
   const segment: Segment = params.get('state') === 'resolved' ? 'resolved' : params.get('state') === 'all' ? 'all' : 'open'
   const type = params.get('type') ?? ''
+  const search = params.get('q') ?? ''
+  const [searchInput, setSearchInput] = useState(search)
   const offset = Number(params.get('offset') ?? 0)
   const limit = Number(params.get('limit') ?? 50)
-  const q = qs({ state: segment === 'all' ? '' : segment, type, limit, offset })
+  const q = qs({ state: segment === 'all' ? '' : segment, type, q: search, limit, offset })
   const alerts = useQuery({
     queryKey: ['alerts', orgId, q],
     queryFn: () => api.get<Page<Alert>>(`${base}/alerts${q}`),
     placeholderData: (prev) => prev,
   })
-  const open = useAlertCount('open', type)
-  const resolved = useAlertCount('resolved', type)
+  const open = useAlertCount('open', type, search)
+  const resolved = useAlertCount('resolved', type, search)
   const counts: Record<Segment, number | undefined> = {
     open: open.data,
     resolved: resolved.data,
@@ -140,28 +142,38 @@ export default function AlertsPage() {
           </ButtonBase>
         }
       />
-      {/* The segments sit beside the toolbar, so they stay visible on phones where it folds its filters into a sheet. */}
-      <div className="flex flex-wrap items-start gap-x-3">
-        <div className="mb-2 sm:mb-3">{segments}</div>
-        <div className="min-w-0 flex-1 basis-60">
-          <ListToolbar active={type ? 1 : 0} onReset={() => update('type', '')}>
-            <Select aria-label={t('alertsPage.type')} value={type} onChange={(e) => update('type', e.target.value)} className="max-w-56">
-              <option value="">{t('alertsPage.allTypes')}</option>
-              {alertTypes.map((value) => (
-                <option key={value} value={value}>
-                  {alertTypeLabel(value)}
-                </option>
-              ))}
-            </Select>
-          </ListToolbar>
-        </div>
-      </div>
+      <ListToolbar
+        active={(type ? 1 : 0) + (search ? 1 : 0)}
+        onReset={() => {
+          setSearchInput('')
+          setParams(segment === 'open' ? {} : { state: segment }, { replace: true })
+        }}
+        search={
+          <SearchInput
+            label={t('alertsPage.search')}
+            placeholder={t('alertsPage.searchPlaceholder')}
+            value={searchInput}
+            onChange={setSearchInput}
+            onCommit={(v) => update('q', v)}
+          />
+        }
+        segments={segments}
+      >
+        <Select aria-label={t('alertsPage.type')} value={type} onChange={(e) => update('type', e.target.value)} className="max-w-56">
+          <option value="">{t('alertsPage.allTypes')}</option>
+          {alertTypes.map((value) => (
+            <option key={value} value={value}>
+              {alertTypeLabel(value)}
+            </option>
+          ))}
+        </Select>
+      </ListToolbar>
       {alerts.error && <ErrorBox error={alerts.error} />}
       <Card>
         {alerts.isPending ? (
           <Spinner />
         ) : items.length === 0 ? (
-          segment === 'open' && !type ? (
+          segment === 'open' && !type && !search ? (
             <EmptyState icon={<CircleCheck />} title={t('alertsPage.noOpen')}>
               {t('alertsPage.noOpenHelp')}
             </EmptyState>

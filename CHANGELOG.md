@@ -31,6 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Failure reports tell the likely cause of the failure (`verdict`: misconfigured, forwarding, spoofing or unverified), as the senders page classifies failing mail, in the API and the CSV export. A report's detail lists the DKIM and SPF results of its Authentication-Results header, each marked aligned or not with the From domain.
 - New failing sender alerts name the sender the IP belongs to (`sender_key`), as grouped on the senders page, so the sender can be opened from the alert.
 - Alerts record each notification sent for them, with the time and the channels it went to, returned by the alerts API and by the new `GET /orgs/{orgID}/alerts/{alertID}`. Links in alert emails and webhooks open the alert itself.
+- Alerts can be searched by text: `q` on the alerts API matches their summary and details, such as an IP, a domain or a source, and the Alerts page has a search field.
 - Sources return the account a Microsoft 365 or Gmail mailbox was connected as, and how many reports each source imported. Microsoft 365 sources now also ask for the User.Read permission, to read the signed-in account; existing sources show it after a reconnect.
 - IMAP folder paths can be separated by `/` on every server, also those whose folders are separated by `.`, such as `INBOX/DMARC/Processed`.
 - Organizations have a default period for their pages and a first day of the week, set with `PATCH /orgs/{orgID}` (`default_period`, `week_start`).
