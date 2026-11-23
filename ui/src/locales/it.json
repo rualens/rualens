@@ -1074,6 +1074,7 @@
     "xmlDeleted": "XML originale eliminato dalle impostazioni di conservazione dei dati"
   },
   "reports": {
+    "all": "Tutti",
     "description": "Riepiloghi giornalieri inviati dai destinatari (rua).",
     "dmarcPass": "Superamento DMARC",
     "empty": "Nessun report in questo periodo",
@@ -1082,6 +1083,7 @@
     "filterReporter": "Filtra per segnalatore…",
     "import": "Importa",
     "messages": "Messaggi",
+    "show": "Mostra i report",
     "sort": {
       "lowestPass": "Superamento DMARC più basso",
       "mostFailed": "Più non conformi",
@@ -1492,6 +1494,7 @@
   },
   "table": {
     "filters": "Filtri",
+    "open": "Apri",
     "reset": "Azzera",
     "showResults": "Mostra risultati",
     "sort": "Ordina",

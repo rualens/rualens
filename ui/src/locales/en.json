@@ -1074,6 +1074,7 @@
     "xmlDeleted": "Original XML deleted by the data retention settings"
   },
   "reports": {
+    "all": "All",
     "description": "Daily summaries sent by receivers (rua).",
     "dmarcPass": "DMARC pass",
     "empty": "No reports in this period",
@@ -1082,6 +1083,7 @@
     "filterReporter": "Filter by reporter…",
     "import": "Import",
     "messages": "Messages",
+    "show": "Show reports",
     "sort": {
       "lowestPass": "Lowest DMARC pass",
       "mostFailed": "Most failed",
@@ -1492,6 +1494,7 @@
   },
   "table": {
     "filters": "Filters",
+    "open": "Open",
     "reset": "Reset",
     "showResults": "Show results",
     "sort": "Sort",

@@ -1,14 +1,13 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import type { SortingState } from '@tanstack/react-table'
-import { ScrollText, Upload } from 'lucide-react'
+import { ChevronRight, ScrollText, Upload } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 
 import { DataTable, ListToolbar, SearchInput, Truncate } from '../components/DataTable'
 import { Filters } from '../components/Filters'
-import { Button, Card, EmptyState, ErrorBox, PageHeader, Pagination, RateBar, Spinner } from '../components/ui'
-import { Switch } from '../components/ui/switch'
+import { Button, Card, EmptyState, ErrorBox, PageHeader, Pagination, RateBar, Segmented, Spinner } from '../components/ui'
 import { api, qs } from '../lib/api'
 import { useExportCSV } from '../lib/export'
 import { fmtDate, fmtNumber, fmtPercent, ratio } from '../lib/format'
@@ -49,6 +48,15 @@ export default function ReportsPage() {
     queryKey: ['reports', orgId, q],
     queryFn: () => api.get<Page<ReportSummary>>(`${base}/reports${q}`),
     placeholderData: (prev) => prev,
+  })
+  // Totals for the segments, with every filter but the segment's own.
+  const countQuery = (onlyFailing: boolean) => qs({ ...f.query, reporter: params.get('reporter'), failing: onlyFailing ? 'true' : '', limit: 1 })
+  const counts = useQueries({
+    queries: [false, true].map((onlyFailing) => ({
+      queryKey: ['reports', orgId, countQuery(onlyFailing)],
+      queryFn: () => api.get<Page<ReportSummary>>(`${base}/reports${countQuery(onlyFailing)}`),
+      select: (p: Page<ReportSummary>) => p.total,
+    })),
   })
 
   const setParam = (k: string, v: string) => {
@@ -103,6 +111,12 @@ export default function ReportsPage() {
               <span className="text-ink-3">–</span>
             ),
         }),
+        col.display({
+          id: 'open',
+          header: () => <span className="sr-only">{t('table.open')}</span>,
+          meta: { hideOnPhone: true, className: 'w-10' },
+          cell: () => <ChevronRight className="size-4 text-ink-3" aria-hidden />,
+        }),
       ]),
     [orgId, t],
   )
@@ -138,11 +152,24 @@ export default function ReportsPage() {
           />
         }
       >
-        <label className="inline-flex h-9 items-center gap-2 text-sm whitespace-nowrap text-ink-2 pointer-coarse:h-11">
-          <Switch checked={failing} onCheckedChange={(v) => setParam('failing', v ? 'true' : '')} />
-          {t('reports.withFailures')}
-        </label>
         <Filters />
+        <Segmented
+          label={t('reports.show')}
+          value={failing ? 'failing' : 'all'}
+          onChange={(v) => setParam('failing', v === 'failing' ? 'true' : '')}
+          options={[
+            { value: 'all', label: t('reports.all'), count: counts[0].data },
+            { value: 'failing', label: t('reports.withFailures'), count: counts[1].data },
+          ].map(({ value, label, count }) => ({
+            value,
+            label: (
+              <>
+                {label}
+                {count !== undefined && <span className="num ml-1 text-ink-3">{fmtNumber(count)}</span>}
+              </>
+            ),
+          }))}
+        />
       </ListToolbar>
       {reports.error && <ErrorBox error={reports.error} />}
       <Card>
@@ -158,6 +185,7 @@ export default function ReportsPage() {
               data={reports.data?.items ?? noReports}
               rowKey={(r) => String(r.id)}
               rowHref={(r) => `/o/${orgId}/reports/${r.id}`}
+              rowClassName={(r) => (r.message_count > r.compliant_count ? 'failing' : undefined)}
               sorting={sorting}
               onSortingChange={setSorting}
               manualSorting
