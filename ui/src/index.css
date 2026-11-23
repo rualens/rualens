@@ -178,6 +178,10 @@ body {
 .data-table {
   overflow-x: clip;
 }
+/* The panel clips the sticky header to its rounded corners. */
+section:has(> .data-table) {
+  overflow: clip;
+}
 /* A table that opens its panel keeps clear of the rounded top corners. */
 .data-table:first-child {
   padding-top: 8px;
@@ -212,25 +216,26 @@ body {
   cursor: pointer;
 }
 .data-table tr.clickable:hover td {
-  background: var(--surface-2);
+  background-color: var(--surface-2);
 }
 .data-table tr.failing td:first-child {
   box-shadow: inset 3px 0 0 var(--critical);
 }
 .data-table tr.expanded td {
-  background: var(--surface-2);
+  background-color: var(--surface-2);
 }
 .data-table tr.detail td {
   border-top: 0;
-  background: var(--surface-2);
+  background-color: var(--surface-2);
   padding-top: 4px;
   padding-bottom: 16px;
 }
-/* The last row's hover follows the panel's rounded corners. */
-.data-table tbody tr:last-child td:first-child {
+/* The last row's hover and failing bar follow the panel's rounded corners, unless a footer such as the pagination
+   comes after the table. */
+.data-table:last-child tbody tr:last-child td:first-child {
   border-bottom-left-radius: var(--radius-lg);
 }
-.data-table tbody tr:last-child td:last-child {
+.data-table:last-child tbody tr:last-child td:last-child {
   border-bottom-right-radius: var(--radius-lg);
 }
 @media (max-width: 1280px) and (min-width: 640px) {
@@ -254,12 +259,12 @@ body {
     border-top: 0;
   }
   .data-table tr.clickable:hover {
-    background: var(--surface-2);
+    background-color: var(--surface-2);
   }
   .data-table tr.clickable:hover td {
     background: none;
   }
-  .data-table tbody tr:last-child {
+  .data-table:last-child tbody tr:last-child {
     border-radius: 0 0 var(--radius-lg) var(--radius-lg);
   }
   .data-table tr.failing {
@@ -270,7 +275,7 @@ body {
   }
   .data-table tr.expanded,
   .data-table tr.detail {
-    background: var(--surface-2);
+    background-color: var(--surface-2);
   }
   .data-table tr.expanded td,
   .data-table tr.detail td {
