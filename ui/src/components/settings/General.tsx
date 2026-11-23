@@ -68,7 +68,7 @@ function Identity() {
         <BrandColor value={color} onChange={setColor} disabled={!canAdmin} />
         {save.error && <ErrorBox error={save.error} />}
         {canAdmin && (
-          <div className="flex gap-2">
+          <div className="-mx-5 flex gap-2 border-t border-line px-5 pt-4">
             <Button type="submit" variant="primary" loading={save.isPending} disabled={!dirty}>
               {t('sourcesPage.save')}
             </Button>
@@ -281,9 +281,11 @@ function Defaults() {
         </div>
         {save.error && <ErrorBox error={save.error} />}
         {canAdmin && (
-          <Button type="submit" variant="primary" loading={save.isPending} disabled={!dirty}>
-            {t('sourcesPage.save')}
-          </Button>
+          <div className="-mx-5 border-t border-line px-5 pt-4">
+            <Button type="submit" variant="primary" loading={save.isPending} disabled={!dirty}>
+              {t('sourcesPage.save')}
+            </Button>
+          </div>
         )}
       </form>
     </Card>
