@@ -22,6 +22,7 @@ import {
   Modal,
   PageHeader,
   RateBar,
+  CardHeader,
   Segmented,
   Select,
   Spinner,
@@ -191,26 +192,6 @@ export default function SendersPage() {
               caption={t('sendersPage.failingUnapprovedHelp')}
             />
           </div>
-          <Segmented<SenderSegment>
-            label={t('sendersPage.show')}
-            value={segment}
-            onChange={setSegment}
-            options={(
-              [
-                ['all', msg('alertsPage.all')],
-                ['review', msg('sendersPage.needsReview')],
-                ['passing', msg('senders.state.passing')],
-                ['approved', msg('senders.approved')],
-              ] as const
-            ).map(([value, label]) => ({
-              value,
-              label: (
-                <>
-                  {t(label)} <span className="num ml-1 text-ink-3">{counts[value]}</span>
-                </>
-              ),
-            }))}
-          />
           <ListToolbar
             search={
               <SearchInput label={t('sendersPage.search')} placeholder={t('sendersPage.searchPlaceholder')} value={search} onChange={setSearch} />
@@ -221,10 +202,33 @@ export default function SendersPage() {
               f.reset()
             }}
             sort={{ options: sortOptions.map((o) => ({ ...o, label: t(o.label) })), value: sorting, onChange: setSorting }}
+            segments={
+              <Segmented<SenderSegment>
+                label={t('sendersPage.show')}
+                value={segment}
+                onChange={setSegment}
+                options={(
+                  [
+                    ['all', msg('alertsPage.all')],
+                    ['review', msg('sendersPage.needsReview')],
+                    ['passing', msg('senders.state.passing')],
+                    ['approved', msg('senders.approved')],
+                  ] as const
+                ).map(([value, label]) => ({
+                  value,
+                  label: (
+                    <>
+                      {t(label)} <span className="num ml-1 text-ink-3">{counts[value]}</span>
+                    </>
+                  ),
+                }))}
+              />
+            }
           >
             <Filters />
           </ListToolbar>
           <Card>
+            {rows.length > 0 && <CardHeader title={t('sendersPage.listTitle', { count: rows.length })} description={t('sendersPage.listHelp')} />}
             {list.length === 0 ? (
               <EmptyState icon={<Send />} title={t('sendersPage.empty')}>
                 {t('sendersPage.emptyHelp')}

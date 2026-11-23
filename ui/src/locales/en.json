@@ -1235,6 +1235,8 @@
     "forwards": "forwards mail",
     "ipAddresses": "{count, plural, one {# IP address} other {# IP addresses}}",
     "ips": "IP addresses",
+    "listHelp": "Approve the services that send mail for you: their failures then count as misconfiguration to fix, and spoofing stands out.",
+    "listTitle": "{count, plural, one {# sender} other {# senders}}",
     "needReview": "Need review",
     "needReviewHelp": "failing, not approved",
     "needsReview": "Needs review",

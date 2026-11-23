@@ -1235,6 +1235,8 @@
     "forwards": "inoltra posta",
     "ipAddresses": "{count, plural, one {# indirizzo IP} other {# indirizzi IP}}",
     "ips": "Indirizzi IP",
+    "listHelp": "Approva i servizi che inviano posta per te: i loro errori contano come configurazione da sistemare e lo spoofing risalta.",
+    "listTitle": "{count, plural, one {# mittente} other {# mittenti}}",
     "needReview": "Da esaminare",
     "needReviewHelp": "non conformi, non approvati",
     "needsReview": "Da esaminare",
