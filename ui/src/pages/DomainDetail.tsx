@@ -1,6 +1,21 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ArrowLeft, BarChart3, CircleCheck, FileText, Globe, History, Inbox, Minus, Plus, RefreshCw } from 'lucide-react'
+import {
+  ArrowLeft,
+  BarChart3,
+  CircleCheck,
+  FileText,
+  Globe,
+  History,
+  Inbox,
+  LayoutDashboard,
+  Minus,
+  Plus,
+  RefreshCw,
+  ScrollText,
+  Send,
+  Server,
+} from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
@@ -92,11 +107,11 @@ export default function DomainDetailPage() {
 }
 
 const tabs = [
-  ['overview', msg('domain.tabs.overview')],
-  ['dns', msg('domain.tabs.dns')],
-  ['senders', msg('nav.senders')],
-  ['reports', msg('domain.tabs.reports')],
-  ['history', msg('domain.tabs.history')],
+  ['overview', msg('domain.tabs.overview'), LayoutDashboard],
+  ['dns', msg('domain.tabs.dns'), Server],
+  ['senders', msg('nav.senders'), Send],
+  ['reports', msg('domain.tabs.reports'), ScrollText],
+  ['history', msg('domain.tabs.history'), History],
 ] as const
 type Tab = (typeof tabs)[number][0]
 
@@ -211,8 +226,9 @@ function DomainView({ domain: d }: { domain: Domain }) {
         <HealthStrip domain={d} parent={parent} dns={dns.data} spf={spf.data} error={dns.error} onOpen={() => setTab('dns')} />
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList aria-label={t('domain.sections')}>
-            {tabs.map(([value, label]) => (
+            {tabs.map(([value, label, Icon]) => (
               <TabsTrigger key={value} value={value}>
+                <Icon className="size-4" aria-hidden />
                 {t(label)}
               </TabsTrigger>
             ))}
