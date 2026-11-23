@@ -113,6 +113,13 @@ body,
   height: 100%;
 }
 
+/* Tailwind v4 leaves buttons with the default cursor; everything clickable shows the hand. */
+@layer base {
+  :is(button, [role='button'], [role='tab'], [role='radio'], [role='menuitem'], [role='option'], select, summary, label:has(> input[type='file'])):not(:disabled, [aria-disabled='true']) {
+    cursor: pointer;
+  }
+}
+
 body {
   background: var(--bg);
   color: var(--ink);
