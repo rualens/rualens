@@ -45,12 +45,17 @@ export function SenderAvatar({ s, size = 'md', color }: { s: Sender; size?: 'md'
       className={clsx(
         'grid shrink-0 place-items-center rounded-md border border-line',
         size === 'lg' ? 'size-10' : 'size-8',
-        logo ? 'bg-white' : 'num bg-surface-2 text-xs text-ink-2',
+        logo ? 'bg-surface-2' : 'num bg-surface-2 text-xs text-ink-2',
       )}
       aria-hidden
     >
       {logo ? (
-        <img src={logo} alt="" className={clsx('size-[62%] object-contain', !color && 'brand-logo')} loading="lazy" />
+        <img
+          src={logo.url}
+          alt=""
+          className={clsx('size-[62%] object-contain', !color && 'brand-logo', logo.mono && 'logo-mono')}
+          loading="lazy"
+        />
       ) : (
         s.name.charAt(0).toUpperCase()
       )}

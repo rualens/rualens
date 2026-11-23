@@ -349,6 +349,16 @@ section:has(> .data-table) {
   filter: none;
   opacity: 1;
 }
+/* Black-only logos turn white on a dark page. */
+:root[data-theme='dark'] .logo-mono {
+  filter: invert(1);
+}
+:root[data-theme='dark'] .brand-logo.logo-mono {
+  filter: grayscale(1) invert(1);
+}
+:root[data-theme='dark'] :is(tr, a):hover .brand-logo.logo-mono {
+  filter: invert(1);
+}
 
 /* Actions shown only while their row is hovered or focused, on devices that can hover. */
 @media (hover: hover) {
