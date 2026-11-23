@@ -100,7 +100,7 @@ export default function SourcesPage() {
       {sources.isPending ? (
         <Spinner />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(320px,1fr))]">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {sources.data?.map((s) => (
             <SourceCard
               key={s.id}
