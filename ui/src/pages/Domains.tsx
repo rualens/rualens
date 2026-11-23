@@ -22,9 +22,9 @@ const col = columnHelper<Domain>()
 const statusRank = (d: Domain) => ['critical', 'warning', 'info', 'neutral', 'good'].indexOf(domainStatus(d).tone)
 
 const sortOptions = [
+  { label: msg('reports.dmarcPass'), sorting: [{ id: 'pass', desc: true }] },
   { label: msg('topSenders.status'), sorting: [{ id: 'status', desc: false }] },
   { label: msg('reports.messages'), sorting: [{ id: 'messages_30d', desc: true }] },
-  { label: msg('reports.dmarcPass'), sorting: [{ id: 'pass', desc: false }] },
   { label: msg('domains.lastReport'), sorting: [{ id: 'last_report', desc: true }] },
   { label: msg('domains.name'), sorting: [{ id: 'name', desc: false }] },
 ]
