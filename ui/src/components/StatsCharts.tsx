@@ -64,14 +64,20 @@ export function RatesChart({
   markers = noMarkers,
   previous,
   metric,
+  brand,
+  height,
 }: {
   data: TimeseriesPoint[]
   markers?: ChartMarker[]
   previous?: (number | null)[]
   metric?: RateMetric
+  /** A color in place of the organization's, as in the preview of the brand color. */
+  brand?: string
+  height?: number
 }) {
   const { t: tr } = useTranslation()
-  const t = useChartTheme()
+  const theme = useChartTheme()
+  const t = useMemo(() => (brand ? { ...theme, brand } : theme), [theme, brand])
   const option = useMemo<EChartsCoreOption>(() => {
     const days = data.map((p) => p.day)
     const line = (color: string, width: number) => ({
@@ -110,7 +116,13 @@ export function RatesChart({
       ],
     }
   }, [data, markers, previous, metric, t, tr])
-  return <Chart option={option} label={metric ? tr('charts.rateLabel', { metric: tr(metricName[metric]) }) : tr('charts.ratesLabel')} />
+  return (
+    <Chart
+      option={option}
+      height={height}
+      label={metric ? tr('charts.rateLabel', { metric: tr(metricName[metric]) }) : tr('charts.ratesLabel')}
+    />
+  )
 }
 
 // markLine draws a dashed vertical line on each marked day of the chart,

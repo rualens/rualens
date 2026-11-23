@@ -7,9 +7,11 @@ import { toast } from 'sonner'
 
 import { api } from '../../lib/api'
 import { brandPresets, mix, useOrgLogo } from '../../lib/brand'
+import { useChartTheme } from '../../lib/chartTheme'
 import { periodPresets } from '../../lib/filters'
 import { useOrg } from '../../lib/hooks'
-import type { Org, OrgUpdate } from '../../lib/types'
+import type { Org, OrgUpdate, TimeseriesPoint } from '../../lib/types'
+import { RatesChart } from '../StatsCharts'
 import { Button, Card, CardHeader, ErrorBox, Field, Input, Select } from '../ui'
 
 /** The colour charts use when the organization sets none, as in index.css. */
@@ -170,77 +172,75 @@ function BrandColor({ value, onChange, disabled }: { value: string | null; onCha
   const current = value ?? defaultBrand
   const custom = !!value && !brandPresets.includes(value)
   return (
-    <div className="space-y-2">
-      <span className="text-sm font-medium">{t('settings.general.brand')}</span>
-      <div className="flex flex-wrap items-start gap-6">
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label={t('settings.general.brand')}>
-            {brandPresets.map((c) => (
-              <button
-                key={c}
-                type="button"
-                role="radio"
-                aria-checked={current === c}
-                aria-label={c === defaultBrand ? t('settings.general.defaultColour', { colour: c }) : c}
-                disabled={disabled}
-                onClick={() => onChange(c === defaultBrand ? null : c)}
-                className={clsx(
-                  'grid size-8 place-items-center rounded-full text-white ring-offset-2 ring-offset-surface disabled:cursor-not-allowed',
-                  current === c && 'ring-2 ring-ink',
-                )}
-                style={{ background: c }}
-              >
-                {current === c && <Check className="size-4" aria-hidden />}
-              </button>
-            ))}
-            <label
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <span className="text-sm font-medium">{t('settings.general.brand')}</span>
+        <div className="flex flex-wrap items-center gap-3 py-1.5 pl-1" role="radiogroup" aria-label={t('settings.general.brand')}>
+          {brandPresets.map((c) => (
+            <button
+              key={c}
+              type="button"
+              role="radio"
+              aria-checked={current === c}
+              aria-label={c === defaultBrand ? t('settings.general.defaultColour', { colour: c }) : c}
+              disabled={disabled}
+              onClick={() => onChange(c === defaultBrand ? null : c)}
               className={clsx(
-                'relative grid size-8 cursor-pointer place-items-center overflow-hidden rounded-full border border-dashed border-line-strong text-xs text-ink-3 ring-offset-2 ring-offset-surface',
-                custom && 'ring-2 ring-ink',
+                'grid size-7 place-items-center rounded-full text-white shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)] disabled:cursor-not-allowed',
+                current === c && 'outline-2 outline-offset-2 outline-ink',
               )}
-              style={custom ? { background: current, borderStyle: 'solid' } : undefined}
-              title={t('settings.general.customColour')}
+              style={{ background: c }}
             >
-              {!custom && '+'}
-              <input
-                type="color"
-                aria-label={t('settings.general.customColour')}
-                value={current}
-                disabled={disabled}
-                onChange={(e) => onChange(e.target.value)}
-                className="absolute inset-0 cursor-pointer opacity-0"
-              />
-            </label>
-          </div>
-          <p className="max-w-sm text-xs text-ink-3">
-            {t('settings.general.brandHelp')} {value ? <span className="font-mono">{value}</span> : t('settings.general.defaultGreen')}
-          </p>
+              {current === c && <Check className="size-3.5 stroke-3" aria-hidden />}
+            </button>
+          ))}
+          <label
+            className={clsx(
+              'relative grid size-7 cursor-pointer place-items-center overflow-hidden rounded-full text-white shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]',
+              custom && 'outline-2 outline-offset-2 outline-ink',
+            )}
+            style={{ background: custom ? current : 'conic-gradient(#e0453f, #e39a12, #1f9e55, #2563eb, #7c3aed, #e0453f)' }}
+            title={t('settings.general.customColour')}
+          >
+            {custom && <Check className="size-3.5 stroke-3" aria-hidden />}
+            <input
+              type="color"
+              aria-label={t('settings.general.customColour')}
+              value={current}
+              disabled={disabled}
+              onChange={(e) => onChange(e.target.value)}
+              className="absolute inset-0 cursor-pointer opacity-0"
+            />
+          </label>
+          <span className="ml-1 font-mono text-[12.5px] text-ink-3">{current.toUpperCase()}</span>
         </div>
+        <p className="text-xs text-ink-3">
+          {t('settings.general.brandHelp')} {!value && t('settings.general.defaultGreen')}
+        </p>
+      </div>
+      <div className="space-y-2">
+        <span className="text-sm font-medium">{t('settings.general.preview')}</span>
         <ChartPreview color={current} />
       </div>
     </div>
   )
 }
 
-const previewPoints = [62, 66, 64, 71, 69, 75, 78, 74, 81, 84, 82, 88]
+/** Thirty days of made-up traffic, so the preview reads like the pass rate chart of the dashboard. */
+const previewData: TimeseriesPoint[] = Array.from({ length: 30 }, (_, i) => {
+  const day = new Date(Date.now() - (29 - i) * 86_400_000).toISOString().slice(0, 10)
+  const messages = 100
+  const compliant = Math.round(90 + 8 * Math.sin(i / 3) * Math.cos(i / 7) + i / 6)
+  return { day, messages, compliant: Math.min(compliant, messages), dkim_aligned: 0, spf_aligned: 0, quarantined: 0, rejected: 0 }
+})
+const previewPrevious = previewData.map((_, i) => Math.round(88 + 6 * Math.cos(i / 4)))
 
-/** ChartPreview draws a small pass-rate chart in a colour, as on a light and a dark page. */
+/** ChartPreview draws the DMARC pass rate chart in a colour, lighter on a dark page as the brand colour is. */
 function ChartPreview({ color }: { color: string }) {
-  const pts = previewPoints.map((v, i) => `${(i / (previewPoints.length - 1)) * 200},${60 - ((v - 55) / 40) * 56}`).join(' ')
+  const { dark } = useChartTheme()
   return (
-    <div className="grid w-full max-w-84 grid-cols-2 gap-2 sm:w-84" aria-hidden>
-      {[
-        ['#ffffff', color, '#e5e5e5'],
-        ['#171717', mix(color, 0.25), '#333333'],
-      ].map(([bg, stroke, grid]) => (
-        <svg key={bg} viewBox="0 0 200 64" className="h-16 w-full rounded-lg border border-line" style={{ background: bg }}>
-          {[16, 32, 48].map((y) => (
-            <line key={y} x1="0" x2="200" y1={y} y2={y} stroke={grid} strokeWidth="1" />
-          ))}
-          <polygon points={`0,64 ${pts} 200,64`} fill={stroke} opacity="0.15" />
-          <polyline points={pts} fill="none" stroke={stroke} strokeWidth="2.5" strokeLinejoin="round" />
-        </svg>
-      ))}
+    <div className="rounded-xl bg-surface-2 px-2 pt-2">
+      <RatesChart data={previewData} previous={previewPrevious} metric="dmarc" brand={dark ? mix(color, 0.25) : color} height={180} />
     </div>
   )
 }

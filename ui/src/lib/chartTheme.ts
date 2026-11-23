@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 
 /** Chart colors resolved from the CSS tokens of the current color scheme. */
 export interface ChartTheme {
+  dark: boolean
   surface: string
   ink: string
   ink2: string
@@ -22,6 +23,7 @@ function readTheme(): ChartTheme {
   const s = getComputedStyle(document.documentElement)
   const v = (name: string) => s.getPropertyValue(name).trim()
   return {
+    dark: document.documentElement.dataset.theme === 'dark',
     surface: v('--surface'),
     ink: v('--ink'),
     ink2: v('--ink-2'),

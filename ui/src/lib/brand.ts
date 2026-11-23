@@ -5,7 +5,7 @@ import { api } from './api'
 import type { OrgSummary } from './types'
 
 /** Preset brand colours; any other #rrggbb is a custom one. */
-export const brandPresets = ['#1f9e55', '#1d4ed8', '#7c3aed', '#db2777', '#ea580c', '#0f766e', '#0e7490', '#475569']
+export const brandPresets = ['#1f9e55', '#0d9488', '#2563eb', '#4f46e5', '#7c3aed', '#db2777', '#dc2626', '#ea580c', '#475569']
 
 /** mix blends a #rrggbb colour towards white (amount > 0) or black (amount < 0). */
 export function mix(hex: string, amount: number): string {
