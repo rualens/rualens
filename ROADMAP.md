@@ -46,8 +46,8 @@ This is the high-level direction of RuaLens. Individual tasks and bugs are track
 
 ## v0.6 — Polish
 
-- [ ] Visual redesign
-- [ ] Mobile-friendly layout
+- [x] Visual redesign
+- [x] Mobile-friendly layout
 - [x] Translations
 
 ## v0.7 — Documentation and demo
