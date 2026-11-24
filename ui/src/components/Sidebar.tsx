@@ -30,6 +30,7 @@ import { roleLabels } from '../lib/roles'
 import { openSearch } from '../lib/search'
 import { setThemePref, useThemePref, type ThemePref } from '../lib/theme'
 import type { Me, MeUpdate, OrgSummary } from '../lib/types'
+import { Logo } from './Logo'
 import { CountBadge, Dropdown, MenuItem, MenuLabel, MenuSeparator } from './ui'
 
 const groups = [undefined, ...navGroups]
@@ -56,10 +57,7 @@ export function SidebarContent({ collapsed = false, onToggle }: { collapsed?: bo
   return (
     <div className="flex h-full flex-col gap-2.5 px-2.5 py-3.5">
       <div className={clsx('flex items-center justify-between gap-2 px-1.5', collapsed && 'flex-col')}>
-        <span className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
-          <img src="/favicon.svg" alt="" className="size-6.5" />
-          {!collapsed && 'RuaLens'}
-        </span>
+        <Logo wordmark={!collapsed} />
         {onToggle && (
           <button
             type="button"

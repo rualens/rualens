@@ -11,6 +11,7 @@ import { useOnNavigate } from '../lib/navigation'
 import { openSearch } from '../lib/search'
 import { CommandPalette } from './CommandPalette'
 import { ImportDialog } from './ImportDialog'
+import { Logo } from './Logo'
 import { SidebarContent, UserMenu } from './Sidebar'
 import { Sheet, SheetContent, SheetTitle } from './ui/sheet'
 import { CountBadge, ErrorBox, Spinner } from './ui'
@@ -84,9 +85,8 @@ export function Layout() {
             <Menu className="size-5" aria-hidden />
             {!!openAlerts.data && <CountBadge className="absolute top-1 right-0.5" count={openAlerts.data} />}
           </button>
-          <span className="flex flex-1 items-center gap-2 text-[15px] font-semibold tracking-tight">
-            <img src="/favicon.svg" alt="" className="size-6" />
-            RuaLens
+          <span className="flex flex-1">
+            <Logo />
           </span>
           <button
             type="button"
