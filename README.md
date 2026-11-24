@@ -1,4 +1,9 @@
-# RuaLens
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/rualens-horizontal-dark.svg">
+    <img src="docs/brand/rualens-horizontal.svg" alt="RuaLens" height="56">
+  </picture>
+</h1>
 
 **Open-source DMARC report analysis.** RuaLens collects the DMARC aggregate (RUA) and failure (RUF) reports that mailbox providers send about your domains, and turns them into dashboards that show who is sending mail as you, whether it passes SPF and DKIM, and what receivers do with the mail that fails.
 
