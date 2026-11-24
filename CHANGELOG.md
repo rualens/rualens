@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-24
+
 ### Added
 
 - Organizations can set a logo (PNG, JPEG or SVG up to 512 KB) and a brand colour. Owners and admins change them, and changes are written to the audit log. SVG logos are sanitized, and logos are served with a restrictive content security policy.
@@ -169,7 +171,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Docker Compose stack with Caddy, PostgreSQL, Valkey and Zitadel.
 - Fixed top bar with organization breadcrumb switcher, search (Cmd/Ctrl+K) over pages, domains and reporters, and a user menu with theme (system, light, dark), language and sign out.
 
-[Unreleased]: https://github.com/rualens/rualens/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/rualens/rualens/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/rualens/rualens/releases/tag/v0.6.0
 [0.5.0]: https://github.com/rualens/rualens/releases/tag/v0.5.0
 [0.4.0]: https://github.com/rualens/rualens/releases/tag/v0.4.0
 [0.3.0]: https://github.com/rualens/rualens/releases/tag/v0.3.0
