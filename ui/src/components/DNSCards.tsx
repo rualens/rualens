@@ -41,7 +41,7 @@ function Record({ name, records, type = 'TXT' }: { name: string; records: string
 /** RecordValue shows a published DNS record in full, with a Copy button. */
 export function RecordValue({ value }: { value: string }) {
   return (
-    <div className="mb-2 flex items-start gap-2 rounded-md bg-surface-2 p-2">
+    <div className="mb-2 flex items-center gap-2 rounded-md bg-surface-2 py-1.5 pr-1.5 pl-3">
       <pre className="min-w-0 flex-1 font-mono text-xs break-all whitespace-pre-wrap">{value}</pre>
       <CopyButton text={value} />
     </div>
