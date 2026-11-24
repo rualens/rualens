@@ -48,7 +48,7 @@ This is the high-level direction of RuaLens. Individual tasks and bugs are track
 
 - [ ] Visual redesign
 - [ ] Mobile-friendly layout
-- [ ] Translations
+- [x] Translations
 
 ## v0.7 — Documentation and demo
 
