@@ -542,26 +542,69 @@ function DNSTab({ domain: d, data }: { domain: Domain; data: DomainQueries }) {
   )
 }
 
+/** The DMARC tags in the order they are usually written, each shown even when the record leaves it out. */
+const dmarcTagOrder = ['v', 'p', 'sp', 'np', 'pct', 'adkim', 'aspf', 'rua', 'ruf', 'fo', 'rf', 'ri']
+
+/** dmarcRows lists the tags of a DMARC record with what applies when one is left out: a default, or another tag. */
+function dmarcRows(tags: Record<string, string>): { tag: string; value?: string; implied?: string; from?: string }[] {
+  const implied: Record<string, { value?: string; from?: string }> = {
+    sp: { value: tags.p, from: 'p' },
+    np: tags.sp ? { value: tags.sp, from: 'sp' } : { value: tags.p, from: 'p' },
+    pct: { value: '100' },
+    adkim: { value: 'r' },
+    aspf: { value: 'r' },
+    fo: { value: '0' },
+    rf: { value: 'afrf' },
+    ri: { value: '86400' },
+  }
+  const extra = Object.keys(tags).filter((k) => !dmarcTagOrder.includes(k))
+  return [...dmarcTagOrder, ...extra].map((tag) =>
+    tag in tags ? { tag, value: tags[tag] } : { tag, implied: implied[tag]?.value, from: implied[tag]?.from },
+  )
+}
+
 /** DMARCRecord shows the published record, each tag with what it means, and the findings. */
 function DMARCRecord({ check, name }: { check: DNSRecordCheck; name: string }) {
   const { t } = useTranslation()
-  const tags = Object.entries(check.tags ?? {})
+  const tags = check.tags ?? {}
   return (
     <Card>
       <CardHeader title={'DMARC'} description={t('domain.dmarcHelp')} />
       <div className="space-y-4 px-5 pb-4">
         <RecordSection name={name} rec={check} findings={false} />
-        {tags.length > 0 && (
-          <dl className="divide-y divide-line rounded-md border border-line">
-            {tags.map(([k, v]) => (
-              <div key={k} className="grid gap-x-4 gap-y-0.5 px-3 py-2 sm:grid-cols-[9rem_minmax(0,1fr)]">
-                <dt className="font-mono text-xs break-all">
-                  {k}=<span className="text-ink-2">{v}</span>
-                </dt>
-                <dd className="text-[13px] text-ink-3">{dmarcTagInfo(k) ?? t('dmarcTags.unknown')}</dd>
-              </div>
-            ))}
-          </dl>
+        {Object.keys(tags).length > 0 && (
+          <div className="overflow-hidden rounded-md border border-line">
+            <table className="w-full text-left text-[13px]">
+              <thead className="bg-surface-2 text-xs text-ink-3">
+                <tr>
+                  <th className="px-3 py-2 font-medium">{t('domain.tagsTag')}</th>
+                  <th className="px-3 py-2 font-medium">{t('domain.tagsValue')}</th>
+                  <th className="px-3 py-2 font-medium max-sm:hidden">{t('domain.tagsMeaning')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {dmarcRows(tags).map((r) => (
+                  <tr key={r.tag} className="align-top">
+                    <td className="w-20 px-3 py-2 font-mono text-xs">{r.tag}</td>
+                    <td className="px-3 py-2 sm:w-64">
+                      {r.value !== undefined ? (
+                        <span className="font-mono text-xs break-all">{r.value}</span>
+                      ) : r.implied !== undefined ? (
+                        <span className="text-ink-3">
+                          <span className="font-mono text-xs">{r.implied}</span>{' '}
+                          <span className="text-xs">({r.from ? t('domain.tagInherited', { tag: r.from }) : t('domain.tagDefault')})</span>
+                        </span>
+                      ) : (
+                        <span className="text-xs text-ink-3">{t('domain.tagNotSet')}</span>
+                      )}
+                      <p className="mt-0.5 text-ink-3 sm:hidden">{dmarcTagInfo(r.tag) ?? t('dmarcTags.unknown')}</p>
+                    </td>
+                    <td className="px-3 py-2 text-ink-3 max-sm:hidden">{dmarcTagInfo(r.tag) ?? t('dmarcTags.unknown')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
         <Findings findings={check.findings} name={name} />
       </div>

@@ -450,6 +450,12 @@
       "overview": "Overview",
       "reports": "Reports"
     },
+    "tagDefault": "default",
+    "tagInherited": "from {tag}",
+    "tagNotSet": "not set",
+    "tagsMeaning": "Meaning",
+    "tagsTag": "Tag",
+    "tagsValue": "Value",
     "unapprovedFailing": "Unapproved failing"
   },
   "domains": {

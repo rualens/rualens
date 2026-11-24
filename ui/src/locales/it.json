@@ -450,6 +450,12 @@
       "overview": "Panoramica",
       "reports": "Report"
     },
+    "tagDefault": "predefinito",
+    "tagInherited": "da {tag}",
+    "tagNotSet": "non impostato",
+    "tagsMeaning": "Significato",
+    "tagsTag": "Tag",
+    "tagsValue": "Valore",
     "unapprovedFailing": "Non approvati non conformi"
   },
   "domains": {
