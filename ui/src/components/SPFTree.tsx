@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ChevronDown, ChevronRight, Network, RefreshCw } from 'lucide-react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { api } from '../lib/api'
@@ -10,8 +10,8 @@ import type { SPFAnalysis, SPFNode } from '../lib/types'
 import { Findings } from './Findings'
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, Spinner, type Tone } from './ui'
 
-/** SPFCard shows how many DNS lookups a domain's SPF record needs, with the tree of its includes. */
-export function SPFCard({ domainId }: { domainId: string }) {
+/** SPFCard shows a domain's SPF record, when given, and how many DNS lookups a domain's SPF record needs, with the tree of its includes. */
+export function SPFCard({ domainId, record }: { domainId: string; record?: ReactNode }) {
   const { t } = useTranslation()
   const { orgId, base } = useOrg()
   const spf = useQuery({
@@ -22,14 +22,15 @@ export function SPFCard({ domainId }: { domainId: string }) {
   return (
     <Card>
       <CardHeader
-        title={t('spfTree.title')}
-        description={t('spfTree.description')}
+        title={'SPF'}
+        description={t('domain.spfHelp')}
         actions={
           <Button size="sm" loading={spf.isFetching} onClick={() => void spf.refetch()}>
             <RefreshCw className="size-4" /> {t('spfTree.checkAgain')}
           </Button>
         }
       />
+      {record && <div className="px-4 pt-1">{record}</div>}
       {spf.isPending ? (
         <Spinner label={t('spfTree.resolving')} />
       ) : spf.error ? (
@@ -43,6 +44,10 @@ export function SPFCard({ domainId }: { domainId: string }) {
         </>
       ) : (
         <div className="space-y-4 p-4">
+          <div>
+            <h3 className="text-sm font-medium">{t('spfTree.title')}</h3>
+            <p className="mt-0.5 text-[13px] text-ink-3">{t('spfTree.description')}</p>
+          </div>
           <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
             <Meter label={t('spfTree.lookups')} value={spf.data.lookups} limit={spf.data.lookup_limit} />
             <Meter label={t('spfTree.voidLookups')} value={spf.data.void_lookups} limit={spf.data.void_lookup_limit} />

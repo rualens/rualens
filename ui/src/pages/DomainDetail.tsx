@@ -531,13 +531,7 @@ function DNSTab({ domain: d, data }: { domain: Domain; data: DomainQueries }) {
   return (
     <div className="space-y-4">
       <DMARCRecord check={c.dmarc} name={`_dmarc.${c.domain}`} />
-      <Card>
-        <CardHeader title={'SPF'} description={t('domain.spfHelp')} />
-        <div className="px-5 pb-4">
-          <RecordSection name={c.domain} rec={c.spf} />
-        </div>
-      </Card>
-      <SPFCard domainId={d.id} />
+      <SPFCard domainId={d.id} record={<RecordSection name={c.domain} rec={c.spf} />} />
       <DKIMCard domainId={d.id} domain={c.domain} keys={c.dkim} />
       <div className="grid gap-4 lg:grid-cols-2">
         {c.mta_sts && <MTASTSCard domain={c.domain} check={c.mta_sts} />}
