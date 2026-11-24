@@ -119,10 +119,13 @@ export function DKIMCard({ domainId, domain, keys }: { domainId: string; domain:
                   )}
                 </span>
               </div>
-              <p className="truncate font-mono text-xs text-ink-3" title={k.records.join('\n')}>
-                TXT {k.selector}._domainkey.{domain}
-                {k.records[0] && ` · ${k.records[0]}`}
-              </p>
+              <div className="flex items-center gap-2">
+                <p className="min-w-0 flex-1 truncate font-mono text-xs text-ink-3" title={k.records.join('\n')}>
+                  TXT {k.selector}._domainkey.{domain}
+                  {k.records[0] && ` · ${k.records[0]}`}
+                </p>
+                {k.records[0] && <CopyButton text={k.records[0]} />}
+              </div>
               <Findings findings={k.findings} />
             </li>
           ))}
