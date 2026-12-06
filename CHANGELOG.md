@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-06
+
 ### Security
 
 - The ui image upgrades its Alpine packages when it is built, which brings fixes for BusyBox (CVE-2026-140044) and OpenSSL (CVE-2026-107494, CVE-2026-124709) that the Caddy base image does not have yet.
@@ -175,7 +177,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Docker Compose stack with Caddy, PostgreSQL, Valkey and Zitadel.
 - Fixed top bar with organization breadcrumb switcher, search (Cmd/Ctrl+K) over pages, domains and reporters, and a user menu with theme (system, light, dark), language and sign out.
 
-[Unreleased]: https://github.com/rualens/rualens/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/rualens/rualens/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/rualens/rualens/releases/tag/v0.6.1
 [0.6.0]: https://github.com/rualens/rualens/releases/tag/v0.6.0
 [0.5.0]: https://github.com/rualens/rualens/releases/tag/v0.5.0
 [0.4.0]: https://github.com/rualens/rualens/releases/tag/v0.4.0
