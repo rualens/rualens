@@ -10,6 +10,8 @@ RUN pnpm build
 
 # Static file server for the single-page app.
 FROM caddy:2.11-alpine
+# Take Alpine security fixes that are not in the Caddy image yet.
+RUN apk upgrade --no-cache
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /src/dist /srv
 EXPOSE 8080

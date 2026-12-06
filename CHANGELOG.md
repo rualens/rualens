@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- The ui image upgrades its Alpine packages when it is built, which brings fixes for BusyBox (CVE-2026-140044) and OpenSSL (CVE-2026-107494, CVE-2026-124709) that the Caddy base image does not have yet.
+
 ## [0.6.0] - 2026-11-24
 
 ### Added
