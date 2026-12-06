@@ -95,6 +95,27 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.image }}
 
+  # The public demo bundles the core and UI images: build it for this release.
+  # Skipped for pre-releases, and does nothing without the token (e.g. in forks).
+  demo:
+    needs: images
+    if: ${{ !contains(inputs.tag || github.ref_name, '-') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Start the demo's Publish workflow
+        env:
+          # Fine-grained token with Actions read and write on rualens/demo only.
+          GH_TOKEN: ${{ secrets.DEMO_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::DEMO_DISPATCH_TOKEN is not set: the demo is not built for $TAG"
+            exit 0
+          fi
+          gh workflow run publish.yml --repo rualens/demo --ref main -f rualens-version="${TAG#v}"
+          echo "Started the demo build for ${TAG#v}: https://github.com/rualens/demo/actions/workflows/publish.yml" >> "$GITHUB_STEP_SUMMARY"
+
   github-release:
     needs: images
     runs-on: ubuntu-24.04

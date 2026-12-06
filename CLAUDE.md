@@ -94,7 +94,7 @@ Issues are grouped into milestones that match the `ROADMAP.md` sections (v0.2, v
 - Core CI includes govulncheck and UI CI includes `pnpm audit --prod`. `security.yml` repeats them weekly and scans the latest published images with Trivy.
 - Actions are pinned to a commit SHA with the version in a comment. Workflows must pass zizmor.
 - The Go toolchain is set by the `toolchain` line in `core/go.mod`; raise it when a Go patch release fixes a vulnerability.
-- To release: move the `[Unreleased]` entries of `CHANGELOG.md` to a `## [X.Y.Z] - date` section in a `chore: release vX.Y.Z` commit, then push a signed `vX.Y.Z` tag. `release.yml` scans and publishes the images (amd64 and arm64) and creates the GitHub Release from that changelog section. An older tag can be published with a manual run of the workflow.
+- To release: move the `[Unreleased]` entries of `CHANGELOG.md` to a `## [X.Y.Z] - date` section in a `chore: release vX.Y.Z` commit, then push a signed `vX.Y.Z` tag. `release.yml` scans and publishes the images (amd64 and arm64) and creates the GitHub Release from that changelog section. An older tag can be published with a manual run of the workflow. For a stable release, its `demo` job then starts the Publish workflow of `rualens/demo` with the version, which rebuilds the public demo; it needs the `DEMO_DISPATCH_TOKEN` secret, a fine-grained token with Actions read and write on the demo repository only, and does nothing without it.
 
 ## Commits
 
