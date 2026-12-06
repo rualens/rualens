@@ -79,7 +79,7 @@ Full stack (run in `deploy/`): `./setup.sh` once to generate `.env`, then `docke
 
 ## Related repositories
 
-- `rualens/docs`: the documentation site, served at https://www.rualens.app/docs.
+- `rualens/docs`: the documentation site, served at https://docs.rualens.app.
 - `rualens/website`: the marketing site at https://www.rualens.app (private).
 - `rualens/demo`: the public demo at https://demo.rualens.app, built by `release.yml` for each stable release (private).
 
