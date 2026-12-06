@@ -77,6 +77,17 @@ Full stack (run in `deploy/`): `./setup.sh` once to generate `.env`, then `docke
   - the auth site routes to `zitadel-login` and `zitadel-api` over h2c.
 - Postgres hosts separate databases and roles for RuaLens and Zitadel, created by `deploy/postgres/init.sh`.
 
+## Related repositories
+
+- `rualens/docs`: the documentation site, served at https://www.rualens.app/docs.
+- `rualens/website`: the marketing site at https://www.rualens.app (private).
+- `rualens/demo`: the public demo at https://demo.rualens.app, built by `release.yml` for each stable release (private).
+
+All of them follow the issue, branch, merge and commit rules below; when a change needs work in another of these
+repositories, follow that repository's CLAUDE.md there. This repository and `rualens/docs` are, or will be, public:
+their code, docs, issues, pull requests and commits link only to the public sites and repositories, never to the
+private repositories or their issues. A dependency on private work is stated in words.
+
 ## Issues and branches
 
 Issues are grouped into milestones that match the `ROADMAP.md` sections (v0.2, v0.3, …). Each issue describes one change, and its title is the Conventional Commits title of that change. Issue bodies list dependencies ("Depends on #N").
