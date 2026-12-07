@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The deployment guide and the webhook and API token guides moved to https://docs.rualens.app; `.env.example`, the Compose files and `setup.sh` link to its pages. The repository keeps the contributor documentation (architecture, development, translations, brand).
+
 ## [0.7.0] - 2026-12-07
 
 ### Added

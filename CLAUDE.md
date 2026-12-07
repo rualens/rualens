@@ -63,7 +63,7 @@ Full stack (run in `deploy/`): `./setup.sh` once to generate `.env`, then `docke
 **Database.**
 - Goose migrations are embedded from `core/internal/db/migrations`. Add a new numbered file; never edit a released migration.
 - Source credentials are sealed with AES-256-GCM (`internal/crypto`) using `RUALENS_ENCRYPTION_KEY`, with the source ID as additional data.
-- All configuration comes from `RUALENS_*` env vars (`internal/config`; the reference table is in `docs/deployment.md`).
+- All configuration comes from `RUALENS_*` env vars (`internal/config`; the reference is in the configuration section of https://docs.rualens.app, whose CI fails when a variable of the latest release is missing from it).
 
 **UI** (`ui/src`):
 - Stack: React 19, React Router, TanStack Query, oidc-client-ts / react-oidc-context, ECharts (tree-shaken), Tailwind v4.

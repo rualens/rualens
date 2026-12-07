@@ -7,7 +7,7 @@
 # To sign in with an external OIDC provider instead of Zitadel, add
 # compose.external-idp.yml through COMPOSE_FILE in .env.
 #
-# See docs/deployment.md for production settings.
+# See https://docs.rualens.app/install/production/ for production settings.
 name: rualens
 
 x-core: &core

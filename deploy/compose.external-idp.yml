@@ -3,7 +3,7 @@
 #
 #   COMPOSE_FILE=compose.yml:compose.external-idp.yml
 #
-# and set the RUALENS_OIDC_* variables; see docs/deployment.md.
+# and set the RUALENS_OIDC_* variables; see https://docs.rualens.app/install/sign-in/.
 services:
   proxy:
     # Only the RuaLens site: no Zitadel site to serve.

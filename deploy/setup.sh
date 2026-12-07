@@ -50,7 +50,7 @@ echo "Created .env"
 echo
 if $external; then
 	echo "  Sign-in: external OIDC provider."
-	echo "  Set RUALENS_OIDC_ISSUER and RUALENS_OIDC_CLIENT_ID in .env (see docs/deployment.md),"
+	echo "  Set RUALENS_OIDC_ISSUER and RUALENS_OIDC_CLIENT_ID in .env (see https://docs.rualens.app/install/sign-in/),"
 	echo "  then run: docker compose up -d"
 else
 	echo "  Admin login:    $(grep '^RUALENS_ADMIN_EMAIL=' .env | cut -d= -f2)"

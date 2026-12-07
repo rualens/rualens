@@ -45,7 +45,7 @@ Open <http://localhost:8080> and sign in with the admin email and password print
 
 To explore the UI without real reports, generate synthetic data with `scripts/generate-sample-reports.py` and upload the resulting zip file.
 
-For deployment on a server with HTTPS, see [docs/deployment.md](docs/deployment.md).
+For deployment on a server with HTTPS, see [Production with HTTPS](https://docs.rualens.app/install/production/) in the documentation.
 
 ## Architecture
 
