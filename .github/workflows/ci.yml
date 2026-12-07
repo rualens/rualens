@@ -40,6 +40,7 @@ jobs:
           filters: |
             workflows:
               - '.github/workflows/**'
+              - '.github/dependabot.yml'
             core:
               - 'core/**'
               - '.github/workflows/**'
