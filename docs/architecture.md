@@ -13,7 +13,7 @@
 
 The `core` binary runs in one of several modes, so each part can be scaled on its own:
 
-- `rualens api` serves the REST API under `/api/v1`.
+- `rualens api` serves the REST API under `/api/v1`, described by the OpenAPI document at `/api/v1/openapi.yaml`.
 - `rualens worker` processes jobs: fetching sources and enriching IP addresses. Run more replicas to process more mailboxes in parallel.
 - `rualens scheduler` enqueues a fetch for every source whose poll interval has elapsed. Due sources are claimed with `SELECT … FOR UPDATE SKIP LOCKED`, so running more than one scheduler is safe.
 - `rualens all` runs the three together, which is convenient for small installations.
@@ -83,6 +83,10 @@ In the same transaction, `tls_daily_stats` is incremented by day, domain, policy
 Each organization sets how long it keeps aggregate and TLS reports (by the end of the period they cover), failure reports (by arrival), original payloads, the `daily_stats` and `tls_daily_stats` rollups and audit events; unset keeps data forever. New organizations start from the `RUALENS_RETENTION_*_DAYS` defaults, a year for every kind unless configured. The original payload can go before the parsed report, which then keeps a NULL `raw`, and `/reports/{reportID}/raw` answers 410 Gone. Dropping reports leaves `daily_stats` untouched, so charts and trends keep their history unless the rollup has its own limit.
 
 The scheduler claims organizations with any limit set once a day through `retention_next_at` and queues a `retention:purge` task. The worker deletes expired rows in batches of 1000, so a purge never holds long locks. Saving the settings makes the next purge due at once.
+
+## API description
+
+`core/internal/api/openapi.yaml` is an OpenAPI 3.1 description of the API, written by hand, embedded in the binary and served at `GET /api/v1/openapi.yaml`. Tests keep it in step with the router: `TestOpenAPIRoutes` walks the routes and fails when one is missing from the document or the document lists one that does not exist, `TestOpenAPIRoles` runs the `requireUser` and `requireRole` middlewares of each route and checks the security schemes and `x-rualens-min-role` the document gives, and `TestOpenAPIValid` validates the document and its schemas. A change to a route, its body or its response updates the document too, as it updates `ui/src/lib/types.ts`.
 
 ## Audit log
 

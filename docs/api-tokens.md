@@ -34,3 +34,7 @@ A token:
 - cannot use the endpoints that manage people, tokens or the organization itself: `/me`, creating organizations, changing or deleting the organization, members, invitations, group mappings, API tokens, settings changes and the OAuth connection of mailboxes. They answer 403 with the code `token_forbidden`.
 
 Requests with an unknown, revoked or expired token answer 401.
+
+## API reference
+
+Every instance serves the OpenAPI 3.1 description of its API at `/api/v1/openapi.yaml`, without authentication. It lists each operation with its parameters, bodies and responses, the minimum role it needs (`x-rualens-min-role`), and whether API tokens may call it: operations reserved to signed-in users list only the `oidc` security scheme.

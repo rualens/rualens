@@ -58,6 +58,7 @@ Full stack (run in `deploy/`): `./setup.sh` once to generate `.env`, then `docke
 - Org-scoped routes sit under `/orgs/{orgID}`. The `orgAccess` middleware resolves the caller's role there, and mutations are gated with `requireRole(roleAdmin|roleOwner)`.
 - Handlers have the signature `func(w, r) error` and are wrapped with `s.handle`. Return an `*apiError` (status, code, message) for client errors; any other error becomes a 500.
 - Write the HTTP response only after a DB transaction commits.
+- `openapi.yaml` describes every route; tests fail when it misses a route or misstates its role or token access. Update it with any change to a route, its body or its response.
 
 **Database.**
 - Goose migrations are embedded from `core/internal/db/migrations`. Add a new numbered file; never edit a released migration.
