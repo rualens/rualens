@@ -20,7 +20,7 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "echarts": "^6.1.0",
-    "i18next": "26.7.1",
+    "i18next": "27.2.10",
     "i18next-icu": "2.6.1",
     "intl-messageformat": "12.1.4",
     "lucide-react": "^1.70.0",
