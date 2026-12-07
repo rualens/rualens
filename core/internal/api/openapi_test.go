@@ -4,10 +4,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/pb33f/libopenapi"
 	"github.com/pb33f/libopenapi/datamodel"
+	v3 "github.com/pb33f/libopenapi/datamodel/high/v3"
 
 	"github.com/rualens/rualens/core/internal/config"
 	"github.com/rualens/rualens/core/internal/version"
@@ -26,6 +29,78 @@ func parseOpenAPI(t *testing.T, spec []byte) libopenapi.Document {
 		t.Fatal(err)
 	}
 	return doc
+}
+
+// openAPIModel parses openapi.yaml, failing the test on any error, such as a
+// reference that does not resolve.
+func openAPIModel(t *testing.T) *v3.Document {
+	t.Helper()
+	model, err := parseOpenAPI(t, openAPISpec).BuildV3Model()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &model.Model
+}
+
+// openAPIOperations returns the operations of the specification by
+// "METHOD /path".
+func openAPIOperations(t *testing.T) (*v3.Document, map[string]*v3.Operation) {
+	t.Helper()
+	model := openAPIModel(t)
+	ops := map[string]*v3.Operation{}
+	for path, item := range model.Paths.PathItems.FromOldest() {
+		for method, op := range item.GetOperations().FromOldest() {
+			ops[strings.ToUpper(method)+" "+path] = op
+		}
+	}
+	return model, ops
+}
+
+// walkedRoute is a route of the router and the middlewares that run before
+// its handler.
+type walkedRoute struct {
+	key         string
+	middlewares []func(http.Handler) http.Handler
+}
+
+// passThrough stands for the authentication middleware, so routes behind it
+// can be told apart.
+func passThrough(next http.Handler) http.Handler { return next }
+
+// walkRoutes returns the routes of the router by "METHOD /path", with the
+// trailing slash of a subrouter's root route removed.
+func walkRoutes(t *testing.T) map[string]walkedRoute {
+	t.Helper()
+	s := New(&config.Config{}, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	routes := map[string]walkedRoute{}
+	err := chi.Walk(s.routes(passThrough).(chi.Routes),
+		func(method, route string, _ http.Handler, mws ...func(http.Handler) http.Handler) error {
+			if len(route) > 1 {
+				route = strings.TrimSuffix(route, "/")
+			}
+			key := method + " " + route
+			routes[key] = walkedRoute{key: key, middlewares: mws}
+			return nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return routes
+}
+
+func TestOpenAPIRoutes(t *testing.T) {
+	_, ops := openAPIOperations(t)
+	routes := walkRoutes(t)
+	for key := range routes {
+		if ops[key] == nil {
+			t.Errorf("%s is missing from openapi.yaml", key)
+		}
+	}
+	for key := range ops {
+		if _, ok := routes[key]; !ok {
+			t.Errorf("openapi.yaml lists %s, which is not a route", key)
+		}
+	}
 }
 
 func TestOpenAPIEndpoint(t *testing.T) {
