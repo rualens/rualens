@@ -860,6 +860,10 @@
       "tenant": "Tenant",
       "tenantHelp": "The Directory (tenant) ID, or organizations for a multitenant app."
     },
+    "attention": {
+      "problems": "{count, plural, one {One problem needs attention} other {# problems need attention}}",
+      "warnings": "{count, plural, one {One warning} other {# warnings}}"
+    },
     "description": "Settings shared by every organization of this RuaLens instance",
     "general": {
       "admins": "Instance administrators only",
@@ -907,14 +911,19 @@
     "status": {
       "active": "Running",
       "api": "API",
+      "app": "App",
       "archived": "Failed",
       "database": "Database",
+      "differsFromApp": "Differs from the app",
+      "differsHelp": "Reload the page; if it stays, update the ui image to the version of the core images.",
       "disabled": "Disabled",
       "down": "Down",
       "error": "Last error",
       "failing": "Failing",
       "lastSeen": "Last seen",
       "lastSuccess": "Last success",
+      "matchesApp": "Same as the app",
+      "migrated": "Migrations applied",
       "never": "Never",
       "noSources": "No organization has a mailbox source yet.",
       "notYet": "Not checked yet",
@@ -931,10 +940,10 @@
       "retry": "Retrying",
       "scheduled": "Scheduled",
       "scheduler": "Scheduler",
-      "schema": "Schema version",
       "schemaBehind": "{current} of {latest}: migrations pending",
+      "schemaValue": "Schema {version}",
       "services": "Services",
-      "servicesHelp": "The API, worker and scheduler record that they run every 30 seconds; a process is down after 2 minutes without news.",
+      "servicesHelp": "The API, worker and scheduler record that they run every 30 seconds; a process is down after 2 minutes without news. A process that stops cleanly, such as a replaced container, leaves the list; one that crashed stays until its role runs again.",
       "source": "Source",
       "sources": "Mailbox sources",
       "sourcesFailing": "{count, plural, one {# source is failing} other {# sources are failing}}; they are listed first.",
@@ -943,8 +952,14 @@
       "state": "State",
       "today": "Today",
       "todayCounts": "{processed} done, {failed} failed",
+      "ui": "Interface",
       "up": "Running",
+      "upToDate": "Up to date",
+      "updateAvailable": "{version} available",
+      "updateCheckOff": "Update checks are off (RUALENS_UPDATE_CHECK).",
       "version": "Version",
+      "versions": "Versions",
+      "versionsHelp": "What runs on this instance and whether it needs updating.",
       "worker": "Worker"
     },
     "tabs": {

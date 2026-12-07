@@ -1,11 +1,11 @@
-import { useQuery } from '@tanstack/react-query'
 import { ArrowUpCircle, X } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { api } from '../lib/api'
 import { useMe } from '../lib/hooks'
+import { useInstanceUpdate } from '../lib/instanceHealth'
 import type { InstanceUpdate } from '../lib/types'
+import { changelogUrl } from '../lib/version'
 
 /** dismissedKey holds the release whose notice was dismissed, so the next one shows again. */
 const dismissedKey = 'rualens.update-dismissed'
@@ -14,12 +14,7 @@ const dismissedKey = 'rualens.update-dismissed'
 export function UpdateNotice() {
   const me = useMe()
   const admin = !!me.data?.instance_admin
-  const update = useQuery({
-    queryKey: ['instance-update'],
-    queryFn: () => api.get<InstanceUpdate>('/instance/update'),
-    enabled: admin,
-    staleTime: 60 * 60_000,
-  })
+  const update = useInstanceUpdate(admin)
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(dismissedKey))
   const latest = update.data?.latest
   if (!admin || !update.data?.available || !latest || dismissed === latest.version) return null
@@ -37,7 +32,7 @@ function Notice({ current, latest, onDismiss }: { current: string; latest: NonNu
       <ArrowUpCircle className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
       <p className="min-w-0 flex-1">
         {t('update.available', { latest: latest.version, current })}{' '}
-        <a href={latest.url} target="_blank" rel="noreferrer noopener" className="font-medium underline underline-offset-2">
+        <a href={changelogUrl(latest.version)} target="_blank" rel="noreferrer noopener" className="font-medium underline underline-offset-2">
           {t('update.notes')}
           <span className="sr-only"> ({t('common.newTab')})</span>
         </a>

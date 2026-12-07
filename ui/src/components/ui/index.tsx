@@ -434,6 +434,25 @@ export function CountBadge({ count, label, className }: { count: number; label?:
   )
 }
 
+/** AttentionMark flags an item that needs a look, with the tone's icon so its color is never alone. */
+export function AttentionMark({ tone, label, className }: { tone: 'warning' | 'critical'; label: string; className?: string }) {
+  const Icon = toneIcon[tone]
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className={clsx(
+        'inline-grid size-4.5 shrink-0 place-items-center rounded-full',
+        tone === 'critical' ? 'bg-critical text-white' : 'bg-warning-soft text-warning-ink',
+        className,
+      )}
+    >
+      <Icon className="size-3" aria-hidden />
+    </span>
+  )
+}
+
 export function PassFail({ pass, label }: { pass: boolean; label?: string }) {
   const { t } = useTranslation()
   return <Badge tone={pass ? 'good' : 'critical'}>{label ?? (pass ? t('result.pass') : t('result.fail'))}</Badge>

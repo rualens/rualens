@@ -860,6 +860,10 @@
       "tenant": "Tenant",
       "tenantHelp": "L'ID della directory (tenant), oppure organizations per un'app multitenant."
     },
+    "attention": {
+      "problems": "{count, plural, one {Un problema da risolvere} other {# problemi da risolvere}}",
+      "warnings": "{count, plural, one {Un avviso} other {# avvisi}}"
+    },
     "description": "Impostazioni comuni a tutte le organizzazioni di questa istanza di RuaLens",
     "general": {
       "admins": "Solo gli amministratori dell'istanza",
@@ -907,14 +911,19 @@
     "status": {
       "active": "In corso",
       "api": "API",
+      "app": "App",
       "archived": "Falliti",
       "database": "Database",
+      "differsFromApp": "Diversa dall'app",
+      "differsHelp": "Ricarica la pagina; se resta, aggiorna l'immagine ui alla versione delle immagini core.",
       "disabled": "Disattivata",
       "down": "Fermo",
       "error": "Ultimo errore",
       "failing": "In errore",
       "lastSeen": "Ultimo segnale",
       "lastSuccess": "Ultimo successo",
+      "matchesApp": "Uguale all'app",
+      "migrated": "Migrazioni applicate",
       "never": "Mai",
       "noSources": "Nessuna organizzazione ha ancora una sorgente.",
       "notYet": "Non ancora controllata",
@@ -931,10 +940,10 @@
       "retry": "Da ritentare",
       "scheduled": "Pianificati",
       "scheduler": "Scheduler",
-      "schema": "Versione dello schema",
       "schemaBehind": "{current} di {latest}: migrazioni in sospeso",
+      "schemaValue": "Schema {version}",
       "services": "Servizi",
-      "servicesHelp": "API, worker e scheduler segnalano ogni 30 secondi di essere attivi; un processo è fermo dopo 2 minuti senza notizie.",
+      "servicesHelp": "API, worker e scheduler segnalano ogni 30 secondi di essere attivi; un processo è fermo dopo 2 minuti senza notizie. Un processo arrestato normalmente, come un container sostituito, esce dall'elenco; uno andato in crash resta finché il suo ruolo non torna attivo.",
       "source": "Sorgente",
       "sources": "Sorgenti delle caselle",
       "sourcesFailing": "{count, plural, one {# sorgente non funziona} other {# sorgenti non funzionano}}; sono elencate per prime.",
@@ -943,8 +952,14 @@
       "state": "Stato",
       "today": "Oggi",
       "todayCounts": "{processed} completati, {failed} falliti",
+      "ui": "Interfaccia",
       "up": "Attivo",
+      "upToDate": "Aggiornata",
+      "updateAvailable": "Disponibile la {version}",
+      "updateCheckOff": "Il controllo degli aggiornamenti è disattivato (RUALENS_UPDATE_CHECK).",
       "version": "Versione",
+      "versions": "Versioni",
+      "versionsHelp": "Cosa gira su questa istanza e se va aggiornato.",
       "worker": "Worker"
     },
     "tabs": {

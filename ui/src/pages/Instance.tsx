@@ -7,6 +7,7 @@ import { Admins } from '../components/instance/Admins'
 import { Email } from '../components/instance/Email'
 import { General } from '../components/instance/General'
 import { MailboxApps } from '../components/instance/MailboxApps'
+import { InstanceAttention } from '../components/InstanceAttention'
 import { Status } from '../components/instance/Status'
 import { AuditLog } from '../components/settings/AuditLog'
 import { PageHeader, Spinner } from '../components/ui'
@@ -49,6 +50,7 @@ export default function InstancePage() {
                 {s.icon}
               </span>
               {t(s.label)}
+              {s.id === 'status' && <InstanceAttention />}
             </TabsTrigger>
           ))}
         </TabsList>

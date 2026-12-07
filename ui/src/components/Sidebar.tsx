@@ -30,6 +30,7 @@ import { roleLabels } from '../lib/roles'
 import { openSearch } from '../lib/search'
 import { setThemePref, useThemePref, type ThemePref } from '../lib/theme'
 import type { Me, MeUpdate, OrgSummary } from '../lib/types'
+import { InstanceAttention } from './InstanceAttention'
 import { Logo } from './Logo'
 import { CountBadge, Dropdown, MenuItem, MenuLabel, MenuSeparator } from './ui'
 
@@ -117,6 +118,7 @@ export function SidebarContent({ collapsed = false, onToggle }: { collapsed?: bo
                       label={t('alerts.openCount', { count: openAlerts.data })}
                     />
                   )}
+                  {n.to === 'instance' && <InstanceAttention className={clsx(collapsed && 'absolute top-0.5 right-0.5')} />}
                 </NavLink>
               ))}
           </div>

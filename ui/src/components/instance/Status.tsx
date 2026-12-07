@@ -1,11 +1,12 @@
-import { useQuery } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { api } from '../../lib/api'
 import { fmtRelative } from '../../lib/format'
 import { msg, type MessageKey } from '../../lib/i18n'
 import type { InstanceStatus } from '../../lib/types'
-import { Badge, Card, CardHeader, DescItem, ErrorBox, Spinner, Table, Td, Th } from '../ui'
+import { failingSources, useInstanceStatus, useInstanceUpdate } from '../../lib/instanceHealth'
+import { changelogUrl, sameVersion, uiVersion } from '../../lib/version'
+import { Badge, Card, CardHeader, ErrorBox, Spinner, Table, Td, Th } from '../ui'
 
 const roles: { role: keyof InstanceStatus['roles']; label: MessageKey }[] = [
   { role: 'api', label: msg('instance.status.api') },
@@ -22,15 +23,11 @@ const kindNames: Record<InstanceStatus['sources'][number]['kind'], string> = {
 /** Status shows the health of the instance: its processes, task queues, schema and mailbox sources. */
 export function Status() {
   const { t } = useTranslation()
-  const status = useQuery({
-    queryKey: ['instance-status'],
-    queryFn: () => api.get<InstanceStatus>('/instance/status'),
-    refetchInterval: 30_000,
-  })
+  const status = useInstanceStatus()
   if (status.isPending) return <Spinner />
   if (status.error) return <ErrorBox error={status.error} />
   const s = status.data
-  const failing = s.sources.filter((src) => src.enabled && (src.last_status === 'error' || src.needs_reconnect))
+  const failing = failingSources(s)
   return (
     <>
       <Card>
@@ -59,7 +56,7 @@ export function Status() {
             </thead>
             <tbody>
               {s.processes.map((p) => (
-                <tr key={p.id} className="border-b border-line last:border-0">
+                <tr key={p.id}>
                   <Td>
                     <span className="flex items-center gap-2">
                       {p.up ? <Badge tone="good">{t('instance.status.up')}</Badge> : <Badge tone="critical">{t('instance.status.down')}</Badge>}
@@ -93,7 +90,7 @@ export function Status() {
             </thead>
             <tbody>
               {s.queues.map((q) => (
-                <tr key={q.name} className="border-b border-line last:border-0">
+                <tr key={q.name}>
                   <Td>
                     <span className="flex items-center gap-2">
                       {q.name}
@@ -119,19 +116,7 @@ export function Status() {
         )}
       </Card>
 
-      <Card>
-        <CardHeader title={t('instance.status.database')} />
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 px-5 pb-5 text-sm">
-          <DescItem label={t('instance.status.version')}>{s.version}</DescItem>
-          <DescItem label={t('instance.status.schema')}>
-            {s.schema.current === s.schema.latest ? (
-              s.schema.current
-            ) : (
-              <Badge tone="warning">{t('instance.status.schemaBehind', { current: s.schema.current, latest: s.schema.latest })}</Badge>
-            )}
-          </DescItem>
-        </dl>
-      </Card>
+      <Versions s={s} />
 
       <Card>
         <CardHeader
@@ -155,7 +140,7 @@ export function Status() {
             </thead>
             <tbody>
               {s.sources.map((src) => (
-                <tr key={src.id} className="border-b border-line align-top last:border-0">
+                <tr key={src.id} className="align-top">
                   <Td>{src.org_name}</Td>
                   <Td>
                     <div className="font-medium">{src.name}</div>
@@ -183,5 +168,61 @@ export function Status() {
         )}
       </Card>
     </>
+  )
+}
+
+/** Versions shows the versions of the API, the UI and the database schema, with what needs updating. */
+function Versions({ s }: { s: InstanceStatus }) {
+  const { t } = useTranslation()
+  const update = useInstanceUpdate()
+  const latest = update.data?.latest
+  return (
+    <Card>
+      <CardHeader title={t('instance.status.versions')} description={t('instance.status.versionsHelp')} />
+      <div className="grid gap-x-6 gap-y-5 px-5 pb-5 sm:grid-cols-3">
+        <Version label={t('instance.status.app')} value={s.version}>
+          {update.data?.available && latest ? (
+            <>
+              <Badge tone="warning">{t('instance.status.updateAvailable', { version: latest.version })}</Badge>
+              <a href={changelogUrl(latest.version)} target="_blank" rel="noreferrer noopener" className="text-xs underline underline-offset-2">
+                {t('update.notes')}
+                <span className="sr-only"> ({t('common.newTab')})</span>
+              </a>
+            </>
+          ) : update.data && !update.data.check ? (
+            <span className="text-xs text-ink-3">{t('instance.status.updateCheckOff')}</span>
+          ) : latest ? (
+            <Badge tone="good">{t('instance.status.upToDate')}</Badge>
+          ) : null}
+        </Version>
+        <Version label={t('instance.status.ui')} value={uiVersion}>
+          {sameVersion(uiVersion, s.version) ? (
+            <Badge tone="good">{t('instance.status.matchesApp')}</Badge>
+          ) : (
+            <>
+              <Badge tone="warning">{t('instance.status.differsFromApp')}</Badge>
+              <span className="text-xs text-ink-3">{t('instance.status.differsHelp')}</span>
+            </>
+          )}
+        </Version>
+        <Version label={t('instance.status.database')} value={t('instance.status.schemaValue', { version: s.schema.current })}>
+          {s.schema.current === s.schema.latest ? (
+            <Badge tone="good">{t('instance.status.migrated')}</Badge>
+          ) : (
+            <Badge tone="warning">{t('instance.status.schemaBehind', { current: s.schema.current, latest: s.schema.latest })}</Badge>
+          )}
+        </Version>
+      </div>
+    </Card>
+  )
+}
+
+function Version({ label, value, children }: { label: string; value: string; children?: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-xs text-ink-3">{label}</div>
+      <div className="mt-0.5 truncate text-lg font-medium tabular-nums">{value}</div>
+      {children && <div className="mt-1.5 flex flex-wrap items-center gap-2">{children}</div>}
+    </div>
   )
 }
