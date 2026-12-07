@@ -88,6 +88,55 @@ export interface InstanceSettings {
   lock: string[]
 }
 
+/** GET /instance/status: the health of the instance. */
+export interface InstanceStatus {
+  version: string
+  /** The applied migration and the latest one the API embeds. */
+  schema: { current: number; latest: number }
+  /** Whether a process of each role is up. */
+  roles: Record<'api' | 'worker' | 'scheduler', boolean>
+  processes: {
+    id: string
+    role: 'api' | 'worker' | 'scheduler'
+    host: string
+    version: string
+    started_at: string
+    seen_at: string
+    up: boolean
+  }[]
+  /** null when the queues could not be read; queues_error says why. */
+  queues: QueueStatus[] | null
+  queues_error?: string
+  /** The sources of every organization, failing ones first. */
+  sources: {
+    id: string
+    org_id: string
+    org_name: string
+    name: string
+    kind: 'imap' | 'gmail' | 'msgraph'
+    enabled: boolean
+    last_status: 'pending' | 'ok' | 'error'
+    last_error: string
+    last_run_at: string | null
+    last_success_at: string | null
+    needs_reconnect: boolean
+  }[]
+}
+
+export interface QueueStatus {
+  name: string
+  pending: number
+  active: number
+  scheduled: number
+  /** Tasks waiting to be tried again after a failure. */
+  retry: number
+  /** Tasks that failed for good. */
+  archived: number
+  processed_today: number
+  failed_today: number
+  paused: boolean
+}
+
 /** GET /instance/update: whether a newer stable release exists. */
 export interface InstanceUpdate {
   /** The running version, such as v0.8.0, or dev. */
