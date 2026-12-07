@@ -103,6 +103,7 @@ Issues are grouped into milestones that match the `ROADMAP.md` sections (v0.2, v
 ## CI and releases
 
 - `ci.yml` runs only the jobs whose paths changed (`core`, `ui`, `deploy`, workflows); a workflow change runs everything. The `ci` job sums up the results and is the check to require.
+- `cla.yml` sets the `cla` status of a pull request when CI starts for it (`workflow_run`) and records signatures posted as comments (`issue_comment`), with `.github/scripts/cla.mjs`. Both triggers run the default branch's files and never check out the pull request; changes to the CLA check take effect only once merged. Signatures live in `signatures/v1/cla.json` on the `cla-signatures` branch; the allowlist is in `cla.yml`. `pull_request_target` is blocked by GitHub on public repositories: do not use it.
 - Core CI includes govulncheck and UI CI includes `pnpm audit --prod`. `security.yml` repeats them weekly and scans the latest published images with Trivy.
 - Actions are pinned to a commit SHA with the version in a comment. Workflows must pass zizmor.
 - The Go toolchain is set by the `toolchain` line in `core/go.mod`; raise it when a Go patch release fixes a vulnerability.
