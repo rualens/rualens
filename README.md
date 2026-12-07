@@ -87,3 +87,5 @@ Contributions are welcome; please read [CONTRIBUTING.md](CONTRIBUTING.md). To re
 ## License
 
 RuaLens is licensed under the [GNU Affero General Public License v3.0](LICENSE). If you offer a modified version of RuaLens as a network service, the AGPL requires you to make your modified source code available to its users.
+
+The OpenAPI specification of the API, [`core/internal/api/openapi.yaml`](core/internal/api/openapi.yaml), is licensed under [MIT-0](LICENSE-OPENAPI), so clients and integrations can be generated from it without the AGPL applying to them.

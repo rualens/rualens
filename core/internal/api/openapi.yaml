@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: MIT-0
+#
+# This specification is licensed under MIT-0 (see LICENSE-OPENAPI), unlike the
+# rest of RuaLens (AGPL-3.0): clients and documentation can be built from it freely.
 openapi: 3.1.0
 info:
   title: RuaLens API
@@ -39,8 +43,8 @@ info:
     Times are RFC 3339 in UTC. Query dates (`from`, `to`) are UTC days,
     `YYYY-MM-DD`, both inclusive.
   license:
-    name: AGPL-3.0-only
-    identifier: AGPL-3.0-only
+    name: MIT-0
+    identifier: MIT-0
   contact:
     name: RuaLens
     url: https://www.rualens.app
