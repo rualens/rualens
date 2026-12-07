@@ -143,7 +143,7 @@ func latest(ctx context.Context, st *settings.Store, key string) (*Release, erro
 }
 
 // Newer reports whether latest, a stable version such as v1.2.3, is newer
-// than current. A current version that is not a version, such as dev,
+// than current, such as 1.2.2 or v1.2.2. A current version that is not a version, such as dev,
 // is never older; a pre-release is older than its release.
 func Newer(current, latest string) bool {
 	l, ok := parse(latest)
@@ -167,13 +167,12 @@ type semver struct {
 	pre string
 }
 
-// parse reads vMAJOR.MINOR.PATCH with an optional -pre-release.
+// parse reads MAJOR.MINOR.PATCH with an optional v before it, as in tags,
+// and an optional -pre-release. Release builds carry the version without
+// the v.
 func parse(v string) (semver, bool) {
 	var s semver
-	rest, ok := strings.CutPrefix(v, "v")
-	if !ok {
-		return s, false
-	}
+	rest := strings.TrimPrefix(v, "v")
 	rest, s.pre, _ = strings.Cut(rest, "-")
 	parts := strings.Split(rest, ".")
 	if len(parts) != 3 {

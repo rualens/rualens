@@ -29,6 +29,10 @@ func TestNewer(t *testing.T) {
 		{"dev", "v0.8.0", false},
 		{"v0.8.0", "latest", false},
 		{"v0.8", "v0.9.0", false},
+		// Release builds carry the version without the v of the tag.
+		{"0.7.0", "v0.8.0", true},
+		{"0.8.0", "v0.8.0", false},
+		{"0.8.0-rc.1", "v0.8.0", true},
 	} {
 		if got := Newer(c.current, c.latest); got != c.want {
 			t.Errorf("Newer(%s, %s) = %v, want %v", c.current, c.latest, got, c.want)
