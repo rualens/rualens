@@ -66,7 +66,10 @@ services:
       AUTH_PUBLIC_URL: ${AUTH_PUBLIC_URL}
       PROXY_TLS: ${PROXY_TLS:-auto}
       PROXY_HTTPS_PORT: ${PROXY_HTTPS_PORT:-8443}
+      PROXY_TRUSTED_PROXIES: ${PROXY_TRUSTED_PROXIES:-}
+    entrypoint: ["/bin/sh", "/usr/local/bin/proxy-entrypoint.sh"]
     volumes:
+      - ./proxy-entrypoint.sh:/usr/local/bin/proxy-entrypoint.sh:ro
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./tls:/etc/caddy/tls:ro
       - ./certs:/etc/caddy/certs:ro

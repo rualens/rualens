@@ -8,6 +8,7 @@ services:
   proxy:
     # Only the RuaLens site: no Zitadel site to serve.
     volumes: !override
+      - ./proxy-entrypoint.sh:/usr/local/bin/proxy-entrypoint.sh:ro
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./tls:/etc/caddy/tls:ro
       - ./certs:/etc/caddy/certs:ro

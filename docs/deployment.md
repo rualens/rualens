@@ -38,6 +38,7 @@ RUALENS_ADMIN_EMAIL=you@example.com
 | `auto` (default) | Caddy obtains and renews them from Let's Encrypt. The names must be public and ports 80 or 443 reachable from the internet. |
 | `internal` | Signed by a local certificate authority that Caddy creates and keeps in the `caddy-data` volume. For internal networks and testing; browsers warn until you trust its root certificate. |
 | `custom` | Your own certificate: put the full chain in `deploy/certs/cert.pem` and the key in `deploy/certs/key.pem`. It must cover both host names (a SAN or wildcard certificate). After renewing it, run `docker compose restart proxy`. |
+| `external` | None: another reverse proxy in front terminates TLS (see below). |
 
 To trust the local authority of `internal`, export its root certificate and install it on the devices that open RuaLens:
 
@@ -55,7 +56,26 @@ To try HTTPS locally, use `https://localhost:8443` and `https://auth.localhost:8
 
 ### Behind an existing reverse proxy
 
-Terminate TLS in your proxy and forward both host names to the `proxy` service on port 8080. Keep the `https://` URLs in `.env`, and leave `ZITADEL_EXTERNALSECURE=true` and `ZITADEL_EXTERNALPORT=443`.
+When another reverse proxy (nginx, Traefik, a load balancer…) already holds port 443, let it terminate TLS and forward plain HTTP to RuaLens:
+
+```sh
+RUALENS_PUBLIC_URL=https://dmarc.example.com
+AUTH_PUBLIC_URL=https://auth.example.com
+PROXY_TLS=external
+PROXY_HTTP_PORT=8080
+ZITADEL_DOMAIN=auth.example.com
+ZITADEL_EXTERNALPORT=443
+ZITADEL_EXTERNALSECURE=true
+ZITADEL_PUBLIC_SCHEME=https
+```
+
+With `PROXY_TLS=external` the `proxy` service serves both host names over plain HTTP on port 8080, without redirecting to HTTPS, while the URLs keep `https://`. Configure your proxy to:
+
+- forward both host names to port `PROXY_HTTP_PORT` of the RuaLens host, keeping the original `Host` header;
+- set `X-Forwarded-Proto: https` and `X-Forwarded-For`;
+- allow HTTP/1.1 upgrades and long requests (report uploads can take a while).
+
+RuaLens trusts the `X-Forwarded-*` headers only from private networks (`private_ranges`). If your proxy reaches it from another address, list its addresses or CIDR ranges, separated by spaces, in `PROXY_TRUSTED_PROXIES`. Do not publish port 8080 to the internet in this mode: only your proxy should reach it.
 
 ## Scaling
 
@@ -247,7 +267,8 @@ Organization owners can grant roles to the groups of the identity provider under
 
 | Variable | Default | Description |
 |---|---|---|
-| `PROXY_TLS` | `auto` | Compose: certificates for `https://` URLs: `auto`, `internal` or `custom` |
+| `PROXY_TLS` | `auto` | Compose: certificates for `https://` URLs: `auto`, `internal`, `custom`, or `external` behind a proxy that terminates TLS |
+| `PROXY_TRUSTED_PROXIES` | `private_ranges` | Compose, with `PROXY_TLS=external`: addresses or CIDR ranges of the proxy in front, whose `X-Forwarded-*` headers are kept |
 | `PROXY_HTTP_PORT` / `PROXY_HTTPS_PORT` | `8080` / `8443` | Compose: host port of plain HTTP and port of the `https://` URLs |
 | `RUALENS_DATABASE_URL` | – | PostgreSQL connection string |
 | `RUALENS_REDIS_URL` | `redis://localhost:6379/0` | Valkey/Redis URL for the job queue |

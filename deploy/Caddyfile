@@ -13,11 +13,19 @@
 			tls
 		}
 	}
+	# Behind a proxy that terminates TLS (PROXY_TLS=external), keep the
+	# X-Forwarded-* headers it sets, such as the https scheme; otherwise
+	# none are trusted.
+	servers :8080 {
+		trusted_proxies static {$PROXY_TRUSTED_PROXIES}
+	}
 }
 
-# RuaLens web UI and API.
-{$RUALENS_PUBLIC_URL} {
-	# Certificates for https:// URLs: auto, internal or custom (PROXY_TLS).
+# RuaLens web UI and API. The site addresses are the public URLs, or their
+# http:// form with PROXY_TLS=external (proxy-entrypoint.sh).
+{$RUALENS_SITE} {
+	# Certificates for https:// URLs: auto, internal, custom or external
+	# (PROXY_TLS).
 	import /etc/caddy/tls/{$PROXY_TLS:auto}.caddy
 	encode zstd gzip
 	handle /api/* {

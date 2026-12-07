@@ -161,12 +161,14 @@ jobs:
             -keyout "$RUNNER_TEMP/key.pem" -out "$RUNNER_TEMP/cert.pem" 2>/dev/null
           validate() {
             docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$PWD/tls:/etc/caddy/tls:ro" \
-              -v "$RUNNER_TEMP:/etc/caddy/certs:ro" "$@" \
-              caddy:2.11-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+              -v "$RUNNER_TEMP:/etc/caddy/certs:ro" \
+              -v "$PWD/proxy-entrypoint.sh:/usr/local/bin/proxy-entrypoint.sh:ro" "$@" \
+              caddy:2.11-alpine /bin/sh /usr/local/bin/proxy-entrypoint.sh \
+              caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
           }
           zitadel=(-v "$PWD/zitadel.caddy:/etc/caddy/sites/zitadel.caddy:ro")
           validate "${zitadel[@]}" -e RUALENS_PUBLIC_URL=http://localhost:8080 -e AUTH_PUBLIC_URL=http://auth.localhost:8080
-          for mode in auto internal custom; do
+          for mode in auto internal custom external; do
             echo "PROXY_TLS=$mode"
             validate "${zitadel[@]}" -e PROXY_TLS=$mode -e PROXY_HTTPS_PORT=8443 \
               -e RUALENS_PUBLIC_URL=https://localhost:8443 -e AUTH_PUBLIC_URL=https://auth.localhost:8443
@@ -174,8 +176,9 @@ jobs:
           # Without Zitadel (external identity provider).
           validate -e RUALENS_PUBLIC_URL=http://localhost:8080
           validate -e PROXY_TLS=internal -e RUALENS_PUBLIC_URL=https://localhost:8443
+          validate -e PROXY_TLS=external -e RUALENS_PUBLIC_URL=https://localhost
       - name: Check shell scripts
-        run: shellcheck setup.sh postgres/init.sh
+        run: shellcheck setup.sh postgres/init.sh proxy-entrypoint.sh
 
   workflows:
     needs: changes

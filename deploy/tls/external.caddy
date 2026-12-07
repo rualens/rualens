@@ -1,0 +1,2 @@
+# PROXY_TLS=external: another proxy in front terminates TLS and forwards plain
+# HTTP to port 8080, where both sites are served (see proxy-entrypoint.sh).

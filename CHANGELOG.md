@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Creating an organization with `POST /api/v1/orgs` returns its default period and first day of the week as stored, instead of empty values.
+- RuaLens works behind a reverse proxy that terminates TLS: with `PROXY_TLS=external` the bundled proxy serves both sites over plain HTTP on `PROXY_HTTP_PORT` while the public URLs stay `https://`. The previous instructions looped on redirects to HTTPS. `PROXY_TRUSTED_PROXIES` sets which proxies may send `X-Forwarded-*` headers.
 
 ## [0.6.1] - 2026-12-06
 
