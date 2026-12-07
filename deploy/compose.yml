@@ -84,7 +84,10 @@ services:
 
   ui:
     image: ghcr.io/rualens/rualens-ui:${RUALENS_VERSION:-latest}
-    build: ../ui
+    build:
+      context: ../ui
+      args:
+        VERSION: ${RUALENS_BUILD_VERSION:-dev}
     restart: unless-stopped
 
   api:

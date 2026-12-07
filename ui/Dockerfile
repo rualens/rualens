@@ -6,6 +6,9 @@ WORKDIR /src
 COPY package.json pnpm-lock.yaml ./
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
 COPY . .
+# The release version, shown next to the API's on the Status page.
+ARG VERSION=dev
+ENV VITE_RUALENS_VERSION=$VERSION
 RUN pnpm build
 
 # Static file server for the single-page app.
