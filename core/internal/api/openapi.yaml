@@ -1,0 +1,3468 @@
+openapi: 3.1.0
+info:
+  title: RuaLens API
+  # Replaced with the version of the server that serves the document.
+  version: 0.0.0-dev
+  summary: HTTP API of RuaLens, a self-hosted DMARC report analyzer.
+  description: |
+    The API the RuaLens web UI uses, open to scripts and integrations.
+
+    ## Authentication
+
+    Every operation except the public ones takes a bearer token in the
+    `Authorization` header: either an OIDC access token issued by the
+    instance's identity provider, as the web UI sends, or an API token
+    created on the organization's settings page (`rl_<prefix>_<secret>`).
+    An API token reaches only its own organization, with the role it was
+    created with (viewer or admin), and cannot call the operations that
+    manage people, tokens or the organization itself; those list only the
+    `oidc` scheme and answer `403 token_forbidden` to an API token.
+
+    ## Roles
+
+    Organization-scoped operations need a minimum role in the organization,
+    given by `x-rualens-min-role`: `viewer`, `admin` or `owner`, each
+    including the ones before it. A caller who is not a member, or a token
+    of another organization, gets `404 not_found`, so the existence of an
+    organization is not revealed; a member below the role gets
+    `403 forbidden`.
+
+    ## Errors
+
+    Errors are JSON objects `{"error": {"code": "...", "message": "..."}}`.
+    The code is stable and meant for programs; the message is English text
+    meant for people. Unexpected failures answer `500` with the code
+    `internal` and no details.
+
+    ## Dates
+
+    Times are RFC 3339 in UTC. Query dates (`from`, `to`) are UTC days,
+    `YYYY-MM-DD`, both inclusive.
+  license:
+    name: AGPL-3.0-only
+    identifier: AGPL-3.0-only
+  contact:
+    name: RuaLens
+    url: https://www.rualens.app
+externalDocs:
+  description: RuaLens documentation
+  url: https://docs.rualens.app
+
+tags:
+  - name: Instance
+    description: Health checks, public configuration and this document.
+  - name: Account
+    description: The signed-in user and their invitations.
+  - name: Organizations
+    description: Organizations, their branding and settings.
+  - name: Members
+    description: Members, invitations and identity provider group mappings.
+  - name: API tokens
+    description: Tokens for scripts and integrations.
+  - name: Audit log
+    description: Changes made to an organization.
+  - name: Domains
+    description: Monitored domains and their DNS records.
+  - name: Senders
+    description: Servers sending mail as the organization's domains, and the approved ones.
+  - name: Sources
+    description: Mailboxes reports are fetched from.
+  - name: Alerts
+    description: Notification channels, alert rules and alerts.
+  - name: Reports
+    description: Aggregate, failure and TLS reports, and uploads.
+  - name: Statistics
+    description: Totals over a period, from the daily rollups.
+  - name: Internal
+    description: Called by the browser or the identity provider as part of a flow; not meant for integrations.
+
+security:
+  - oidc: []
+  - apiToken: []
+
+paths:
+  /healthz:
+    get:
+      operationId: healthz
+      tags: [Instance]
+      summary: Liveness check
+      description: Answers as long as the process serves requests.
+      security: []
+      responses:
+        '204':
+          description: The process is alive.
+
+  /readyz:
+    get:
+      operationId: readyz
+      tags: [Instance]
+      summary: Readiness check
+      description: Answers once the database is reachable.
+      security: []
+      responses:
+        '204':
+          description: The database is reachable.
+        '503':
+          description: The database is unreachable (`unavailable`).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+
+  /api/v1/config:
+    get:
+      operationId: getConfig
+      tags: [Instance]
+      summary: Public configuration
+      description: What a client needs before signing in.
+      security: []
+      responses:
+        '200':
+          description: The configuration.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublicConfig'}
+
+  /api/v1/openapi.yaml:
+    get:
+      operationId: getOpenAPI
+      tags: [Instance]
+      summary: This document
+      security: []
+      responses:
+        '200':
+          description: The OpenAPI document of the API this server serves.
+          content:
+            application/yaml:
+              schema: {type: string}
+
+  /api/v1/oauth/callback:
+    get:
+      operationId: oauthCallback
+      tags: [Internal]
+      summary: OAuth callback of a source
+      description: |
+        The mail provider redirects the browser here at the end of the
+        authorization started by `POST /orgs/{orgID}/sources/oauth/{kind}`.
+        The flow is bound to the browser that started it by a cookie.
+      security: []
+      parameters:
+        - {name: state, in: query, schema: {type: string}}
+        - {name: code, in: query, schema: {type: string}}
+        - {name: error, in: query, schema: {type: string}}
+        - {name: error_description, in: query, schema: {type: string}}
+      responses:
+        '303':
+          description: Sends the browser to the Sources page with the new source or an error.
+          headers:
+            Location: {schema: {type: string}}
+
+  /api/v1/zitadel/actions/events:
+    post:
+      operationId: zitadelActionEvents
+      tags: [Internal]
+      summary: Zitadel action events
+      description: |
+        Called by Zitadel at external sign-ins to record the groups the
+        identity provider sent. Requests carry a `ZITADEL-Signature` header.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ZitadelSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '200':
+          description: Recorded.
+          content:
+            application/json:
+              schema: {type: object}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/zitadel/actions/claims:
+    post:
+      operationId: zitadelActionClaims
+      tags: [Internal]
+      summary: Zitadel token claims
+      description: |
+        Called by Zitadel when it issues a token, to add the user's groups
+        as a claim. Requests carry a `ZITADEL-Signature` header.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ZitadelSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '200':
+          description: The claims to add.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  append_claims:
+                    type: array
+                    items:
+                      type: object
+                      required: [key, value]
+                      properties:
+                        key: {type: string}
+                        value: {}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/me:
+    get:
+      operationId: getMe
+      tags: [Account]
+      summary: The signed-in user
+      description: The user, their organizations and the invitations waiting for them.
+      security:
+        - oidc: []
+      responses:
+        '200':
+          description: The user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Me'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    patch:
+      operationId: updateMe
+      tags: [Account]
+      summary: Change the user's preferences
+      security:
+        - oidc: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MeUpdate'}
+      responses:
+        '200':
+          description: The user.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  /api/v1/orgs:
+    post:
+      operationId: createOrg
+      tags: [Organizations]
+      summary: Create an organization
+      description: |
+        The caller becomes its owner. Refused with `403 forbidden` when the
+        instance does not allow users to create organizations.
+      security:
+        - oidc: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: {type: string, minLength: 1, maxLength: 100}
+      responses:
+        '201':
+          description: The organization.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrgSummary'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  /api/v1/invitations/{invitationID}/accept:
+    parameters:
+      - $ref: '#/components/parameters/InvitationID'
+    post:
+      operationId: acceptInvitation
+      tags: [Account]
+      summary: Accept an invitation
+      description: |
+        Joins the organization with the invited role. The invitation must
+        be addressed to the user's verified email address and not expired.
+      security:
+        - oidc: []
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/invitations/{invitationID}/decline:
+    parameters:
+      - $ref: '#/components/parameters/InvitationID'
+    post:
+      operationId: declineInvitation
+      tags: [Account]
+      summary: Decline an invitation
+      description: Deletes the invitation, expired or not.
+      security:
+        - oidc: []
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: getOrg
+      tags: [Organizations]
+      summary: Get the organization
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The organization, with the caller's role.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Org'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      operationId: updateOrg
+      tags: [Organizations]
+      summary: Change the organization
+      x-rualens-min-role: admin
+      security:
+        - oidc: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrgUpdate'}
+      responses:
+        '200':
+          description: The organization.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Org'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      operationId: deleteOrg
+      tags: [Organizations]
+      summary: Delete the organization
+      description: Deletes the organization and all its data.
+      x-rualens-min-role: owner
+      security:
+        - oidc: []
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/logo:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: getLogo
+      tags: [Organizations]
+      summary: Get the logo
+      description: |
+        Served with its stored media type. The URL in `logo_url` changes
+        with the logo, so the response can be cached by the browser.
+      x-rualens-min-role: viewer
+      parameters:
+        - name: v
+          in: query
+          description: Ignored; set by `logo_url` so the URL changes with the logo.
+          schema: {type: string}
+        - name: If-None-Match
+          in: header
+          schema: {type: string}
+      responses:
+        '200':
+          description: The logo.
+          headers:
+            ETag: {schema: {type: string}}
+          content:
+            image/png:
+              schema: {type: string, contentMediaType: image/png}
+            image/jpeg:
+              schema: {type: string, contentMediaType: image/jpeg}
+            image/svg+xml:
+              schema: {type: string, contentMediaType: image/svg+xml}
+        '304':
+          description: The logo did not change.
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    put:
+      operationId: putLogo
+      tags: [Organizations]
+      summary: Replace the logo
+      description: The body is the image, with its media type as `Content-Type`.
+      x-rualens-min-role: admin
+      security:
+        - oidc: []
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema: {type: string, contentMediaType: image/png}
+          image/jpeg:
+            schema: {type: string, contentMediaType: image/jpeg}
+          image/svg+xml:
+            schema: {type: string, contentMediaType: image/svg+xml}
+      responses:
+        '200':
+          description: The organization.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Org'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+    delete:
+      operationId: deleteLogo
+      tags: [Organizations]
+      summary: Remove the logo
+      x-rualens-min-role: admin
+      security:
+        - oidc: []
+      responses:
+        '200':
+          description: The organization.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Org'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/settings/retention:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: getRetention
+      tags: [Organizations]
+      summary: Get the data retention settings
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The settings and the oldest data stored.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RetentionStatus'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      operationId: updateRetention
+      tags: [Organizations]
+      summary: Change the data retention settings
+      description: Settings left out keep their value.
+      x-rualens-min-role: owner
+      security:
+        - oidc: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RetentionSettings'}
+      responses:
+        '200':
+          description: The settings and the oldest data stored.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RetentionStatus'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/settings/privacy:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: getPrivacy
+      tags: [Organizations]
+      summary: Get the privacy settings
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrivacyStatus'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      operationId: updatePrivacy
+      tags: [Organizations]
+      summary: Change the privacy settings
+      description: |
+        Settings left out keep their value. Turning redaction on also
+        redacts the failure reports already stored, in the background.
+      x-rualens-min-role: owner
+      security:
+        - oidc: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PrivacySettings'}
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrivacyStatus'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/members:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: listMembers
+      tags: [Members]
+      summary: List members and invitations
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The members and the pending invitations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [members, invitations]
+                properties:
+                  members:
+                    type: array
+                    items: {$ref: '#/components/schemas/Member'}
+                  invitations:
+                    type: array
+                    items: {$ref: '#/components/schemas/Invitation'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/members/{userID}:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/UserID'
+    patch:
+      operationId: updateMember
+      tags: [Members]
+      summary: Change a member's role
+      description: |
+        Memberships granted by a group mapping cannot be changed (`409`).
+        The organization must keep at least one owner.
+      x-rualens-min-role: owner
+      security:
+        - oidc: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              additionalProperties: false
+              properties:
+                role: {$ref: '#/components/schemas/Role'}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    delete:
+      operationId: removeMember
+      tags: [Members]
+      summary: Remove a member
+      description: |
+        Any member may leave; removing someone else needs the admin role,
+        and removing an owner the owner role. Memberships granted by a group
+        mapping cannot be removed (`409`). The organization must keep at
+        least one owner.
+      x-rualens-min-role: viewer
+      security:
+        - oidc: []
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+
+  /api/v1/orgs/{orgID}/invitations:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    post:
+      operationId: createInvitation
+      tags: [Members]
+      summary: Invite someone
+      description: |
+        Inviting an address again renews its invitation. The role cannot be
+        above the caller's. The invitation email is sent when email is
+        configured.
+      x-rualens-min-role: admin
+      security:
+        - oidc: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              additionalProperties: false
+              properties:
+                email: {type: string, format: email}
+                role: {$ref: '#/components/schemas/Role'}
+      responses:
+        '201':
+          description: The invitation.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Invitation'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/invitations/{invitationID}:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/InvitationID'
+    delete:
+      operationId: deleteInvitation
+      tags: [Members]
+      summary: Withdraw an invitation
+      x-rualens-min-role: admin
+      security:
+        - oidc: []
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/invitations/{invitationID}/resend:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/InvitationID'
+    post:
+      operationId: resendInvitation
+      tags: [Members]
+      summary: Send the invitation email again
+      description: |
+        Renews the invitation. Refused with `400` when email is not
+        configured, and with `429 rate_limited` within 10 minutes of the
+        last email.
+      x-rualens-min-role: admin
+      security:
+        - oidc: []
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429':
+          description: An email was sent less than 10 minutes ago (`rate_limited`).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+
+  /api/v1/orgs/{orgID}/group-mappings:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: listGroupMappings
+      tags: [Members]
+      summary: List group mappings
+      description: Identity provider groups whose members get a role in the organization.
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The mappings, by group name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/GroupMapping'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      operationId: createGroupMapping
+      tags: [Members]
+      summary: Map a group to a role
+      description: Memberships are updated for the users already known in the group.
+      x-rualens-min-role: owner
+      security:
+        - oidc: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GroupMappingInput'}
+      responses:
+        '201':
+          description: The mapping.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GroupMapping'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+
+  /api/v1/orgs/{orgID}/group-mappings/{mappingID}:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - name: mappingID
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    patch:
+      operationId: updateGroupMapping
+      tags: [Members]
+      summary: Change the role of a group mapping
+      x-rualens-min-role: owner
+      security:
+        - oidc: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              additionalProperties: false
+              properties:
+                role: {$ref: '#/components/schemas/Role'}
+      responses:
+        '200':
+          description: The mapping.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GroupMapping'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      operationId: deleteGroupMapping
+      tags: [Members]
+      summary: Delete a group mapping
+      description: The memberships it granted are removed.
+      x-rualens-min-role: owner
+      security:
+        - oidc: []
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/audit-log:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: listAuditLog
+      tags: [Audit log]
+      summary: List audit events
+      description: Newest first, a page at a time.
+      x-rualens-min-role: admin
+      parameters:
+        - name: action
+          in: query
+          description: Only events of this action, such as `domain.create`.
+          schema: {type: string}
+        - name: actor
+          in: query
+          description: Only events by this user or API token.
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/AuditFrom'
+        - $ref: '#/components/parameters/AuditTo'
+        - name: cursor
+          in: query
+          description: The `next_cursor` of the previous page.
+          schema: {type: string}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+      responses:
+        '200':
+          description: A page of events.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuditPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/api-tokens:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: listAPITokens
+      tags: [API tokens]
+      summary: List API tokens
+      x-rualens-min-role: admin
+      security:
+        - oidc: []
+      responses:
+        '200':
+          description: The tokens, without their values.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/APIToken'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      operationId: createAPIToken
+      tags: [API tokens]
+      summary: Create an API token
+      description: The role cannot be above the caller's. The value is returned only once.
+      x-rualens-min-role: admin
+      security:
+        - oidc: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, role]
+              additionalProperties: false
+              properties:
+                name: {type: string, minLength: 1, maxLength: 100}
+                role: {type: string, enum: [viewer, admin]}
+                expires_at:
+                  description: In the future; null or left out for a token that does not expire.
+                  type: [string, 'null']
+                  format: date-time
+      responses:
+        '201':
+          description: The token, with its value.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/APITokenCreated'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/api-tokens/{tokenID}:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - name: tokenID
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    delete:
+      operationId: revokeAPIToken
+      tags: [API tokens]
+      summary: Revoke an API token
+      x-rualens-min-role: admin
+      security:
+        - oidc: []
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/domains:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: listDomains
+      tags: [Domains]
+      summary: List domains
+      description: Every domain with its volume and compliance over the last 30 days.
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The domains, by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Domain'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      operationId: createDomain
+      tags: [Domains]
+      summary: Add a domain
+      x-rualens-min-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: {type: string, examples: [example.com]}
+      responses:
+        '201':
+          description: The domain.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Domain'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+
+  /api/v1/orgs/{orgID}/domains/{domainID}:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/DomainID'
+    delete:
+      operationId: deleteDomain
+      tags: [Domains]
+      summary: Delete a domain
+      description: Deletes its reports and statistics too.
+      x-rualens-min-role: admin
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/domains/{domainID}/dns:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/DomainID'
+    get:
+      operationId: checkDomainDNS
+      tags: [Domains]
+      summary: Check the DNS records
+      description: Looks up DMARC, SPF, DKIM, MTA-STS, TLS-RPT and BIMI now.
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The records and what is wrong with them.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DNSCheck'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/domains/{domainID}/dns/history:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/DomainID'
+    get:
+      operationId: dnsHistory
+      tags: [Domains]
+      summary: List DNS record changes
+      description: Changes of the tracked records, newest first.
+      x-rualens-min-role: viewer
+      parameters:
+        - name: type
+          in: query
+          description: Only changes of this record type, such as `dmarc` or `dkim`.
+          schema: {type: string}
+        - name: before
+          in: query
+          description: Only changes older than this change ID, to page back.
+          schema: {type: integer, format: int64, minimum: 1}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 500, default: 100}
+      responses:
+        '200':
+          description: The changes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/DNSChange'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/domains/{domainID}/spf:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/DomainID'
+    get:
+      operationId: analyzeDomainSPF
+      tags: [Domains]
+      summary: Analyze the SPF record
+      description: Expands the includes and counts the DNS lookups.
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The analysis.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SPFAnalysis'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/domains/{domainID}/rollout:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/DomainID'
+    get:
+      operationId: domainRollout
+      tags: [Domains]
+      summary: Get the policy rollout status
+      description: Where the domain stands on the way to `p=reject`, and whether it can move on.
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The status.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RolloutStatus'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/domains/{domainID}/dkim-selectors:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/DomainID'
+    post:
+      operationId: addDKIMSelector
+      tags: [Domains]
+      summary: Add a DKIM selector
+      description: Checks a selector that reports have not shown yet.
+      x-rualens-min-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [selector]
+              additionalProperties: false
+              properties:
+                selector: {type: string, maxLength: 253}
+      responses:
+        '201':
+          description: The selector.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DKIMSelector'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+
+  /api/v1/orgs/{orgID}/domains/{domainID}/dkim-selectors/{selector}:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/DomainID'
+      - name: selector
+        in: path
+        required: true
+        schema: {type: string}
+    delete:
+      operationId: deleteDKIMSelector
+      tags: [Domains]
+      summary: Remove a DKIM selector added by hand
+      x-rualens-min-role: admin
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/senders:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: listSenders
+      tags: [Senders]
+      summary: List senders
+      description: |
+        Servers that sent mail as the organization's domains in the period,
+        grouped by provider, domain, network or IP, the busiest first.
+      x-rualens-min-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/DomainFilter'
+        - $ref: '#/components/parameters/Format'
+      responses:
+        '200':
+          description: The senders.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Sender'}
+            text/csv:
+              schema: {type: string}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/senders/{senderKey}:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - name: senderKey
+        in: path
+        required: true
+        description: The `key` of a sender.
+        schema: {type: string}
+    get:
+      operationId: getSender
+      tags: [Senders]
+      summary: Get a sender
+      x-rualens-min-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/DomainFilter'
+      responses:
+        '200':
+          description: The sender, with its domains and DKIM and SPF results.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SenderDetails'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/approved-senders:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: listApprovedSenders
+      tags: [Senders]
+      summary: List approved senders
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The approvals.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ApprovedSender'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      operationId: createApprovedSender
+      tags: [Senders]
+      summary: Approve a sender
+      description: Set exactly one of `provider`, `ip_range` and `ptr_domain`.
+      x-rualens-min-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ApprovedSenderInput'}
+      responses:
+        '201':
+          description: The approval.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApprovedSender'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+
+  /api/v1/orgs/{orgID}/approved-senders/{approvalID}:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - name: approvalID
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    delete:
+      operationId: deleteApprovedSender
+      tags: [Senders]
+      summary: Withdraw an approval
+      x-rualens-min-role: admin
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/sources:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: listSources
+      tags: [Sources]
+      summary: List sources
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The sources, by name, without their credentials.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Source'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      operationId: createSource
+      tags: [Sources]
+      summary: Add a source
+      description: |
+        Adds a source with credentials, such as an IMAP mailbox. Sources of
+        OAuth kinds (`gmail`, `msgraph`) are added with
+        `POST /orgs/{orgID}/sources/oauth/{kind}`.
+      x-rualens-min-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SourceCreate'}
+      responses:
+        '201':
+          description: The source.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Source'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/sources/oauth/{kind}:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - name: kind
+        in: path
+        required: true
+        description: An OAuth source kind the instance is configured for.
+        schema: {type: string, enum: [gmail, msgraph]}
+    post:
+      operationId: startOAuth
+      tags: [Sources]
+      summary: Start the authorization of an OAuth source
+      description: |
+        Returns the provider URL the browser must visit, and sets a cookie
+        binding the flow to that browser. The provider then redirects to
+        `GET /oauth/callback`, which creates or reconnects the source.
+      x-rualens-min-role: admin
+      security:
+        - oidc: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OAuthStartInput'}
+      responses:
+        '200':
+          description: Where to send the browser.
+          headers:
+            Set-Cookie: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OAuthStartResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/sources/{sourceID}:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/SourceID'
+    patch:
+      operationId: updateSource
+      tags: [Sources]
+      summary: Change a source
+      description: |
+        Fields left out keep their value. A new `config` replaces the old
+        one and makes the source read its mailbox from the start; the kind
+        cannot change. OAuth sources change their credentials by
+        reconnecting.
+      x-rualens-min-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SourceUpdate'}
+      responses:
+        '200':
+          description: The source.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Source'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      operationId: deleteSource
+      tags: [Sources]
+      summary: Delete a source
+      description: Reports already imported from it are kept.
+      x-rualens-min-role: admin
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/sources/{sourceID}/test:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/SourceID'
+    post:
+      operationId: testSource
+      tags: [Sources]
+      summary: Test a source's connection
+      description: Connects to the mailbox now, without importing anything.
+      x-rualens-min-role: admin
+      responses:
+        '200':
+          description: The outcome; a failed connection is not an HTTP error.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TestResult'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/sources/{sourceID}/sync:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/SourceID'
+    post:
+      operationId: syncSource
+      tags: [Sources]
+      summary: Fetch a source now
+      description: Queues a fetch; the source's status shows when it ran.
+      x-rualens-min-role: admin
+      responses:
+        '202':
+          description: The fetch is queued.
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/notification-channels:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: listChannels
+      tags: [Alerts]
+      summary: List notification channels
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The channels, by name, without their secrets.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/NotificationChannel'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      operationId: createChannel
+      tags: [Alerts]
+      summary: Add a notification channel
+      description: |
+        A webhook without a `secret` gets a generated signing secret,
+        returned only in this response. The first channel of an
+        organization turns on the default alert rules.
+      x-rualens-min-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChannelCreate'}
+      responses:
+        '201':
+          description: The channel.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SavedNotificationChannel'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/notification-channels/{channelID}:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/ChannelID'
+    patch:
+      operationId: updateChannel
+      tags: [Alerts]
+      summary: Change a notification channel
+      description: |
+        Fields left out keep their value; the kind cannot change.
+        `rotate_secret` replaces a webhook's signing secret with a generated
+        one, returned only in this response.
+      x-rualens-min-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChannelUpdate'}
+      responses:
+        '200':
+          description: The channel.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SavedNotificationChannel'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      operationId: deleteChannel
+      tags: [Alerts]
+      summary: Delete a notification channel
+      x-rualens-min-role: admin
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/notification-channels/{channelID}/test:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/ChannelID'
+    post:
+      operationId: testChannel
+      tags: [Alerts]
+      summary: Send a test notification
+      x-rualens-min-role: admin
+      responses:
+        '200':
+          description: The outcome; a failed delivery is not an HTTP error.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TestResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/alert-rules:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: listAlertRules
+      tags: [Alerts]
+      summary: List alert rules
+      description: One rule per alert type.
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The rules.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/AlertRule'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/alert-rules/{type}:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - name: type
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/AlertType'}
+    patch:
+      operationId: updateAlertRule
+      tags: [Alerts]
+      summary: Change an alert rule
+      description: Fields left out keep their value; `channel_ids` replaces the channels notified.
+      x-rualens-min-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AlertRuleUpdate'}
+      responses:
+        '200':
+          description: The rule.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AlertRule'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/alerts:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: listAlerts
+      tags: [Alerts]
+      summary: List alerts
+      description: Open alerts first, then the newest.
+      x-rualens-min-role: viewer
+      parameters:
+        - name: state
+          in: query
+          schema: {$ref: '#/components/schemas/AlertState'}
+        - name: type
+          in: query
+          schema: {$ref: '#/components/schemas/AlertType'}
+        - name: q
+          in: query
+          description: Only alerts whose summary or details contain this text, ignoring case.
+          schema: {type: string}
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: A page of alerts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Alert'}
+                  total: {type: integer}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/alerts/{alertID}:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - name: alertID
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      operationId: getAlert
+      tags: [Alerts]
+      summary: Get an alert
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The alert.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Alert'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/uploads:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    post:
+      operationId: upload
+      tags: [Reports]
+      summary: Upload reports
+      description: |
+        Imports report files: DMARC aggregate or failure reports and TLS
+        reports, as XML, JSON, gzip, zip or email (`.eml`) files. Each file
+        gets one outcome per report it contains; a file that cannot be read
+        is an `invalid` outcome, not an HTTP error.
+      x-rualens-min-role: admin
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [files]
+              properties:
+                files:
+                  type: array
+                  maxItems: 50
+                  items: {type: string, contentMediaType: application/octet-stream}
+      responses:
+        '200':
+          description: The outcome of each file.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UploadResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+
+  /api/v1/orgs/{orgID}/reports:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: listReports
+      tags: [Reports]
+      summary: List aggregate reports
+      description: |
+        Reports whose period starts in the selected days. With `format=csv`,
+        exports the records of every matching report instead, one row per
+        record, ignoring `sort`, `limit` and `offset`.
+      x-rualens-min-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/DomainFilter'
+        - $ref: '#/components/parameters/Reporter'
+        - name: failing
+          in: query
+          description: Only reports with messages failing DMARC.
+          schema: {type: boolean, default: false}
+        - name: sort
+          in: query
+          description: The order, descending with a leading `-`.
+          schema:
+            type: string
+            enum: [date, -date, domain, -domain, reporter, -reporter, messages, -messages, failed, -failed, pass, -pass]
+            default: -date
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Format'
+      responses:
+        '200':
+          description: A page of reports, or the CSV export of their records.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/ReportSummary'}
+                  total: {type: integer}
+            text/csv:
+              schema: {type: string}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/reports/{reportID}:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/ReportID'
+    get:
+      operationId: getReport
+      tags: [Reports]
+      summary: Get an aggregate report
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The report and its records.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReportDetail'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/reports/{reportID}/raw:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/ReportID'
+    get:
+      operationId: getReportRaw
+      tags: [Reports]
+      summary: Download an aggregate report as received
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The report XML, as an attachment.
+          headers:
+            Content-Disposition: {schema: {type: string}}
+          content:
+            application/xml:
+              schema: {type: string}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '410': {$ref: '#/components/responses/Gone'}
+
+  /api/v1/orgs/{orgID}/forensic:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: listForensic
+      tags: [Reports]
+      summary: List failure reports
+      description: |
+        Reports that arrived in the selected days, newest first. With
+        `format=csv`, exports every matching report, ignoring `limit` and
+        `offset`.
+      x-rualens-min-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/DomainFilter'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Format'
+      responses:
+        '200':
+          description: A page of reports, or their CSV export.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/ForensicSummary'}
+                  total: {type: integer}
+            text/csv:
+              schema: {type: string}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/forensic/{reportID}:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/ReportID'
+    get:
+      operationId: getForensic
+      tags: [Reports]
+      summary: Get a failure report
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ForensicDetail'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/tls-reports:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: listTLSReports
+      tags: [Reports]
+      summary: List TLS reports
+      description: Reports whose period starts in the selected days, newest first.
+      x-rualens-min-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/DomainFilter'
+        - $ref: '#/components/parameters/Reporter'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: A page of reports.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/TLSReportSummary'}
+                  total: {type: integer}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/tls-reports/{reportID}:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/ReportID'
+    get:
+      operationId: getTLSReport
+      tags: [Reports]
+      summary: Get a TLS report
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The report, its policies and their failures.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TLSReportDetail'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/tls-reports/{reportID}/raw:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/ReportID'
+    get:
+      operationId: getTLSReportRaw
+      tags: [Reports]
+      summary: Download a TLS report as received
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The report JSON, as an attachment.
+          headers:
+            Content-Disposition: {schema: {type: string}}
+          content:
+            application/tlsrpt+json:
+              schema: {type: object}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '410': {$ref: '#/components/responses/Gone'}
+
+  /api/v1/orgs/{orgID}/stats/summary:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: statsSummary
+      tags: [Statistics]
+      summary: Totals of the period
+      x-rualens-min-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/DomainFilter'
+      responses:
+        '200':
+          description: The totals.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StatsSummary'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/stats/timeseries:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: statsTimeseries
+      tags: [Statistics]
+      summary: Totals per day
+      description: One point per day of the period, days without mail included.
+      x-rualens-min-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/DomainFilter'
+      responses:
+        '200':
+          description: The points, oldest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/TimeseriesPoint'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/stats/sources:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: statsSources
+      tags: [Statistics]
+      summary: Totals per sending IP
+      x-rualens-min-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/DomainFilter'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: A page of IPs, the busiest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/SourceStat'}
+                  total: {type: integer}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/stats/domains:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: statsDomains
+      tags: [Statistics]
+      summary: Totals per domain
+      x-rualens-min-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/DomainFilter'
+      responses:
+        '200':
+          description: Every selected domain, the busiest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/DomainStat'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/stats/tls:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: statsTLS
+      tags: [Statistics]
+      summary: TLS sessions of the period
+      x-rualens-min-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/DomainFilter'
+      responses:
+        '200':
+          description: Totals, per day, and failures by result, MX host and policy.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TLSStats'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+components:
+  securitySchemes:
+    oidc:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        An access token issued by the instance's OIDC provider for the client
+        in `GET /config`.
+    apiToken:
+      type: http
+      scheme: bearer
+      bearerFormat: rl_<prefix>_<secret>
+      description: An API token of the organization in the path.
+
+  parameters:
+    OrgID:
+      name: orgID
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    UserID:
+      name: userID
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    InvitationID:
+      name: invitationID
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    DomainID:
+      name: domainID
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    SourceID:
+      name: sourceID
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    ChannelID:
+      name: channelID
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    ReportID:
+      name: reportID
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    From:
+      name: from
+      in: query
+      description: First day of the period; defaults to 29 days before `to`.
+      schema: {type: string, format: date}
+    To:
+      name: to
+      in: query
+      description: Last day of the period, at most three years after `from`; defaults to today.
+      schema: {type: string, format: date}
+    AuditFrom:
+      name: from
+      in: query
+      description: Only events from this day.
+      schema: {type: string, format: date}
+    AuditTo:
+      name: to
+      in: query
+      description: Only events until this day, included.
+      schema: {type: string, format: date}
+    DomainFilter:
+      name: domain_id
+      in: query
+      description: |
+        Only these domains. The parameter can repeat, and each value can
+        list several IDs separated by commas. All domains when left out.
+      style: form
+      explode: true
+      schema:
+        type: array
+        items: {type: string}
+    Reporter:
+      name: reporter
+      in: query
+      description: Only reports from organizations whose name contains this text, ignoring case.
+      schema: {type: string}
+    Limit:
+      name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 500, default: 50}
+    Offset:
+      name: offset
+      in: query
+      schema: {type: integer, minimum: 0, default: 0}
+    Format:
+      name: format
+      in: query
+      description: '`csv` downloads the list as a CSV file instead of JSON.'
+      schema: {type: string, enum: [csv]}
+    ZitadelSignature:
+      name: ZITADEL-Signature
+      in: header
+      required: true
+      description: '`t=<unix time>,v1=<hex HMAC-SHA256 of "<t>.<body>">` with the target''s signing key.'
+      schema: {type: string}
+
+  responses:
+    NoContent:
+      description: Done.
+    BadRequest:
+      description: The request is invalid (`bad_request`), or not possible on this instance.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Unauthorized:
+      description: The bearer token is missing, invalid or expired (`unauthorized`).
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Forbidden:
+      description: |
+        The caller's role is too low (`forbidden`), an API token called an
+        operation reserved to users (`token_forbidden`), or the user's email
+        address is not verified (`email_unverified`).
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    NotFound:
+      description: |
+        The organization does not exist or the caller is not a member, or
+        the resource does not exist (`not_found`).
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Conflict:
+      description: The change conflicts with the current state (`conflict`).
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Gone:
+      description: Data retention deleted the original report (`gone`).
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    TooLarge:
+      description: The body is too large (`too_large`).
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: |
+                Stable code: bad_request, unauthorized, forbidden,
+                token_forbidden, email_unverified, not_found, conflict, gone,
+                too_large, rate_limited, unavailable or internal.
+              examples: [not_found]
+            message:
+              type: string
+              examples: [not found]
+
+    Role:
+      type: string
+      enum: [owner, admin, viewer]
+
+    Date:
+      type: string
+      format: date
+      description: A UTC day, YYYY-MM-DD.
+
+    DateTime:
+      type: string
+      format: date-time
+
+    NullableDateTime:
+      type: [string, 'null']
+      format: date-time
+
+    StringMap:
+      type: object
+      additionalProperties: {type: string}
+
+    PublicConfig:
+      type: object
+      required: [version, oidc, features]
+      properties:
+        version: {type: string}
+        oidc:
+          type: object
+          required: [issuer, client_id, scopes]
+          properties:
+            issuer: {type: string, format: uri}
+            client_id: {type: string}
+            scopes: {type: string, description: Space-separated scopes to request.}
+        features:
+          type: object
+          required: [org_creation, email, source_kinds]
+          properties:
+            org_creation: {type: boolean, description: Users may create organizations.}
+            email: {type: boolean, description: The instance can send email.}
+            source_kinds:
+              type: array
+              description: The source kinds the instance is configured for.
+              items: {type: string}
+
+    User:
+      type: object
+      required: [id, email, email_verified, name, locale]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string}
+        email_verified: {type: boolean}
+        name: {type: string}
+        locale:
+          type: [string, 'null']
+          description: The chosen language, one the UI ships; null follows the browser.
+
+    MeUpdate:
+      type: object
+      required: [locale]
+      additionalProperties: false
+      properties:
+        locale:
+          type: [string, 'null']
+          description: A language the UI ships, such as `it`; null follows the browser.
+
+    OrgSummary:
+      type: object
+      required: [id, name, role, brand_color, logo_url, default_period, week_start]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        role: {$ref: '#/components/schemas/Role'}
+        brand_color:
+          type: [string, 'null']
+          pattern: '^#[0-9a-f]{6}$'
+          description: '#rrggbb, null for the default. Drives the charts.'
+        logo_url:
+          type: [string, 'null']
+          description: |
+            Serves the logo, null without one; it changes with the logo. It
+            needs the access token, so fetch it rather than using it as an
+            image source.
+        default_period: {$ref: '#/components/schemas/PeriodPreset'}
+        week_start: {$ref: '#/components/schemas/WeekStart'}
+
+    PeriodPreset:
+      type: string
+      description: The period preset pages open with.
+      enum: ['7', '30', '90', this-month, last-month, '365']
+
+    WeekStart:
+      type: string
+      description: The first day of the week in the date picker.
+      enum: [monday, sunday]
+
+    PendingInvitation:
+      type: object
+      required: [id, org_id, org_name, role, invited_by, expires_at]
+      properties:
+        id: {type: string, format: uuid}
+        org_id: {type: string, format: uuid}
+        org_name: {type: string}
+        role: {$ref: '#/components/schemas/Role'}
+        invited_by: {type: string, description: The inviter's email, empty when unknown.}
+        expires_at: {$ref: '#/components/schemas/DateTime'}
+
+    MyOrg:
+      allOf:
+        - $ref: '#/components/schemas/OrgSummary'
+        - type: object
+          required: [domains]
+          properties:
+            domains: {type: integer, description: How many domains the organization has.}
+
+    Me:
+      type: object
+      required: [user, orgs, invitations, org_creation]
+      properties:
+        user: {$ref: '#/components/schemas/User'}
+        orgs:
+          type: array
+          items: {$ref: '#/components/schemas/MyOrg'}
+        invitations:
+          type: array
+          description: Invitations to the user's verified email address.
+          items: {$ref: '#/components/schemas/PendingInvitation'}
+        org_creation: {type: boolean, description: The user may create organizations.}
+
+    Org:
+      allOf:
+        - $ref: '#/components/schemas/OrgSummary'
+        - type: object
+          required: [created_at]
+          properties:
+            created_at: {$ref: '#/components/schemas/DateTime'}
+
+    OrgUpdate:
+      type: object
+      additionalProperties: false
+      description: Fields left out keep their value.
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        brand_color:
+          type: [string, 'null']
+          pattern: '^#[0-9a-fA-F]{6}$'
+          description: '#rrggbb; null goes back to the default.'
+        default_period: {$ref: '#/components/schemas/PeriodPreset'}
+        week_start: {$ref: '#/components/schemas/WeekStart'}
+
+    Member:
+      type: object
+      required: [user_id, email, name, role, source, created_at]
+      properties:
+        user_id: {type: string, format: uuid}
+        email: {type: string}
+        name: {type: string}
+        role: {$ref: '#/components/schemas/Role'}
+        source:
+          type: string
+          enum: [manual, idp]
+          description: '`idp`: granted by a group mapping, follows the user''s groups.'
+        created_at: {$ref: '#/components/schemas/DateTime'}
+
+    Invitation:
+      type: object
+      required: [id, email, role, created_at, expires_at, invited_by]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string}
+        role: {$ref: '#/components/schemas/Role'}
+        created_at: {$ref: '#/components/schemas/DateTime'}
+        expires_at:
+          $ref: '#/components/schemas/DateTime'
+          description: When it can no longer be accepted; inviting again or resending renews it.
+        invited_by: {type: string, description: The email of the member who sent it, empty when unknown.}
+
+    GroupMapping:
+      type: object
+      required: [id, group, role, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        group: {type: string}
+        role: {$ref: '#/components/schemas/Role'}
+        created_at: {$ref: '#/components/schemas/DateTime'}
+
+    GroupMappingInput:
+      type: object
+      required: [group, role]
+      additionalProperties: false
+      properties:
+        group: {type: string, minLength: 1, maxLength: 256}
+        role: {$ref: '#/components/schemas/Role'}
+
+    RetentionSettings:
+      type: object
+      description: |
+        Days each kind of data is kept, up to 36500; null keeps it forever.
+        `raw_days` is at least 1 and the others at least 30.
+      properties:
+        aggregate_days: {type: [integer, 'null']}
+        forensic_days: {type: [integer, 'null']}
+        raw_days: {type: [integer, 'null']}
+        stats_days: {type: [integer, 'null']}
+        audit_days: {type: [integer, 'null']}
+
+    RetentionStatus:
+      allOf:
+        - $ref: '#/components/schemas/RetentionSettings'
+        - type: object
+          required: [aggregate_days, forensic_days, raw_days, stats_days, audit_days, oldest]
+          properties:
+            oldest:
+              type: object
+              description: Date of the oldest data of each kind still stored.
+              required: [aggregate, forensic, raw, stats, audit]
+              properties:
+                aggregate: {$ref: '#/components/schemas/NullableDateTime'}
+                forensic: {$ref: '#/components/schemas/NullableDateTime'}
+                raw: {$ref: '#/components/schemas/NullableDateTime'}
+                stats: {$ref: '#/components/schemas/NullableDateTime'}
+                audit: {$ref: '#/components/schemas/NullableDateTime'}
+
+    PrivacySettings:
+      type: object
+      additionalProperties: false
+      properties:
+        forensic_redaction:
+          type: boolean
+          description: Store failure reports without personal data.
+
+    PrivacyStatus:
+      type: object
+      required: [forensic_redaction, unredacted_reports]
+      properties:
+        forensic_redaction: {type: boolean}
+        unredacted_reports:
+          type: integer
+          description: Failure reports stored before redaction was turned on and not yet redacted.
+
+    AuditEvent:
+      type: object
+      required: [id, actor_user_id, actor_token_id, actor_name, action, target_type, target_id, details, ip, created_at]
+      properties:
+        id: {type: integer, format: int64}
+        actor_user_id: {type: [string, 'null'], format: uuid}
+        actor_token_id: {type: [string, 'null'], format: uuid}
+        actor_name: {type: string, description: The user's email or the token's name when the event was recorded.}
+        action: {type: string, examples: [domain.create]}
+        target_type: {type: string}
+        target_id: {type: string}
+        details: {type: object}
+        ip: {type: [string, 'null']}
+        created_at: {$ref: '#/components/schemas/DateTime'}
+
+    AuditPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/AuditEvent'}
+        next_cursor: {type: string, description: Fetches the next, older page; empty at the end.}
+
+    APIToken:
+      type: object
+      required: [id, name, prefix, role, created_by, created_by_email, created_at, expires_at, last_used_at]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        prefix: {type: string, description: 'Identifies the token without revealing it: the token starts with rl_<prefix>_.'}
+        role: {type: string, enum: [viewer, admin]}
+        created_by: {type: [string, 'null'], format: uuid}
+        created_by_email: {type: string}
+        created_at: {$ref: '#/components/schemas/DateTime'}
+        expires_at: {$ref: '#/components/schemas/NullableDateTime'}
+        last_used_at: {$ref: '#/components/schemas/NullableDateTime'}
+
+    APITokenCreated:
+      allOf:
+        - $ref: '#/components/schemas/APIToken'
+        - type: object
+          required: [token]
+          properties:
+            token: {type: string, description: The bearer token, shown only once.}
+
+    Domain:
+      type: object
+      required: [id, name, created_at, messages_30d, compliant_30d, last_report_at, policy, dns_checked_at, daily, sources]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        created_at: {$ref: '#/components/schemas/DateTime'}
+        messages_30d: {type: integer}
+        compliant_30d: {type: integer}
+        last_report_at: {$ref: '#/components/schemas/NullableDateTime'}
+        policy:
+          type: [string, 'null']
+          description: |
+            The p tag of the DMARC record at the last DNS check: empty when
+            none is published, null before the first check.
+        dns_checked_at: {$ref: '#/components/schemas/NullableDateTime'}
+        daily:
+          type: array
+          description: Messages of the last 30 days, per day with mail, oldest first.
+          items: {$ref: '#/components/schemas/DomainDay'}
+        sources:
+          type: array
+          description: The sources that receive the domain's reports.
+          items: {$ref: '#/components/schemas/SourceLink'}
+
+    DomainDay:
+      type: object
+      required: [day, messages, compliant]
+      properties:
+        day: {$ref: '#/components/schemas/Date'}
+        messages: {type: integer}
+        compliant: {type: integer}
+
+    SourceLink:
+      type: object
+      required: [source_id, source_name, domain_id, domain_name, reasons]
+      properties:
+        source_id: {type: string, format: uuid}
+        source_name: {type: string}
+        domain_id: {type: string, format: uuid}
+        domain_name: {type: string}
+        reasons:
+          type: array
+          description: |
+            Why the source is linked to the domain: `reports` arrived from it
+            in the last 30 days, the `rua` address of the domain's DMARC
+            record is its mailbox, or it was linked by hand (`manual`).
+          items: {type: string, enum: [reports, rua, manual]}
+        warning:
+          type: string
+          description: Set for a domain linked by hand whose reports did not arrive from the source recently.
+
+    DNSFinding:
+      type: object
+      required: [severity, message]
+      properties:
+        severity: {type: string, enum: [error, warning, info]}
+        code: {type: string, description: Identifies the text, with params to fill it, for translations.}
+        params: {$ref: '#/components/schemas/StringMap'}
+        message: {type: string}
+        term: {type: string, description: The include or redirect of the SPF record the finding comes from.}
+        fix: {type: string, description: The corrected record, when the fix is mechanical.}
+
+    DNSRecordCheck:
+      type: object
+      required: [records, findings]
+      properties:
+        records:
+          type: array
+          items: {type: string}
+        tags: {$ref: '#/components/schemas/StringMap'}
+        findings:
+          type: array
+          items: {$ref: '#/components/schemas/DNSFinding'}
+
+    DKIMKey:
+      type: object
+      required: [selector, source, records, testing, revoked, findings]
+      properties:
+        selector: {type: string}
+        source: {type: string, enum: [reports, manual]}
+        records:
+          type: array
+          items: {type: string}
+        key_type: {type: string, examples: [rsa, ed25519]}
+        key_bits: {type: integer}
+        testing: {type: boolean}
+        revoked: {type: boolean}
+        findings:
+          type: array
+          items: {$ref: '#/components/schemas/DNSFinding'}
+
+    DKIMSelector:
+      type: object
+      required: [selector, source]
+      properties:
+        selector: {type: string}
+        source: {type: string, enum: [reports, manual]}
+
+    MTASTSCheck:
+      type: object
+      required: [records, policy, tls_rpt, findings]
+      properties:
+        records:
+          type: array
+          items: {type: string}
+        id: {type: string}
+        policy_url: {type: string}
+        policy:
+          description: Null when there is no record or the policy cannot be fetched.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [mode, max_age, mx, raw]
+              properties:
+                mode: {type: string}
+                max_age: {type: integer}
+                mx:
+                  type: array
+                  items: {type: string}
+                raw: {type: string}
+        tls_rpt:
+          type: object
+          required: [records, rua]
+          properties:
+            records:
+              type: array
+              items: {type: string}
+            rua:
+              type: array
+              items: {type: string}
+        findings:
+          type: array
+          items: {$ref: '#/components/schemas/DNSFinding'}
+
+    BIMICheck:
+      type: object
+      required: [records, findings]
+      properties:
+        records:
+          type: array
+          items: {type: string}
+        logo_url: {type: string}
+        logo: {type: string, description: Base64 SVG, set when the logo could be fetched and is small enough to preview.}
+        certificate_url: {type: string}
+        certificate_expires: {$ref: '#/components/schemas/DateTime'}
+        findings:
+          type: array
+          items: {$ref: '#/components/schemas/DNSFinding'}
+
+    DNSCheck:
+      type: object
+      required: [domain, dmarc, spf, dkim, mta_sts, bimi]
+      properties:
+        domain: {type: string}
+        dmarc: {$ref: '#/components/schemas/DNSRecordCheck'}
+        spf: {$ref: '#/components/schemas/DNSRecordCheck'}
+        dkim:
+          type: array
+          description: The key of each selector seen in reports or added by hand.
+          items: {$ref: '#/components/schemas/DKIMKey'}
+        mta_sts:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/MTASTSCheck'
+        bimi:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/BIMICheck'
+
+    SPFNode:
+      type: object
+      required: [domain, record, lookups, total, findings, children]
+      properties:
+        domain: {type: string}
+        term: {type: string, description: The include or redirect term that led here; absent for the domain's own record.}
+        record: {type: string}
+        lookups: {type: integer}
+        total: {type: integer}
+        findings:
+          type: array
+          items: {$ref: '#/components/schemas/DNSFinding'}
+        children:
+          type: array
+          items: {$ref: '#/components/schemas/SPFNode'}
+
+    SPFAnalysis:
+      type: object
+      required: [domain, lookups, lookup_limit, void_lookups, void_lookup_limit, findings, root]
+      properties:
+        domain: {type: string}
+        lookups: {type: integer}
+        lookup_limit: {type: integer}
+        void_lookups: {type: integer}
+        void_lookup_limit: {type: integer}
+        findings:
+          type: array
+          items: {$ref: '#/components/schemas/DNSFinding'}
+        root:
+          description: Null when the domain has no single SPF record.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/SPFNode'
+
+    DNSChange:
+      type: object
+      required: [id, record_type, label, name, previous, current, changed_at]
+      properties:
+        id: {type: integer, format: int64}
+        record_type: {type: string}
+        label: {type: string}
+        name: {type: string, description: Tells apart records of one type, such as DKIM selectors.}
+        previous:
+          type: [array, 'null']
+          description: Null for the first value seen; empty when no record was published.
+          items: {type: string}
+        current:
+          type: array
+          description: Empty when no record is published.
+          items: {type: string}
+        changed_at: {$ref: '#/components/schemas/DateTime'}
+
+    RolloutStep:
+      type: object
+      required: [policy, pct]
+      properties:
+        policy: {type: string, enum: [none, quarantine, reject]}
+        pct: {type: integer}
+
+    DNSRecordSuggestion:
+      type: object
+      required: [type, name, value]
+      properties:
+        type: {type: string}
+        name: {type: string}
+        value: {type: string}
+
+    RolloutStatus:
+      type: object
+      required: [domain, records, steps, step, since, days_at_step, done, messages, approved_messages,
+        approved_compliant, legit_failures, ready, blockers, next, next_record]
+      properties:
+        domain: {type: string}
+        records:
+          type: array
+          items: {type: string}
+        steps:
+          type: array
+          items: {$ref: '#/components/schemas/RolloutStep'}
+        step: {type: integer, description: Index in steps; -1 without a valid DMARC record.}
+        since: {$ref: '#/components/schemas/NullableDateTime'}
+        days_at_step: {type: integer}
+        done: {type: boolean}
+        messages: {type: integer, description: Messages of the last 30 days.}
+        approved_messages: {type: integer}
+        approved_compliant: {type: integer}
+        legit_failures: {type: integer}
+        ready: {type: boolean}
+        blockers:
+          type: array
+          items:
+            type: object
+            required: [code, params, message]
+            properties:
+              code: {type: string}
+              params: {$ref: '#/components/schemas/StringMap'}
+              message: {type: string}
+        next:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/RolloutStep'
+        next_record:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/DNSRecordSuggestion'
+
+    FailureClasses:
+      type: object
+      description: Messages failing DMARC by likely cause.
+      required: [misconfiguration, forwarding, spoofing, unknown]
+      properties:
+        misconfiguration:
+          type: integer
+          description: Approved senders, or known providers authenticating for their own domain only.
+        forwarding:
+          type: integer
+          description: Forwarded or mailing list mail, or relayed by a forwarding service.
+        spoofing:
+          type: integer
+          description: Unapproved, unknown servers passing neither DKIM nor SPF.
+        unknown: {type: integer}
+
+    SenderCounts:
+      type: object
+      required: [messages, compliant, dkim_aligned, spf_aligned, approved, failures]
+      properties:
+        messages: {type: integer}
+        compliant: {type: integer}
+        dkim_aligned: {type: integer}
+        spf_aligned: {type: integer}
+        approved: {type: integer, description: Messages from approved servers.}
+        failures: {$ref: '#/components/schemas/FailureClasses'}
+
+    SenderIP:
+      allOf:
+        - $ref: '#/components/schemas/SenderCounts'
+        - type: object
+          required: [ip, ptr, asn, as_org, country]
+          properties:
+            ip: {type: string}
+            ptr: {type: string}
+            asn: {type: [integer, 'null']}
+            as_org: {type: string}
+            country: {type: string}
+
+    Explanation:
+      type: object
+      required: [class, code, params, title, text]
+      properties:
+        class: {type: string, enum: [misconfiguration, forwarding, spoofing, unknown]}
+        code: {type: string, description: Identifies the text, with params to fill it, for translations.}
+        params: {$ref: '#/components/schemas/StringMap'}
+        title: {type: string}
+        text: {type: string}
+        link: {type: string}
+        record:
+          $ref: '#/components/schemas/DNSRecordSuggestion'
+          description: A DNS record to publish, when the fix is mechanical.
+
+    Sender:
+      allOf:
+        - $ref: '#/components/schemas/SenderCounts'
+        - type: object
+          required: [key, kind, name, forwards, is_approved, first_seen, last_seen, ip_count, ips, explanations]
+          properties:
+            key: {type: string}
+            kind: {type: string, enum: [provider, domain, network, ip]}
+            name: {type: string}
+            provider: {type: string}
+            forwards: {type: boolean}
+            is_approved: {type: boolean}
+            first_seen: {$ref: '#/components/schemas/DateTime'}
+            last_seen: {$ref: '#/components/schemas/DateTime'}
+            ip_count: {type: integer}
+            ips:
+              type: array
+              description: The busiest IPs, at most 50.
+              items: {$ref: '#/components/schemas/SenderIP'}
+            explanations:
+              type: array
+              description: What fails, why, and what to do; empty when nothing fails.
+              items: {$ref: '#/components/schemas/Explanation'}
+
+    SenderDomain:
+      allOf:
+        - $ref: '#/components/schemas/SenderCounts'
+        - type: object
+          required: [id, name]
+          properties:
+            id: {type: string, format: uuid}
+            name: {type: string}
+
+    AuthResult:
+      type: object
+      description: A DKIM or SPF result reported for a sender's failing messages.
+      required: [domain, result, aligned, messages]
+      properties:
+        domain: {type: string}
+        selector: {type: string, description: DKIM selector; absent for SPF.}
+        result: {type: string}
+        aligned:
+          type: boolean
+          description: The domain matches the From domain under the policy's alignment mode, whatever the result.
+        messages: {type: integer}
+
+    SenderDetails:
+      allOf:
+        - $ref: '#/components/schemas/Sender'
+        - type: object
+          required: [domains, dkim, spf]
+          properties:
+            domains:
+              type: array
+              items: {$ref: '#/components/schemas/SenderDomain'}
+            dkim:
+              type: array
+              items: {$ref: '#/components/schemas/AuthResult'}
+            spf:
+              type: array
+              items: {$ref: '#/components/schemas/AuthResult'}
+
+    ApprovedSender:
+      type: object
+      description: A provider, IP range or reverse DNS domain the organization approved, for one domain or all.
+      required: [id, kind, domain_id, note, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string, enum: [provider, ip_range, ptr_domain]}
+        domain_id: {type: [string, 'null'], format: uuid, description: Null for all domains.}
+        provider: {type: string}
+        ip_range: {type: string, examples: [192.0.2.0/24]}
+        ptr_domain:
+          type: string
+          description: Covers every IP whose reverse DNS is this domain or a subdomain of it.
+        note: {type: string}
+        created_at: {$ref: '#/components/schemas/DateTime'}
+
+    ApprovedSenderInput:
+      type: object
+      additionalProperties: false
+      properties:
+        domain_id: {type: [string, 'null'], format: uuid, description: Null or left out for all domains.}
+        provider: {type: string, description: A provider key, as senders report it.}
+        ip_range: {type: string, description: An IP address or a CIDR range.}
+        ptr_domain: {type: string, description: A domain below a public suffix, such as mail.example.com.}
+        note: {type: string, maxLength: 500}
+
+    IMAPConfig:
+      type: object
+      required: [host, port, security, username]
+      properties:
+        host: {type: string}
+        port: {type: integer}
+        security: {type: string, enum: [tls, starttls, none]}
+        username: {type: string}
+        folder: {type: string, description: Defaults to INBOX.}
+        move_to: {type: string, description: Folder messages with reports are moved to.}
+        mark_read: {type: boolean, description: Marks every processed message as read.}
+        delete_non_reports: {type: boolean}
+        delete_processed:
+          type: boolean
+          description: |
+            Deletes every message read once imported, except unreadable
+            reports; excludes move_to, mark_read and delete_non_reports.
+        skip_tls_verify: {type: boolean}
+
+    IMAPSecret:
+      type: object
+      required: [password]
+      additionalProperties: false
+      properties:
+        password: {type: string}
+
+    GraphConfig:
+      type: object
+      properties:
+        mailbox: {type: string, description: Shared mailbox address; empty reads the authorizing account's mailbox.}
+        folder: {type: string, description: 'Folder path such as Inbox/DMARC; defaults to Inbox.'}
+        move_to: {type: string}
+        mark_read: {type: boolean}
+        delete_non_reports: {type: boolean, description: Moves messages without reports to Deleted Items.}
+        delete_processed: {type: boolean, description: Moves every message read to Deleted Items once imported.}
+
+    GmailConfig:
+      type: object
+      properties:
+        label: {type: string, description: Label to read, by name or id; defaults to INBOX.}
+        move_to: {type: string, description: Label reports get instead of the one they were read from.}
+        mark_read: {type: boolean}
+        delete_non_reports: {type: boolean, description: Moves messages without reports to the Trash.}
+        delete_processed: {type: boolean, description: Moves every message read to the Trash once imported.}
+
+    Source:
+      type: object
+      required: [id, name, kind, config, has_secret, enabled, poll_interval_seconds, next_poll_at, running,
+        last_run_at, last_success_at, last_status, last_error, needs_reconnect, created_at, account,
+        reports_imported, domains, manual_domain_ids]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        kind: {type: string, enum: [imap, msgraph, gmail]}
+        config:
+          description: The configuration of the source's kind.
+          anyOf:
+            - $ref: '#/components/schemas/IMAPConfig'
+            - $ref: '#/components/schemas/GraphConfig'
+            - $ref: '#/components/schemas/GmailConfig'
+        has_secret: {type: boolean}
+        enabled: {type: boolean}
+        poll_interval_seconds: {type: integer}
+        next_poll_at: {$ref: '#/components/schemas/DateTime'}
+        running: {type: boolean}
+        last_run_at: {$ref: '#/components/schemas/NullableDateTime'}
+        last_success_at: {$ref: '#/components/schemas/NullableDateTime'}
+        last_status: {type: string, enum: [pending, ok, error]}
+        last_error: {type: string}
+        needs_reconnect: {type: boolean, description: The provider rejected the OAuth authorization.}
+        created_at: {$ref: '#/components/schemas/DateTime'}
+        account: {type: string, description: The account an OAuth source signed in with; empty when unknown.}
+        reports_imported: {type: integer, description: Aggregate, failure and TLS reports imported through the source.}
+        domains:
+          type: array
+          description: The domains whose reports the source receives, and why.
+          items: {$ref: '#/components/schemas/SourceLink'}
+        manual_domain_ids:
+          type: array
+          description: The domains linked by hand.
+          items: {type: string, format: uuid}
+
+    SourceCreate:
+      type: object
+      required: [name, kind, config]
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        kind: {type: string, enum: [imap]}
+        config: {$ref: '#/components/schemas/IMAPConfig'}
+        secret: {$ref: '#/components/schemas/IMAPSecret'}
+        enabled: {type: boolean, default: true}
+        poll_interval_seconds: {type: integer, minimum: 60, maximum: 86400, default: 86400}
+        manual_domain_ids:
+          type: array
+          description: Domains to link by hand, for aliases and forwards.
+          maxItems: 1000
+          items: {type: string, format: uuid}
+
+    SourceUpdate:
+      type: object
+      additionalProperties: false
+      description: Fields left out keep their value.
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        kind: {type: string, description: Must be the source's kind if set.}
+        config:
+          anyOf:
+            - $ref: '#/components/schemas/IMAPConfig'
+            - $ref: '#/components/schemas/GraphConfig'
+            - $ref: '#/components/schemas/GmailConfig'
+        secret: {$ref: '#/components/schemas/IMAPSecret'}
+        enabled: {type: boolean}
+        poll_interval_seconds: {type: integer, minimum: 60, maximum: 86400}
+        manual_domain_ids:
+          type: array
+          description: Replaces the domains linked by hand.
+          maxItems: 1000
+          items: {type: string, format: uuid}
+
+    OAuthStartInput:
+      type: object
+      additionalProperties: false
+      description: |
+        Starts the authorization of a new source, or of an existing one when
+        `source_id` is set; the other fields are then ignored.
+      properties:
+        source_id: {type: [string, 'null'], format: uuid}
+        name: {type: string, minLength: 1, maxLength: 100}
+        config:
+          anyOf:
+            - $ref: '#/components/schemas/GraphConfig'
+            - $ref: '#/components/schemas/GmailConfig'
+        poll_interval_seconds: {type: integer, minimum: 60, maximum: 86400}
+
+    OAuthStartResult:
+      type: object
+      required: [authorization_url]
+      properties:
+        authorization_url: {type: string, format: uri}
+
+    TestResult:
+      type: object
+      required: [ok]
+      properties:
+        ok: {type: boolean}
+        error: {type: string, description: Why the test failed.}
+
+    EmailChannelConfig:
+      type: object
+      required: [recipients]
+      properties:
+        recipients:
+          type: array
+          items: {type: string, format: email}
+        digest: {type: boolean, description: Opts the channel in to the weekly digest.}
+        language:
+          type: string
+          description: Language of the channel's emails; absent for the instance's default.
+
+    WebhookChannelConfig:
+      type: object
+      required: [url]
+      properties:
+        url: {type: string, format: uri}
+
+    WebhookChannelSecret:
+      type: object
+      required: [signing_secret]
+      additionalProperties: false
+      properties:
+        signing_secret: {type: string}
+
+    NotificationChannel:
+      type: object
+      required: [id, name, kind, config, has_secret, last_delivery_at, last_delivery_status, last_delivery_error,
+        created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        kind: {type: string, enum: [email, webhook]}
+        config:
+          anyOf:
+            - $ref: '#/components/schemas/EmailChannelConfig'
+            - $ref: '#/components/schemas/WebhookChannelConfig'
+        has_secret: {type: boolean}
+        last_delivery_at:
+          $ref: '#/components/schemas/NullableDateTime'
+          description: Last delivery attempt; test notifications do not count.
+        last_delivery_status: {type: string, enum: [none, ok, error]}
+        last_delivery_error: {type: string}
+        created_at: {$ref: '#/components/schemas/DateTime'}
+        updated_at: {$ref: '#/components/schemas/DateTime'}
+
+    SavedNotificationChannel:
+      allOf:
+        - $ref: '#/components/schemas/NotificationChannel'
+        - type: object
+          properties:
+            signing_secret:
+              type: string
+              description: Set only when RuaLens generated the webhook's signing secret; not shown again.
+
+    ChannelCreate:
+      type: object
+      required: [name, kind, config]
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        kind: {type: string, enum: [email, webhook]}
+        config:
+          anyOf:
+            - $ref: '#/components/schemas/EmailChannelConfig'
+            - $ref: '#/components/schemas/WebhookChannelConfig'
+        secret: {$ref: '#/components/schemas/WebhookChannelSecret'}
+
+    ChannelUpdate:
+      type: object
+      additionalProperties: false
+      description: Fields left out keep their value.
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        kind: {type: string, description: Must be the channel's kind if set.}
+        config:
+          anyOf:
+            - $ref: '#/components/schemas/EmailChannelConfig'
+            - $ref: '#/components/schemas/WebhookChannelConfig'
+        secret: {$ref: '#/components/schemas/WebhookChannelSecret'}
+        rotate_secret: {type: boolean, description: Replaces a webhook's signing secret with a generated one.}
+
+    AlertType:
+      type: string
+      enum: [new_failing_sender, pass_rate_drop, missing_reports, source_failure, dns_change, rollout_ready, tls_failures]
+
+    AlertState:
+      type: string
+      enum: [open, resolved]
+
+    AlertRule:
+      type: object
+      required: [type, enabled, params, channel_ids, updated_at]
+      properties:
+        type: {$ref: '#/components/schemas/AlertType'}
+        enabled: {type: boolean}
+        params:
+          type: object
+          description: |
+            Thresholds of the type: `new_failing_sender` min_messages and
+            lookback_days; `pass_rate_drop` drop_points and min_messages;
+            `missing_reports` days; `source_failure` and `dns_change` hours;
+            `tls_failures` failure_percent and min_sessions; none for
+            `rollout_ready`.
+        channel_ids:
+          type: array
+          items: {type: string, format: uuid}
+        updated_at: {$ref: '#/components/schemas/DateTime'}
+
+    AlertRuleUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        enabled: {type: boolean}
+        params: {type: object}
+        channel_ids:
+          type: array
+          items: {type: string, format: uuid}
+
+    AlertNotification:
+      type: object
+      required: [state, at, channels]
+      properties:
+        state: {$ref: '#/components/schemas/AlertState'}
+        at: {$ref: '#/components/schemas/DateTime'}
+        channels:
+          type: array
+          items: {type: string}
+
+    Alert:
+      type: object
+      required: [id, type, subject, summary, details, state, opened_at, resolved_at, notifications]
+      properties:
+        id: {type: string, format: uuid}
+        type: {$ref: '#/components/schemas/AlertType'}
+        subject: {type: string, description: What the alert is about within its type, such as a domain or source ID or an IP.}
+        summary: {type: string}
+        details: {type: object, description: Facts of the alert, by type.}
+        state: {$ref: '#/components/schemas/AlertState'}
+        opened_at: {$ref: '#/components/schemas/DateTime'}
+        resolved_at: {$ref: '#/components/schemas/NullableDateTime'}
+        notifications:
+          type: array
+          description: Oldest first; empty when no channel was notified.
+          items: {$ref: '#/components/schemas/AlertNotification'}
+
+    IngestOutcome:
+      type: object
+      required: [kind, status]
+      properties:
+        kind: {type: string, enum: ['', aggregate, forensic, tls], description: Empty when no report was found.}
+        name: {type: string}
+        status: {type: string, enum: [imported, duplicate, invalid]}
+        report_id: {type: string, format: uuid}
+        domain: {type: string}
+        error: {type: string}
+        messages: {type: integer}
+        reporter: {type: string}
+
+    UploadResult:
+      type: object
+      required: [files]
+      properties:
+        files:
+          type: array
+          items:
+            type: object
+            required: [file, outcomes]
+            properties:
+              file: {type: string}
+              outcomes:
+                type: array
+                items: {$ref: '#/components/schemas/IngestOutcome'}
+
+    ReportSummary:
+      type: object
+      required: [id, domain, domain_id, reporter_org, report_id, date_begin, date_end, policy_p, record_count,
+        message_count, compliant_count, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        domain: {type: string}
+        domain_id: {type: string, format: uuid}
+        reporter_org: {type: string}
+        report_id: {type: string}
+        date_begin: {$ref: '#/components/schemas/DateTime'}
+        date_end: {$ref: '#/components/schemas/DateTime'}
+        policy_p: {type: string}
+        record_count: {type: integer}
+        message_count: {type: integer}
+        compliant_count: {type: integer}
+        created_at: {$ref: '#/components/schemas/DateTime'}
+
+    ReportRecord:
+      type: object
+      required: [source_ip, ptr, asn, as_org, country, count, disposition, dkim_aligned, spf_aligned, header_from,
+        envelope_from, envelope_to, reasons, dkim_results, spf_results, provider, approved]
+      properties:
+        source_ip: {type: string}
+        ptr: {type: string}
+        asn: {type: [integer, 'null']}
+        as_org: {type: string}
+        country: {type: string}
+        count: {type: integer}
+        disposition: {type: string}
+        dkim_aligned: {type: boolean}
+        spf_aligned: {type: boolean}
+        header_from: {type: string}
+        envelope_from: {type: string}
+        envelope_to: {type: string}
+        reasons:
+          type: array
+          items:
+            type: object
+            required: [type]
+            properties:
+              type: {type: string}
+              comment: {type: string}
+        dkim_results:
+          type: array
+          items:
+            type: object
+            required: [domain, result]
+            properties:
+              domain: {type: string}
+              selector: {type: string}
+              result: {type: string}
+              human_result: {type: string}
+        spf_results:
+          type: array
+          items:
+            type: object
+            required: [domain, result]
+            properties:
+              domain: {type: string}
+              scope: {type: string}
+              result: {type: string}
+        provider: {type: string, description: Catalog provider of the source IP, empty when unknown.}
+        approved: {type: boolean, description: An approved sender covers the source for the report's domain.}
+
+    ReportDetail:
+      allOf:
+        - $ref: '#/components/schemas/ReportSummary'
+        - type: object
+          required: [reporter_email, reporter_extra, policy_domain, policy_adkim, policy_aspf, policy_sp, policy_np,
+            policy_pct, policy_fo, errors, source_id, raw_available, records]
+          properties:
+            reporter_email: {type: string}
+            reporter_extra: {type: string}
+            policy_domain: {type: string}
+            policy_adkim: {type: string}
+            policy_aspf: {type: string}
+            policy_sp: {type: string}
+            policy_np: {type: string}
+            policy_pct: {type: [integer, 'null']}
+            policy_fo: {type: string}
+            errors:
+              type: array
+              items: {type: string}
+            source_id: {type: [string, 'null'], format: uuid}
+            raw_available: {type: boolean, description: False once data retention deleted the original report.}
+            records:
+              type: array
+              items: {$ref: '#/components/schemas/ReportRecord'}
+
+    ForensicSummary:
+      type: object
+      required: [id, domain, reporter, feedback_type, arrival_date, source_ip, original_mail_from, original_from,
+        original_subject, auth_failure, delivery_result, redacted, created_at, verdict]
+      properties:
+        id: {type: string, format: uuid}
+        domain: {type: string}
+        reporter: {type: string}
+        feedback_type: {type: string}
+        arrival_date: {$ref: '#/components/schemas/NullableDateTime'}
+        source_ip: {type: [string, 'null']}
+        original_mail_from: {type: string}
+        original_from: {type: string}
+        original_subject: {type: string}
+        auth_failure: {type: string}
+        delivery_result: {type: string}
+        redacted: {type: boolean, description: 'Stored without personal data: masked addresses, no subject or body.'}
+        created_at: {$ref: '#/components/schemas/DateTime'}
+        verdict:
+          type: string
+          enum: [misconfigured, forwarding, spoofing, unverified]
+          description: The likely cause, as the senders page classifies failing mail.
+
+    ForensicAuth:
+      type: object
+      required: [domain, result, aligned]
+      properties:
+        domain: {type: string}
+        selector: {type: string}
+        result: {type: string}
+        aligned: {type: boolean, description: Aligned with the From domain in relaxed mode.}
+
+    ForensicDetail:
+      allOf:
+        - $ref: '#/components/schemas/ForensicSummary'
+        - type: object
+          required: [user_agent, report_date, original_rcpt_to, dkim_domain, dkim_selector, spf_dns,
+            identity_alignment, auth_results, original_headers, ptr, asn, as_org, country, dkim, spf]
+          properties:
+            user_agent: {type: string}
+            report_date: {$ref: '#/components/schemas/NullableDateTime'}
+            original_rcpt_to: {type: string}
+            dkim_domain: {type: string}
+            dkim_selector: {type: string}
+            spf_dns: {type: string}
+            identity_alignment: {type: string}
+            auth_results: {type: string}
+            original_headers: {type: string}
+            ptr: {type: string}
+            asn: {type: [integer, 'null']}
+            as_org: {type: string}
+            country: {type: string}
+            dkim:
+              type: array
+              items: {$ref: '#/components/schemas/ForensicAuth'}
+            spf:
+              type: array
+              items: {$ref: '#/components/schemas/ForensicAuth'}
+
+    TLSPolicyType:
+      type: string
+      enum: [sts, tlsa, no-policy-found]
+
+    TLSReportSummary:
+      type: object
+      required: [id, domain, domain_id, reporter_org, report_id, date_begin, date_end, successful, failed,
+        policy_types, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        domain: {type: string}
+        domain_id: {type: string, format: uuid}
+        reporter_org: {type: string}
+        report_id: {type: string}
+        date_begin: {$ref: '#/components/schemas/DateTime'}
+        date_end: {$ref: '#/components/schemas/DateTime'}
+        successful: {type: integer}
+        failed: {type: integer}
+        policy_types:
+          type: array
+          items: {$ref: '#/components/schemas/TLSPolicyType'}
+        created_at: {$ref: '#/components/schemas/DateTime'}
+
+    TLSFailure:
+      type: object
+      required: [result_type, sending_mta_ip, receiving_mx, receiving_helo, receiving_ip, sessions, reason_code,
+        additional_info]
+      properties:
+        result_type: {type: string, examples: [certificate-expired, starttls-not-supported]}
+        sending_mta_ip: {type: [string, 'null']}
+        receiving_mx: {type: string}
+        receiving_helo: {type: string}
+        receiving_ip: {type: [string, 'null']}
+        sessions: {type: integer}
+        reason_code: {type: string}
+        additional_info: {type: string}
+
+    TLSPolicy:
+      type: object
+      required: [type, domain, strings, mx_hosts, successful, failed, failures]
+      properties:
+        type: {$ref: '#/components/schemas/TLSPolicyType'}
+        domain: {type: string}
+        strings:
+          type: array
+          items: {type: string}
+        mx_hosts:
+          type: array
+          items: {type: string}
+        successful: {type: integer}
+        failed: {type: integer}
+        failures:
+          type: array
+          items: {$ref: '#/components/schemas/TLSFailure'}
+
+    TLSReportDetail:
+      allOf:
+        - $ref: '#/components/schemas/TLSReportSummary'
+        - type: object
+          required: [contact_info, source_id, raw_available, policies]
+          properties:
+            contact_info: {type: string}
+            source_id: {type: [string, 'null'], format: uuid}
+            raw_available: {type: boolean}
+            policies:
+              type: array
+              items: {$ref: '#/components/schemas/TLSPolicy'}
+
+    TLSCount:
+      type: object
+      required: [key, sessions]
+      properties:
+        key: {type: string}
+        sessions: {type: integer}
+
+    TLSStats:
+      type: object
+      required: [successful, failed, reports, timeseries, by_result, by_mx, by_policy]
+      properties:
+        successful: {type: integer}
+        failed: {type: integer}
+        reports: {type: integer}
+        timeseries:
+          type: array
+          items:
+            type: object
+            required: [day, successful, failed]
+            properties:
+              day: {$ref: '#/components/schemas/Date'}
+              successful: {type: integer}
+              failed: {type: integer}
+        by_result:
+          type: array
+          description: Failed sessions by result type; `unspecified` counts failures reported without details.
+          items: {$ref: '#/components/schemas/TLSCount'}
+        by_mx:
+          type: array
+          description: Failed sessions by receiving MX host.
+          items: {$ref: '#/components/schemas/TLSCount'}
+        by_policy:
+          type: array
+          description: All sessions by policy type.
+          items: {$ref: '#/components/schemas/TLSCount'}
+
+    StatsSummary:
+      type: object
+      required: [messages, compliant, dkim_aligned, spf_aligned, quarantined, rejected, sources, reports, reporters,
+        forensic, failures]
+      properties:
+        messages: {type: integer}
+        compliant: {type: integer, description: Messages passing DKIM or SPF with alignment.}
+        dkim_aligned: {type: integer}
+        spf_aligned: {type: integer}
+        quarantined: {type: integer}
+        rejected: {type: integer}
+        sources: {type: integer, description: Distinct sending IPs.}
+        reports: {type: integer}
+        reporters: {type: integer}
+        forensic: {type: integer}
+        failures: {$ref: '#/components/schemas/FailureClasses'}
+
+    TimeseriesPoint:
+      type: object
+      required: [day, messages, compliant, dkim_aligned, spf_aligned, quarantined, rejected]
+      properties:
+        day: {$ref: '#/components/schemas/Date'}
+        messages: {type: integer}
+        compliant: {type: integer}
+        dkim_aligned: {type: integer}
+        spf_aligned: {type: integer}
+        quarantined: {type: integer}
+        rejected: {type: integer}
+
+    SourceStat:
+      type: object
+      required: [ip, ptr, asn, as_org, country, provider, provider_name, messages, compliant, dkim_aligned,
+        spf_aligned, failures]
+      properties:
+        ip: {type: string}
+        ptr: {type: string}
+        asn: {type: [integer, 'null']}
+        as_org: {type: string}
+        country: {type: string}
+        provider: {type: string, description: Key of the known sending provider; empty when unknown.}
+        provider_name: {type: string}
+        messages: {type: integer}
+        compliant: {type: integer}
+        dkim_aligned: {type: integer}
+        spf_aligned: {type: integer}
+        failures: {$ref: '#/components/schemas/FailureClasses'}
+
+    DomainStat:
+      type: object
+      required: [domain_id, domain, messages, compliant, rejected, sources]
+      properties:
+        domain_id: {type: string, format: uuid}
+        domain: {type: string}
+        messages: {type: integer}
+        compliant: {type: integer}
+        rejected: {type: integer}
+        sources: {type: integer}

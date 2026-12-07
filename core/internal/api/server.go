@@ -90,6 +90,7 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/config", s.handle(s.publicConfig))
+		r.Get("/openapi.yaml", s.handle(s.openAPI))
 		// The provider redirects the browser here, without an access token.
 		r.Get("/oauth/callback", s.oauthCallback)
 		// Called by Zitadel action targets; requests are signed.
