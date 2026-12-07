@@ -131,7 +131,7 @@ function AppForm({ app, s }: { app: App; s: InstanceSettings }) {
         save.mutate()
       }}
     >
-      {locked && <Locked name={s.env.client_id} />}
+      {locked && <Locked names={s.lock} />}
       <fieldset disabled={locked} className="grid max-w-2xl gap-4 sm:grid-cols-2">
         <Field label={t('instance.apps.clientId')} hint={hint('client_id')}>
           <Input value={v.client_id} onChange={(e) => setV({ ...v, client_id: e.target.value })} autoComplete="off" />
@@ -181,7 +181,7 @@ function AppForm({ app, s }: { app: App; s: InstanceSettings }) {
               loading={reset.isPending}
               onClick={() => confirm(t('instance.apps.resetConfirm', { name: t(app.title) })) && reset.mutate()}
             >
-              {t('instance.smtp.reset')}
+              {t('instance.reset')}
             </Button>
           )}
           {s.updated_at && <span className="ml-auto text-xs text-ink-3">{t('instance.updatedOn', { date: fmtDate(s.updated_at) })}</span>}

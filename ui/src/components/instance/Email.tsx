@@ -106,7 +106,7 @@ function Form({ s }: { s: InstanceSettings }) {
         save.mutate()
       }}
     >
-      {locked && <Locked name={s.env.host} />}
+      {locked && <Locked names={s.lock} />}
       <fieldset disabled={locked} className="grid max-w-2xl gap-4 sm:grid-cols-[1fr_8rem_10rem]">
         <Field label={t('instance.smtp.host')} hint={hint('host')}>
           <Input value={v.host} onChange={set('host')} placeholder={'smtp.example.com'} autoComplete="off" />
@@ -181,7 +181,7 @@ function Form({ s }: { s: InstanceSettings }) {
             loading={reset.isPending}
             onClick={() => confirm(t('instance.smtp.resetConfirm')) && reset.mutate()}
           >
-            {t('instance.smtp.reset')}
+            {t('instance.reset')}
           </Button>
         )}
         {s.updated_at && !locked && (

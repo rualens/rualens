@@ -84,6 +84,8 @@ export interface InstanceSettings {
   updated_at: string | null
   /** The environment variable of each field. */
   env: Record<string, string>
+  /** The variables that lock the group when any of them is set. */
+  lock: string[]
 }
 
 /** PUT /instance/settings/{group}: fields left out keep their value; an empty secret clears it. */

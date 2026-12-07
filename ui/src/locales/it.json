@@ -861,7 +861,27 @@
       "tenantHelp": "L'ID della directory (tenant), oppure organizations per un'app multitenant."
     },
     "description": "Impostazioni comuni a tutte le organizzazioni di questa istanza di RuaLens",
-    "lockedHelp": "Queste impostazioni vengono dalle variabili d'ambiente, a partire da {name}, e non si possono modificare qui. Cambiale nell'ambiente e riavvia RuaLens.",
+    "general": {
+      "admins": "Solo gli amministratori dell'istanza",
+      "auditHelp": "Chi ha cambiato cosa. Vale anche per il registro attività dell'istanza.",
+      "creation": "Creazione delle organizzazioni",
+      "creationHelp": "Chi può creare organizzazioni. Gli utenti possono sempre entrare in quelle a cui sono invitati.",
+      "creationWho": "Chi può creare organizzazioni",
+      "defaultLanguage": "Lingua predefinita",
+      "everyone": "Tutti",
+      "language": "Lingua delle email",
+      "languageHelp": "La lingua delle email agli utenti e ai canali di notifica che non ne hanno scelta una.",
+      "maxMB": "Dimensione massima (MB)",
+      "nobody": "Nessuno: solo su invito",
+      "retention": "Conservazione delle nuove organizzazioni",
+      "retentionHelp": "Per quanto tempo le nuove organizzazioni conservano ogni tipo di dato, in giorni; 0 lo conserva per sempre. I proprietari possono poi cambiarla per la loro organizzazione.",
+      "saved": "Impostazioni dell'istanza salvate",
+      "uploads": "Caricamenti",
+      "uploadsHelp": "La dimensione massima dei file di report caricati insieme."
+    },
+    "lockedHelp": "Queste impostazioni sono definite da variabili d'ambiente ({names}) e non si possono modificare qui. Cambiale nell'ambiente e riavvia RuaLens.",
+    "reset": "Ripristina",
+    "resetConfirm": "Rimuovere i valori salvati? Tornano a valere quelli predefiniti.",
     "sections": "Sezioni dell’istanza",
     "smtp": {
       "clearPassword": "Rimuovi password",
@@ -873,7 +893,6 @@
       "passwordSet": "Una password è impostata; scrivine una nuova per sostituirla.",
       "port": "Porta",
       "portAuto": "Automatica",
-      "reset": "Ripristina",
       "resetConfirm": "Rimuovere le impostazioni email salvate? L'email si ferma finché non si imposta di nuovo un server.",
       "resetDone": "Impostazioni email rimosse",
       "saved": "Impostazioni email salvate",
@@ -888,7 +907,8 @@
     "tabs": {
       "admins": "Amministratori",
       "apps": "App caselle",
-      "email": "Email"
+      "email": "Email",
+      "general": "Generale"
     },
     "updatedOn": "Ultima modifica il {date}"
   },
