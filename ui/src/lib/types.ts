@@ -88,6 +88,16 @@ export interface InstanceSettings {
   lock: string[]
 }
 
+/** GET /instance/update: whether a newer stable release exists. */
+export interface InstanceUpdate {
+  /** The running version, such as v0.8.0, or dev. */
+  current: string
+  /** The instance checks for new releases (RUALENS_UPDATE_CHECK). */
+  check: boolean
+  latest: { version: string; url: string; checked_at: string } | null
+  available: boolean
+}
+
 /** PUT /instance/settings/{group}: fields left out keep their value; an empty secret clears it. */
 export interface InstanceSettingsUpdate {
   values?: Record<string, string | number | boolean>

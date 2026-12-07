@@ -23,7 +23,7 @@ import { useOpenAlertCount } from '../lib/alerts'
 import { useOrgLogo } from '../lib/brand'
 import { api } from '../lib/api'
 import { globalFilterParams } from '../lib/filters'
-import { useDomains, useMe, useOrg } from '../lib/hooks'
+import { useConfig, useDomains, useMe, useOrg } from '../lib/hooks'
 import { browserLanguage, languages, msg, setLanguage, type Language, type MessageKey } from '../lib/i18n'
 import { docsUrl, nav, navGroups, navVisible, orgPath } from '../lib/nav'
 import { roleLabels } from '../lib/roles'
@@ -242,6 +242,7 @@ export function UserMenu({ collapsed = false, compact = false }: { collapsed?: b
   const changeLanguage = useSetLanguage()
   const me = useMe()
   const theme = useThemePref()
+  const { version } = useConfig()
   const user = me.data?.user
   const name = user?.name || user?.email || ''
   const avatar = (
@@ -305,6 +306,8 @@ export function UserMenu({ collapsed = false, compact = false }: { collapsed?: b
           <MenuItem icon={<LogOut aria-hidden />} onClick={() => void auth.signoutRedirect()}>
             {t('userMenu.signOut')}
           </MenuItem>
+          <MenuSeparator />
+          <p className="px-2.5 py-1.5 text-xs text-ink-3">{t('userMenu.version', { version })}</p>
         </>
       )}
     </Dropdown>

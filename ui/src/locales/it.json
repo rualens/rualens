@@ -1724,7 +1724,8 @@
     "label": "Account",
     "language": "Lingua",
     "signOut": "Esci",
-    "theme": "Tema"
+    "theme": "Tema",
+    "version": "RuaLens {version}"
   },
   "welcome": {
     "accept": "Accetta",
@@ -1744,5 +1745,10 @@
     "title": "Benvenuto",
     "titleName": "Benvenuto, {name}",
     "yourOrgs": "Le tue organizzazioni"
+  },
+  "update": {
+    "available": "È disponibile RuaLens {latest}; questa istanza usa la {current}.",
+    "dismiss": "Chiudi",
+    "notes": "Note di rilascio"
   }
 }

@@ -1724,7 +1724,8 @@
     "label": "Account",
     "language": "Language",
     "signOut": "Sign out",
-    "theme": "Theme"
+    "theme": "Theme",
+    "version": "RuaLens {version}"
   },
   "welcome": {
     "accept": "Accept",
@@ -1744,5 +1745,10 @@
     "title": "Welcome",
     "titleName": "Welcome, {name}",
     "yourOrgs": "Your organizations"
+  },
+  "update": {
+    "available": "RuaLens {latest} is available; this instance runs {current}.",
+    "dismiss": "Dismiss",
+    "notes": "Release notes"
   }
 }

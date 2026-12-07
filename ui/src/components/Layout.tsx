@@ -12,6 +12,7 @@ import { openSearch } from '../lib/search'
 import { CommandPalette } from './CommandPalette'
 import { ImportDialog } from './ImportDialog'
 import { Logo } from './Logo'
+import { UpdateNotice } from './UpdateNotice'
 import { SidebarContent, UserMenu } from './Sidebar'
 import { Sheet, SheetContent, SheetTitle } from './ui/sheet'
 import { CountBadge, ErrorBox, Spinner } from './ui'
@@ -99,6 +100,7 @@ export function Layout() {
           <UserMenu compact />
         </header>
         <main className="mx-auto w-full max-w-[1680px] pt-2 pb-20 lg:pt-[18px]">
+          <UpdateNotice />
           <Outlet />
         </main>
       </div>
