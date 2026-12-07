@@ -123,6 +123,8 @@ The scheduler queues the digests on Mondays from 08:00 UTC, catching up for 24 h
 
 `internal/updates` tells instance administrators about new releases. The scheduler asks the GitHub API for the latest release when the answer stored in `settings` (`updates.latest`) is a day old, so several schedulers share one check; a failure waits an hour. The request names the product only, and `RUALENS_UPDATE_CHECK=false` turns it off. `/api/v1/instance/update` compares that release with the running version.
 
+Every process records its roles in `heartbeats` every 30 seconds (`internal/status`), and forgets processes stopped for a day. `/api/v1/instance/status` reports a role down when none of its processes was seen for 2 minutes, along with the asynq queues, the schema version from goose and the sources of every organization.
+
 Each process builds one `Store`, so the API and the email it sends see the same values. `notify.Mailer` reads the `smtp` group for every message: without a host, `Send` returns `ErrDisabled`, the job client queues no email and the worker drops what was queued before. Likewise `sources.NewRegistryFrom` reads the `google` and `microsoft` groups whenever it needs an OAuth client, so the connector kinds follow the saved apps.
 
 ## Secrets

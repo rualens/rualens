@@ -48,9 +48,11 @@ type Server struct {
 	// redactions queues the redaction of stored failure reports; tests
 	// replace it.
 	redactions redactionQueue
-	alerts     *alerts.Registry
-	sources    *sources.Registry
-	settings   *settings.Store
+	// queues reports the state of the task queues; nil in tests.
+	queues   queueInspector
+	alerts   *alerts.Registry
+	sources  *sources.Registry
+	settings *settings.Store
 	// instance holds the settings every organization shares.
 	instance *instance.Store
 	// fetch retrieves documents domains publish, such as MTA-STS policies;
@@ -60,6 +62,10 @@ type Server struct {
 
 type emailQueue interface {
 	EnqueueEmail(ctx context.Context, msg notify.Message) error
+}
+
+type queueInspector interface {
+	Queues(ctx context.Context) ([]jobs.Queue, error)
 }
 
 type redactionQueue interface {
@@ -77,7 +83,7 @@ func New(cfg *config.Config, db *pgxpool.Pool, a *auth.Authenticator, box *crypt
 		renderer: notify.NewRendererFrom(cfg.PublicURL, st.LocaleFunc()), webhooks: wh, alerts: ar, sources: reg, settings: settings.New(db),
 		fetch: dnscheck.HTTPClient(), instance: st}
 	if jc != nil {
-		s.emails, s.redactions = jc, jc
+		s.emails, s.redactions, s.queues = jc, jc, jc
 	}
 	return s
 }
@@ -120,6 +126,7 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.Delete("/admins/{userID}", s.handle(s.removeInstanceAdmin))
 				r.Get("/audit-log", s.handle(s.listInstanceAuditLog))
 				r.Get("/update", s.handle(s.getUpdate))
+				r.Get("/status", s.handle(s.getStatus))
 				r.Get("/settings/{group}", s.handle(s.getInstanceSettings))
 				r.Put("/settings/{group}", s.handle(s.saveInstanceSettings))
 				r.Delete("/settings/{group}", s.handle(s.resetInstanceSettings))

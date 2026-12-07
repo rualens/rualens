@@ -41,6 +41,24 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	return migrate(ctx, sqlDB)
 }
 
+// Version returns the applied schema version and the latest one this binary
+// embeds; they differ until migrations run.
+func Version(ctx context.Context, pool *pgxpool.Pool) (current, latest int64, err error) {
+	sqlDB := stdlib.OpenDBFromPool(pool)
+	defer sqlDB.Close()
+	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, mustSub(migrations, "migrations"))
+	if err != nil {
+		return 0, 0, fmt.Errorf("db: migrations: %w", err)
+	}
+	if current, err = provider.GetDBVersion(ctx); err != nil {
+		return 0, 0, fmt.Errorf("db: schema version: %w", err)
+	}
+	if sources := provider.ListSources(); len(sources) > 0 {
+		latest = sources[len(sources)-1].Version
+	}
+	return current, latest, nil
+}
+
 func migrate(ctx context.Context, sqlDB *sql.DB) error {
 	// The advisory lock serializes processes migrating at once, such as the
 	// api, worker and scheduler starting together.

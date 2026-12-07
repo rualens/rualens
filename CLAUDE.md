@@ -16,7 +16,7 @@ go test ./internal/dmarc -run TestParseAggregate     # single test
 go run ./cmd/rualens all    # api + worker + scheduler in one process
 ```
 
-Tests that need PostgreSQL (e.g. `internal/ingest`) skip unless `RUALENS_TEST_DATABASE_URL` is set, e.g. `postgres://postgres:postgres@localhost:5432/rualens_test?sslmode=disable` (CI provides one).
+Tests that need PostgreSQL (e.g. `internal/ingest`) skip unless `RUALENS_TEST_DATABASE_URL` is set, e.g. `postgres://postgres:postgres@localhost:5432/rualens_test?sslmode=disable` (CI provides one). `TestQueues` in `internal/jobs` likewise needs a Valkey or Redis server at `RUALENS_TEST_REDIS_URL`.
 
 UI (run in `ui/`, Node 24, pnpm 12 pinned via `packageManager`):
 

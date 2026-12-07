@@ -547,6 +547,28 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
 
+  /api/v1/instance/status:
+    get:
+      operationId: getInstanceStatus
+      tags: [Instance administration]
+      summary: Get the status of the instance
+      description: |
+        Which api, worker and scheduler processes run, from the heartbeat
+        each sends every 30 seconds (down after 2 minutes without one), the
+        task queues, the schema version and the mailbox sources of every
+        organization, failing ones first (at most 500).
+      x-rualens-instance-admin: true
+      security:
+        - oidc: []
+      responses:
+        '200':
+          description: The status.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstanceStatus'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
   /api/v1/instance/audit-log:
     get:
       operationId: listInstanceAuditLog
@@ -2568,6 +2590,77 @@ components:
             - {$ref: '#/components/schemas/DateTime'}
             - {type: 'null'}
           description: When the saved values last changed; null when none.
+
+    InstanceStatus:
+      type: object
+      required: [version, schema, roles, processes, queues, sources]
+      properties:
+        version: {type: string, description: The version of the API answering.}
+        schema:
+          type: object
+          required: [current, latest]
+          description: The applied migration and the latest one the API embeds.
+          properties:
+            current: {type: integer, format: int64}
+            latest: {type: integer, format: int64}
+        roles:
+          type: object
+          description: Whether a process of each role (`api`, `worker`, `scheduler`) is up.
+          additionalProperties: {type: boolean}
+        processes:
+          type: array
+          description: The processes seen in the last day, by role, running ones first.
+          items:
+            type: object
+            required: [id, role, host, version, started_at, seen_at, up]
+            properties:
+              id: {type: string, description: 'role@host:pid'}
+              role: {type: string, enum: [api, worker, scheduler]}
+              host: {type: string}
+              version: {type: string}
+              started_at: {$ref: '#/components/schemas/DateTime'}
+              seen_at: {$ref: '#/components/schemas/DateTime'}
+              up: {type: boolean, description: The last heartbeat is less than 2 minutes old.}
+        queues:
+          type: [array, 'null']
+          description: The task queues; null when they could not be read.
+          items:
+            type: object
+            required: [name, pending, active, scheduled, retry, archived, processed_today, failed_today, paused]
+            properties:
+              name: {type: string, enum: [default, low]}
+              pending: {type: integer}
+              active: {type: integer}
+              scheduled: {type: integer}
+              retry: {type: integer, description: Tasks waiting to be tried again after a failure.}
+              archived: {type: integer, description: Tasks that failed for good.}
+              processed_today: {type: integer}
+              failed_today: {type: integer}
+              paused: {type: boolean}
+        queues_error: {type: string, description: Why the queues could not be read.}
+        sources:
+          type: array
+          items:
+            type: object
+            required: [id, org_id, org_name, name, kind, enabled, last_status, last_error, last_run_at, last_success_at, needs_reconnect]
+            properties:
+              id: {type: string, format: uuid}
+              org_id: {type: string, format: uuid}
+              org_name: {type: string}
+              name: {type: string}
+              kind: {type: string, enum: [imap, gmail, msgraph]}
+              enabled: {type: boolean}
+              last_status: {type: string, enum: [pending, ok, error]}
+              last_error: {type: string}
+              last_run_at:
+                oneOf:
+                  - {$ref: '#/components/schemas/DateTime'}
+                  - {type: 'null'}
+              last_success_at:
+                oneOf:
+                  - {$ref: '#/components/schemas/DateTime'}
+                  - {type: 'null'}
+              needs_reconnect: {type: boolean}
 
     InstanceUpdate:
       type: object

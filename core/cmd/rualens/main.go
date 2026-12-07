@@ -32,6 +32,7 @@ import (
 	"github.com/rualens/rualens/core/internal/notify"
 	"github.com/rualens/rualens/core/internal/settings"
 	"github.com/rualens/rualens/core/internal/sources"
+	"github.com/rualens/rualens/core/internal/status"
 	"github.com/rualens/rualens/core/internal/updates"
 	"github.com/rualens/rualens/core/internal/version"
 	"github.com/rualens/rualens/core/internal/zitadel"
@@ -208,6 +209,14 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 		}
 		g.Go(func() error { return s.Run(ctx) })
 	}
+	// The status page tells which roles run from these heartbeats.
+	var roles []string
+	for role, on := range map[string]bool{status.RoleAPI: runAPI, status.RoleWorker: runWorker, status.RoleScheduler: runScheduler} {
+		if on {
+			roles = append(roles, role)
+		}
+	}
+	g.Go(func() error { return status.Heartbeat(ctx, pool, roles...) })
 	slog.Info("rualens started", "command", cmd, "version", version.Version)
 	return g.Wait()
 }

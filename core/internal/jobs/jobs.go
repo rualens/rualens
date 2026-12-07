@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -67,7 +68,8 @@ type enrichPayload struct {
 
 // Client enqueues tasks.
 type Client struct {
-	c *asynq.Client
+	c   *asynq.Client
+	opt asynq.RedisConnOpt
 	// email reports whether email is configured; nil when it never is.
 	email func(context.Context) (bool, error)
 }
@@ -84,7 +86,47 @@ func RedisOpt(url string) (asynq.RedisConnOpt, error) {
 // NewClient returns a client. When email reports false, EnqueueEmail drops
 // messages, so callers need not check whether SMTP is configured.
 func NewClient(opt asynq.RedisConnOpt, email func(context.Context) (bool, error)) *Client {
-	return &Client{c: asynq.NewClient(opt), email: email}
+	return &Client{c: asynq.NewClient(opt), opt: opt, email: email}
+}
+
+// Queue is the state of a task queue.
+type Queue struct {
+	Name      string `json:"name"`
+	Pending   int    `json:"pending"`
+	Active    int    `json:"active"`
+	Scheduled int    `json:"scheduled"`
+	// Retry counts the tasks waiting to be tried again after a failure.
+	Retry int `json:"retry"`
+	// Archived counts the tasks that failed for good.
+	Archived       int  `json:"archived"`
+	ProcessedToday int  `json:"processed_today"`
+	FailedToday    int  `json:"failed_today"`
+	Paused         bool `json:"paused"`
+}
+
+// Queues returns the state of the task queues.
+func (c *Client) Queues(context.Context) ([]Queue, error) {
+	in := asynq.NewInspector(c.opt)
+	defer in.Close()
+	known, err := in.Queues()
+	if err != nil {
+		return nil, fmt.Errorf("jobs: queues: %w", err)
+	}
+	out := []Queue{}
+	for _, name := range []string{queueDefault, queueLow} {
+		if !slices.Contains(known, name) {
+			// A queue exists once a task was queued in it.
+			out = append(out, Queue{Name: name})
+			continue
+		}
+		q, err := in.GetQueueInfo(name)
+		if err != nil {
+			return nil, fmt.Errorf("jobs: queue %s: %w", name, err)
+		}
+		out = append(out, Queue{Name: name, Pending: q.Pending, Active: q.Active, Scheduled: q.Scheduled,
+			Retry: q.Retry, Archived: q.Archived, ProcessedToday: q.Processed, FailedToday: q.Failed, Paused: q.Paused})
+	}
+	return out, nil
 }
 
 func (c *Client) Close() error { return c.c.Close() }
