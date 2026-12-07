@@ -59,6 +59,27 @@ This is the high-level direction of RuaLens. Individual tasks and bugs are track
 - [x] Configuration and environment variable reference
 - [x] User guide
 
+## v0.8 — Instance administration
+
+- [ ] Instance administrator role
+- [ ] Instance settings in the app (SMTP, mailbox connector apps, organization creation and defaults), with environment variables taking precedence
+- [ ] Version display and notification of new releases
+- [ ] System status page
+- [ ] Sign-in pages and Zitadel emails in the RuaLens style
+
+## v0.9 — DNS automation
+
+- [ ] DNS provider connections (Cloudflare, Route 53)
+- [ ] Suggested fixes and policy rollout steps applied through the DNS provider
+- [ ] Bulk domain onboarding with report arrival checks
+
+## v0.10 — Domain insights and notifications
+
+- [ ] Parked domain and subdomain policy checks
+- [ ] DKIM key rotation tracking
+- [ ] DNS changes and policy steps on the dashboard charts
+- [ ] Slack, Microsoft Teams and Discord notification channels
+
 ## v1.0 — Stable
 
 - [ ] Stable API and database upgrade guarantees
