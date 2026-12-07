@@ -19,6 +19,7 @@ import (
 	"github.com/rualens/rualens/core/internal/notify"
 	"github.com/rualens/rualens/core/internal/notify/notifytest"
 	"github.com/rualens/rualens/core/internal/sources"
+	"github.com/rualens/rualens/core/internal/version"
 )
 
 // testUser creates a user with a verified email address.
@@ -419,5 +420,38 @@ func TestInstanceOrgCreation(t *testing.T) {
 	}
 	if code := create(user, userEmail); code != http.StatusCreated {
 		t.Errorf("everyone, user: %d, want 201", code)
+	}
+}
+
+func TestInstanceUpdate(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM settings WHERE key = 'updates.latest'`) })
+	if _, err := pool.Exec(ctx, `INSERT INTO settings (key, value) VALUES ('updates.latest', $1)
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+		`{"version":"v9.0.0","url":"https://github.com/rualens/rualens/releases/tag/v9.0.0","checked_at":"2026-12-01T00:00:00Z"}`); err != nil {
+		t.Fatal(err)
+	}
+	old := version.Version
+	version.Version = "v0.1.0"
+	t.Cleanup(func() { version.Version = old })
+	adminEmail := "update-" + uuid.NewString()[:8] + "@example.com"
+	admin := testUser(t, pool, adminEmail)
+	other := testUser(t, pool, "nobody-"+uuid.NewString()[:8]+"@example.com")
+	const path = "/api/v1/instance/update"
+
+	h := testServer(t, pool, &config.Config{AdminEmail: adminEmail, UpdateCheck: true})
+	if code, _ := do(t, h, other, http.MethodGet, path, ``); code != http.StatusForbidden {
+		t.Errorf("other user: %d, want 403", code)
+	}
+	code, body := doAs(t, h, admin, adminEmail, http.MethodGet, path, ``)
+	if code != http.StatusOK || !strings.Contains(body, `"available":true`) || !strings.Contains(body, `"version":"v9.0.0"`) {
+		t.Errorf("newer release: %d %s", code, body)
+	}
+
+	h = testServer(t, pool, &config.Config{AdminEmail: adminEmail})
+	code, body = doAs(t, h, admin, adminEmail, http.MethodGet, path, ``)
+	if code != http.StatusOK || !strings.Contains(body, `"latest":null`) || !strings.Contains(body, `"check":false`) {
+		t.Errorf("checks off: %d %s", code, body)
 	}
 }

@@ -32,6 +32,7 @@ import (
 	"github.com/rualens/rualens/core/internal/notify"
 	"github.com/rualens/rualens/core/internal/settings"
 	"github.com/rualens/rualens/core/internal/sources"
+	"github.com/rualens/rualens/core/internal/updates"
 	"github.com/rualens/rualens/core/internal/version"
 	"github.com/rualens/rualens/core/internal/zitadel"
 )
@@ -201,6 +202,9 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 		s.InstanceAuditDays = func(ctx context.Context) (*int, error) {
 			ret, err := instanceSettings.RetentionDefaults(ctx)
 			return ret.AuditDays, err
+		}
+		if cfg.UpdateCheck {
+			s.CheckUpdates = updates.NewChecker(settings.New(pool), &http.Client{}, updates.LatestURL).Run
 		}
 		g.Go(func() error { return s.Run(ctx) })
 	}

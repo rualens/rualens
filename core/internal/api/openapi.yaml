@@ -525,6 +525,28 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
 
+  /api/v1/instance/update:
+    get:
+      operationId: getInstanceUpdate
+      tags: [Instance administration]
+      summary: Check for a new release
+      description: |
+        Whether a newer stable release exists. The scheduler asks GitHub for
+        the latest release once a day, sending nothing about the instance;
+        `RUALENS_UPDATE_CHECK=false` turns this off, and then `check` is false
+        and `latest` null.
+      x-rualens-instance-admin: true
+      security:
+        - oidc: []
+      responses:
+        '200':
+          description: The running and latest versions.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstanceUpdate'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
   /api/v1/instance/audit-log:
     get:
       operationId: listInstanceAuditLog
@@ -2546,6 +2568,24 @@ components:
             - {$ref: '#/components/schemas/DateTime'}
             - {type: 'null'}
           description: When the saved values last changed; null when none.
+
+    InstanceUpdate:
+      type: object
+      required: [current, check, latest, available]
+      properties:
+        current: {type: string, description: 'The running version, such as `v0.8.0`, or `dev`.'}
+        check: {type: boolean, description: The instance checks for new releases.}
+        latest:
+          oneOf:
+            - type: object
+              required: [version, url, checked_at]
+              properties:
+                version: {type: string, description: 'The latest stable release, such as `v0.9.0`.'}
+                url: {type: string, format: uri, description: Its release notes.}
+                checked_at: {$ref: '#/components/schemas/DateTime'}
+            - {type: 'null'}
+          description: The latest release found; null before the first check or when checks are off.
+        available: {type: boolean, description: The latest release is newer than the running version.}
 
     InstanceSettingsUpdate:
       type: object

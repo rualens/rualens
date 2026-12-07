@@ -19,6 +19,8 @@ import (
 	"github.com/rualens/rualens/core/internal/auth"
 	"github.com/rualens/rualens/core/internal/instance"
 	"github.com/rualens/rualens/core/internal/notify"
+	"github.com/rualens/rualens/core/internal/updates"
+	"github.com/rualens/rualens/core/internal/version"
 )
 
 // isInstanceAdmin reports whether a user administers the instance: the user
@@ -289,6 +291,23 @@ func (s *Server) resetInstanceSettings(w http.ResponseWriter, r *http.Request) e
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
+}
+
+// getUpdate tells whether a newer stable release exists, from the scheduler's
+// last check.
+func (s *Server) getUpdate(w http.ResponseWriter, r *http.Request) error {
+	out := map[string]any{"current": version.Version, "check": s.cfg.UpdateCheck, "latest": nil, "available": false}
+	if s.cfg.UpdateCheck {
+		latest, err := updates.Latest(r.Context(), s.settings)
+		if err != nil {
+			return err
+		}
+		if latest != nil {
+			out["latest"] = latest
+			out["available"] = updates.Newer(version.Version, latest.Version)
+		}
+	}
+	return writeJSON(w, http.StatusOK, out)
 }
 
 // testSMTP sends a test email to the caller through the SMTP server of the

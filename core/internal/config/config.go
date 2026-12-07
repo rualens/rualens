@@ -34,6 +34,9 @@ type Config struct {
 	// AdminEmail is the verified email of the user who is always an instance
 	// administrator; empty for none.
 	AdminEmail string
+	// UpdateCheck lets the scheduler ask GitHub for the latest release once
+	// a day.
+	UpdateCheck bool
 	// WebhookAllowPrivate allows webhook deliveries to private, loopback and
 	// link-local addresses.
 	WebhookAllowPrivate bool
@@ -130,6 +133,7 @@ func Load() (*Config, error) {
 		PublicURL:           strings.TrimRight(env("RUALENS_PUBLIC_URL", "http://localhost:8080"), "/"),
 		AutoMigrate:         envBool("RUALENS_AUTO_MIGRATE", true),
 		AdminEmail:          strings.TrimSpace(os.Getenv("RUALENS_ADMIN_EMAIL")),
+		UpdateCheck:         envBool("RUALENS_UPDATE_CHECK", true),
 		WebhookAllowPrivate: envBool("RUALENS_WEBHOOK_ALLOW_PRIVATE", false),
 		GeoIPCountryDB:      os.Getenv("RUALENS_GEOIP_COUNTRY_DB"),
 		GeoIPASNDB:          os.Getenv("RUALENS_GEOIP_ASN_DB"),

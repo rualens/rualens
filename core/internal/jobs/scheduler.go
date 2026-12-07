@@ -28,6 +28,9 @@ type Scheduler struct {
 	InstanceAuditDays func(context.Context) (*int, error)
 	// lastInstancePurge is when they were last purged.
 	lastInstancePurge time.Time
+	// CheckUpdates, when set, looks for a new release; it runs at every
+	// tick and decides itself when to ask.
+	CheckUpdates func(context.Context) error
 }
 
 func NewScheduler(db *pgxpool.Pool, client *Client, interval, alertInterval, dnsInterval time.Duration) *Scheduler {
@@ -139,6 +142,11 @@ func (s *Scheduler) tick(ctx context.Context) error {
 	// digests.
 	if err := s.purgeInstanceAudit(ctx); err != nil && ctx.Err() == nil {
 		slog.Error("purge instance audit events", "err", err)
+	}
+	if s.CheckUpdates != nil {
+		if err := s.CheckUpdates(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("check for a new release", "err", err)
+		}
 	}
 	return s.scheduleDigests(ctx)
 }

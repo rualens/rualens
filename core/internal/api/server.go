@@ -119,6 +119,7 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.Post("/admins", s.handle(s.addInstanceAdmin))
 				r.Delete("/admins/{userID}", s.handle(s.removeInstanceAdmin))
 				r.Get("/audit-log", s.handle(s.listInstanceAuditLog))
+				r.Get("/update", s.handle(s.getUpdate))
 				r.Get("/settings/{group}", s.handle(s.getInstanceSettings))
 				r.Put("/settings/{group}", s.handle(s.saveInstanceSettings))
 				r.Delete("/settings/{group}", s.handle(s.resetInstanceSettings))
