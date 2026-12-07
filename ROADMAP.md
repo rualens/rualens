@@ -52,12 +52,12 @@ This is the high-level direction of RuaLens. Individual tasks and bugs are track
 
 ## v0.7 — Documentation and demo
 
-- [ ] Documentation site at docs.rualens.app
-- [ ] Demo mode with sample data
-- [ ] API reference (OpenAPI)
-- [ ] Deployment, upgrade and backup guides
-- [ ] Configuration and environment variable reference
-- [ ] User guide
+- [x] Documentation site at docs.rualens.app
+- [x] Demo mode with sample data
+- [x] API reference (OpenAPI)
+- [x] Deployment, upgrade and backup guides
+- [x] Configuration and environment variable reference
+- [x] User guide
 
 ## v1.0 — Stable
 
