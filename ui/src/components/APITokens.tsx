@@ -12,9 +12,7 @@ import { retentionLabel } from '../lib/retention'
 import type { APIToken, APITokenCreated } from '../lib/types'
 import { CopyButton } from './CopyButton'
 import { RoleChip, RoleChoice } from './settings/Roles'
-import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, Field, Input, Modal, Select, Spinner, Table, Td, Th } from './ui'
-
-const docsURL = 'https://github.com/rualens/rualens/blob/main/docs/api-tokens.md'
+import { Badge, Button, Card, CardHeader, DocsLink, EmptyState, ErrorBox, Field, Input, Modal, Select, Spinner, Table, Td, Th } from './ui'
 
 const expiryPresets = [
   { value: '30', label: () => retentionLabel(30) },
@@ -48,9 +46,7 @@ export function APITokens() {
         description={
           <>
             {t('tokens.description')}{' '}
-            <a href={docsURL} target="_blank" rel="noreferrer" className="text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current">
-              {t('tokens.howTo')}
-            </a>
+            <DocsLink path="/api/tokens/">{t('tokens.howTo')}</DocsLink>
           </>
         }
         actions={

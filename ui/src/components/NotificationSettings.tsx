@@ -13,7 +13,7 @@ import { languages } from '../lib/i18n'
 import { useDialogParam } from '../lib/navigation'
 import type { AlertRule, ChannelTestResult, NotificationChannel, SavedNotificationChannel } from '../lib/types'
 import { CopyButton } from './CopyButton'
-import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, Field, Input, Modal, Select, Spinner, Table, Td, Th } from './ui'
+import { Badge, Button, Card, CardHeader, DocsLink, EmptyState, ErrorBox, Field, Input, Modal, Select, Spinner, Table, Td, Th } from './ui'
 import { Checkbox } from './ui/checkbox'
 import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader } from './ui/sheet'
 import { Switch } from './ui/switch'
@@ -47,7 +47,12 @@ export function NotificationChannels() {
     <Card>
       <CardHeader
         title={t('notif.channels')}
-        description={t('notif.channelsHelp')}
+        description={
+          <>
+            {t('notif.channelsHelp')}{' '}
+            <DocsLink path="/guide/alerts/#notifications">{t('notif.channelsDocs')}</DocsLink>
+          </>
+        }
         actions={
           canAdmin && (
             <Button size="sm" onClick={() => setEditing('new')}>
@@ -391,7 +396,14 @@ function ChannelModal({ channel, onClose }: { channel: NotificationChannel | nul
           </>
         ) : (
           <>
-            <Field label={'URL'} hint={t('notif.urlHelp')}>
+            <Field
+              label={'URL'}
+              hint={
+                <>
+                  {t('notif.urlHelp')} <DocsLink path="/api/webhooks/">{t('notif.webhookDocs')}</DocsLink>
+                </>
+              }
+            >
               <Input
                 type="url"
                 value={url}

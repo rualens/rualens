@@ -7,6 +7,7 @@ import {
   ArrowUpRight,
   CheckCircle2,
   ChevronRight,
+  ExternalLink,
   House,
   Info,
   Loader2,
@@ -19,6 +20,7 @@ import { Link, useParams } from 'react-router'
 
 import { errorMessage } from '../../lib/errors'
 import { fmtDecimal, fmtNumber, fmtRate, meterTone } from '../../lib/format'
+import { docsPage } from '../../lib/nav'
 import { useOnNavigate } from '../../lib/navigation'
 import { cn } from '../../lib/utils'
 import { ButtonBase } from './button'
@@ -41,6 +43,23 @@ export function Button({
       {loading && <Loader2 className="size-4 animate-spin" aria-hidden />}
       {children}
     </ButtonBase>
+  )
+}
+
+/** DocsLink opens a page of the documentation site, such as '/api/tokens/', in a new tab. */
+export function DocsLink({ path, children }: { path: string; children: ReactNode }) {
+  const { t } = useTranslation()
+  return (
+    <a
+      href={docsPage(path)}
+      target="_blank"
+      rel="noreferrer noopener"
+      className="text-ink underline decoration-line-strong underline-offset-2 hover:decoration-current"
+    >
+      {children}
+      <ExternalLink className="ml-0.5 inline size-3 align-[-1px]" aria-hidden />
+      <span className="sr-only"> ({t('common.newTab')})</span>
+    </a>
   )
 }
 

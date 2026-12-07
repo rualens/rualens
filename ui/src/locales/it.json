@@ -285,7 +285,8 @@
     "cancel": "Annulla",
     "close": "Chiudi",
     "loading": "Caricamento…",
-    "moreActions": "Altre azioni"
+    "moreActions": "Altre azioni",
+    "newTab": "si apre in una nuova scheda"
   },
   "copy": {
     "copied": "Copiato",
@@ -832,6 +833,7 @@
     "added": "Aggiunta il {date}",
     "addedToast": "Mappatura aggiunta",
     "description": "I membri di questi gruppi del provider di identità entrano con il ruolo mappato quando accedono, ed escono quando lasciano il gruppo. Vale il ruolo più alto.",
+    "docs": "Configurare i gruppi",
     "empty": "Nessuna mappatura di gruppo",
     "emptyOther": "I proprietari possono mappare i gruppi del provider di identità ai ruoli per gestire gli accessi in modo centralizzato.",
     "emptyOwner": "Mappa un gruppo del tuo provider di identità a un ruolo per gestire gli accessi in modo centralizzato.",
@@ -904,6 +906,7 @@
     "between": "Tra {min, number} e {max, number}.",
     "channel": "Canale",
     "channels": "Canali di notifica",
+    "channelsDocs": "Come funzionano le notifiche",
     "channelsHelp": "Dove vengono inviati gli avvisi e il riepilogo settimanale.",
     "deleteConfirm": "Eliminare {name}? Le regole di avviso smettono di notificarlo. Gli avvisi restano nella pagina degli avvisi.",
     "deleteName": "Elimina {name}",
@@ -952,6 +955,7 @@
     "thresholds": "Soglie",
     "urlHelp": "RuaLens invia una richiesta POST firmata per ogni avviso.",
     "webhook": "Webhook",
+    "webhookDocs": "Contenuto e firma",
     "webhookHelp": "Una richiesta POST firmata per ogni avviso.",
     "webhookPlaceholder": "Webhook degli incidenti"
   },
@@ -1388,6 +1392,7 @@
     "deleted": "{name} eliminata",
     "description": "Caselle che ricevono i tuoi report DMARC e TLS. Vengono controllate periodicamente per nuovi report.",
     "detected": "Rilevato: {reasons}",
+    "docs": "Configurare le sorgenti",
     "domainsHelp": "I domini vengono rilevati quando i loro report arrivano qui o quando il loro indirizzo rua è questa casella. Aggiungi gli altri i cui report arrivano a questa casella tramite un alias o un inoltro, così non vengono segnalati come privi di sorgente.",
     "domainsHere": "I report di questi domini arrivano qui",
     "domainsLater": "I domini vengono rilevati quando arrivano i report. Puoi aggiungerne altri dopo il collegamento.",

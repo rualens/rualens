@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - The API is described by an OpenAPI 3.1 document, served without authentication at `GET /api/v1/openapi.yaml`. It gives each operation's parameters, bodies, responses and errors, the minimum role it needs, and whether API tokens may call it. Unlike the rest of RuaLens, the document is licensed under MIT-0, so clients can be generated from it freely.
+- The Sources page, the notification channels, the webhook form, group mappings and API tokens link to their pages on https://docs.rualens.app, which open in a new tab. API tokens linked to a file on GitHub before.
 
 ### Fixed
 

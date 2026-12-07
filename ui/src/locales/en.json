@@ -285,7 +285,8 @@
     "cancel": "Cancel",
     "close": "Close",
     "loading": "Loading…",
-    "moreActions": "More actions"
+    "moreActions": "More actions",
+    "newTab": "opens in a new tab"
   },
   "copy": {
     "copied": "Copied",
@@ -832,6 +833,7 @@
     "added": "Added {date}",
     "addedToast": "Mapping added",
     "description": "Members of these identity provider groups join with the mapped role when they sign in, and leave when they leave the group. The highest role wins.",
+    "docs": "Setting up groups",
     "empty": "No group mappings",
     "emptyOther": "Owners can map identity provider groups to roles to manage access centrally.",
     "emptyOwner": "Map a group from your identity provider to a role to manage access centrally.",
@@ -904,6 +906,7 @@
     "between": "Between {min, number} and {max, number}.",
     "channel": "Channel",
     "channels": "Notification channels",
+    "channelsDocs": "How notifications work",
     "channelsHelp": "Where alerts and the weekly digest are sent.",
     "deleteConfirm": "Delete {name}? Alert rules stop notifying it. Alerts stay on the alerts page.",
     "deleteName": "Delete {name}",
@@ -952,6 +955,7 @@
     "thresholds": "Thresholds",
     "urlHelp": "RuaLens sends a signed POST request for each alert.",
     "webhook": "Webhook",
+    "webhookDocs": "Payload and signature",
     "webhookHelp": "A signed POST request for each alert.",
     "webhookPlaceholder": "Incident webhook"
   },
@@ -1388,6 +1392,7 @@
     "deleted": "{name} deleted",
     "description": "Mailboxes that receive your DMARC and TLS reports. They are checked periodically for new reports.",
     "detected": "Detected: {reasons}",
+    "docs": "Setting up sources",
     "domainsHelp": "Domains are detected when their reports arrive here or their rua address is this mailbox. Add the others whose reports reach this mailbox through an alias or a forward, so they are not flagged as having no source.",
     "domainsHere": "Reports for these domains arrive here",
     "domainsLater": "Domains are detected once reports arrive. You can add others after connecting.",

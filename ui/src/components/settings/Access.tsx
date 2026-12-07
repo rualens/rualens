@@ -9,7 +9,7 @@ import { fmtDate } from '../../lib/format'
 import { useOrg } from '../../lib/hooks'
 import type { GroupMapping, Role } from '../../lib/types'
 import { APITokens } from '../APITokens'
-import { Button, Card, CardHeader, Dropdown, EmptyState, ErrorBox, Field, Input, MenuItem, MenuSeparator, Modal, Spinner } from '../ui'
+import { Button, Card, CardHeader, DocsLink, Dropdown, EmptyState, ErrorBox, Field, Input, MenuItem, MenuSeparator, Modal, Spinner } from '../ui'
 import { RoleChip, RoleChoice, RoleItems } from './Roles'
 
 const allRoles: Role[] = ['viewer', 'admin', 'owner']
@@ -51,7 +51,12 @@ function GroupMappings() {
     <Card>
       <CardHeader
         title={t('mappings.title')}
-        description={t('mappings.description')}
+        description={
+          <>
+            {t('mappings.description')}{' '}
+            <DocsLink path="/install/sign-in/#roles-from-groups">{t('mappings.docs')}</DocsLink>
+          </>
+        }
         actions={
           isOwner && (
             <Button size="sm" onClick={() => setAdding(true)}>

@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import {
   Badge,
   Button,
+  DocsLink,
   Dropdown,
   ErrorBox,
   Field,
@@ -81,7 +82,12 @@ export default function SourcesPage() {
     <>
       <PageHeader
         title={t("nav.sources")}
-        description={t("sourcesPage.description")}
+        description={
+          <>
+            {t("sourcesPage.description")}{" "}
+            <DocsLink path="/guide/sources/">{t("sourcesPage.docs")}</DocsLink>
+          </>
+        }
         actions={
           canAdmin && (
             <>

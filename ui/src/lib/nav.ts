@@ -52,3 +52,6 @@ export const nav: NavItem[] = [
 export const orgPath = (orgId: string, to: string) => `/o/${orgId}${to ? `/${to}` : ''}`
 
 export const docsUrl = 'https://docs.rualens.app'
+
+/** docsPage returns the address of a page of the documentation site, such as '/api/tokens/'. */
+export const docsPage = (path: string) => docsUrl + path
