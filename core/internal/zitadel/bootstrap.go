@@ -79,6 +79,9 @@ func Bootstrap(ctx context.Context, o Options) (Result, error) {
 		return Result{}, err
 	}
 
+	if err := c.ensureLoginURL(ctx); err != nil {
+		return Result{}, err
+	}
 	projectID, err := c.ensureProject(ctx)
 	if err != nil {
 		return Result{}, err

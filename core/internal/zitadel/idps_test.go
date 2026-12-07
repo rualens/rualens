@@ -27,6 +27,10 @@ type fakeAdmin struct {
 	// Action targets by id and execution targets by condition.
 	targets    map[string]map[string]any
 	executions map[string][]any
+	// loginV2 is the instance's login v2 feature; featurePuts counts its
+	// updates.
+	loginV2     map[string]any
+	featurePuts int
 }
 
 func newFakeAdmin(t *testing.T) (*fakeAdmin, *client) {
@@ -89,6 +93,12 @@ func (f *fakeAdmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"user": map[string]any{"human": map[string]any{
 			"email": map[string]any{"email": email}}}})
+	case p == "/v2/features/instance" && r.Method == http.MethodGet:
+		_ = json.NewEncoder(w).Encode(map[string]any{"loginV2": f.loginV2})
+	case p == "/v2/features/instance" && r.Method == http.MethodPut:
+		f.featurePuts++
+		f.loginV2, _ = body["loginV2"].(map[string]any)
+		_, _ = w.Write([]byte("{}"))
 	case p == "/v2/actions/targets" && r.Method == http.MethodPost:
 		f.next++
 		id := fmt.Sprintf("target-%d", f.next)

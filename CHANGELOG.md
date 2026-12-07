@@ -20,6 +20,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The Compose file no longer sets `RUALENS_ALLOW_ORG_CREATION` to `true` by default, so organization creation can be chosen in the app; an `.env` that sets it keeps it fixed.
 - The deployment guide and the webhook and API token guides moved to https://docs.rualens.app; `.env.example`, the Compose files and `setup.sh` link to its pages. The repository keeps the contributor documentation (architecture, development, translations, brand).
 
+### Fixed
+
+- After the public URL of an existing stack changes, such as a switch from HTTP to HTTPS, sign-in no longer goes to the old login address: `bootstrap` updates the login URL Zitadel stored when it created its instance.
+
 ## [0.7.0] - 2026-12-07
 
 ### Added
