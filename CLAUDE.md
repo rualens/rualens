@@ -95,6 +95,7 @@ Issues are grouped into milestones that match the `ROADMAP.md` sections (v0.2, v
 
 - One branch and one pull request per issue, named `<type>/<issue>-<slug>` (e.g. `feat/1-smtp-mailer`); changes without an issue use `<type>/<slug>`. Branch from an up-to-date `main`, and start an issue only after the issues it depends on are merged.
 - The pull request targets `main`, uses the issue title as its title, and has `Closes #N` in its body and in the main commit.
+- Never add Claude or AI attribution anywhere: no "Generated with Claude Code" line or similar in pull requests, issues, comments, release notes or code, and no `Co-Authored-By` trailer in commits.
 - Merge only when CI and the CLA check pass. Merge locally with a fast-forward (`git rebase main`, then `git merge --ff-only` and push `main`) so the atomic commits and their GPG signatures are kept; GitHub marks the pull request as merged. Do not use GitHub's squash or rebase merge.
 - If a PR branch falls behind `main`, rebase it and push with `git push --force-with-lease origin <branch>` run as a standalone command, not chained with `&&`. Never force-push `main`. After a force-push GitHub may start CI late: wait for the run instead of closing and reopening the PR, which starts a second run that cancels the first.
 - Before merging, tick the acceptance criteria in the issue body. Issues are closed by the merge, never by hand. Delete the branch locally and on GitHub afterwards.
