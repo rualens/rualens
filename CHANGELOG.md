@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-07
+
 ### Added
 
 - The API is described by an OpenAPI 3.1 document, served without authentication at `GET /api/v1/openapi.yaml`. It gives each operation's parameters, bodies, responses and errors, the minimum role it needs, and whether API tokens may call it. Unlike the rest of RuaLens, the document is licensed under MIT-0, so clients can be generated from it freely.
@@ -188,7 +190,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Docker Compose stack with Caddy, PostgreSQL, Valkey and Zitadel.
 - Fixed top bar with organization breadcrumb switcher, search (Cmd/Ctrl+K) over pages, domains and reporters, and a user menu with theme (system, light, dark), language and sign out.
 
-[Unreleased]: https://github.com/rualens/rualens/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/rualens/rualens/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/rualens/rualens/releases/tag/v0.7.0
 [0.6.1]: https://github.com/rualens/rualens/releases/tag/v0.6.1
 [0.6.0]: https://github.com/rualens/rualens/releases/tag/v0.6.0
 [0.5.0]: https://github.com/rualens/rualens/releases/tag/v0.5.0
