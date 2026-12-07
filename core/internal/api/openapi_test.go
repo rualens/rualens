@@ -2,11 +2,15 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,7 +22,9 @@ import (
 	"github.com/pb33f/libopenapi/datamodel"
 	v3 "github.com/pb33f/libopenapi/datamodel/high/v3"
 
+	"github.com/rualens/rualens/core/internal/auth"
 	"github.com/rualens/rualens/core/internal/config"
+	"github.com/rualens/rualens/core/internal/tokens"
 	"github.com/rualens/rualens/core/internal/version"
 )
 
@@ -169,6 +175,112 @@ func TestOpenAPIRoutes(t *testing.T) {
 	for key := range ops {
 		if _, ok := routes[key]; !ok {
 			t.Errorf("openapi.yaml lists %s, which is not a route", key)
+		}
+	}
+}
+
+// access is who may call a route, as its middlewares decide.
+type access struct {
+	// authenticated is set behind the authentication middleware.
+	authenticated bool
+	// minRole is the lowest role of a user that passes, 0 when none does.
+	minRole role
+	// tokens is set when an API token with some role passes.
+	tokens bool
+}
+
+// routeAccess runs the authorization middlewares of a route, requireUser and
+// requireRole, for users and API tokens of each role. The others are skipped:
+// they need a database, and do not decide who may call the route.
+func routeAccess(r walkedRoute) access {
+	funcPtr := func(f any) uintptr { return reflect.ValueOf(f).Pointer() }
+	// The closures requireRole returns are recognized by name: one made here
+	// would be another function wherever the compiler inlines requireRole.
+	const roleCheck = ".requireRole."
+	var a access
+	var checks []func(http.Handler) http.Handler
+	for _, mw := range r.middlewares {
+		p := funcPtr(mw)
+		switch {
+		case p == funcPtr(passThrough):
+			a.authenticated = true
+		case p == funcPtr(requireUser), strings.Contains(runtime.FuncForPC(p).Name(), roleCheck):
+			checks = append(checks, mw)
+		}
+	}
+	passes := func(ctx context.Context, rl role) bool {
+		ctx = context.WithValue(ctx, orgCtxKey{}, orgAccess{Role: rl})
+		reached := false
+		var h http.Handler = http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true })
+		for _, mw := range slices.Backward(checks) {
+			h = mw(h)
+		}
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil))
+		return reached
+	}
+	for _, rl := range []role{roleOwner, roleAdmin, roleViewer} {
+		if passes(auth.WithUser(context.Background(), &auth.User{}), rl) {
+			a.minRole = rl
+		}
+	}
+	for _, rl := range []role{roleViewer, roleAdmin} {
+		ctx := context.WithValue(context.Background(), tokenCtxKey{}, &tokens.Token{Role: roleName(rl)})
+		if passes(ctx, rl) {
+			a.tokens = true
+		}
+	}
+	return a
+}
+
+// TestOpenAPIRoles checks the access the specification documents for each
+// operation against its middlewares: public operations have no security
+// requirement, operations API tokens cannot call list only the oidc scheme,
+// and organization-scoped operations give their minimum role in
+// x-rualens-min-role.
+func TestOpenAPIRoles(t *testing.T) {
+	model, ops := openAPIOperations(t)
+	routes := walkRoutes(t)
+	for key, op := range ops {
+		r, ok := routes[key]
+		if !ok {
+			continue // reported by TestOpenAPIRoutes
+		}
+		a := routeAccess(r)
+
+		security := op.Security
+		if security == nil {
+			security = model.Security
+		}
+		var schemes []string
+		for _, req := range security {
+			for name := range req.Requirements.KeysFromOldest() {
+				schemes = append(schemes, name)
+			}
+		}
+		slices.Sort(schemes)
+		want := []string{"apiToken", "oidc"}
+		switch {
+		case !a.authenticated:
+			want = nil
+		case !a.tokens:
+			want = []string{"oidc"}
+		}
+		if !slices.Equal(schemes, want) {
+			t.Errorf("%s: security schemes %v, want %v", key, schemes, want)
+		}
+
+		var minRole string
+		if op.Extensions != nil {
+			if n := op.Extensions.GetOrZero("x-rualens-min-role"); n != nil {
+				minRole = n.Value
+			}
+		}
+		wantRole := ""
+		if strings.HasPrefix(key[strings.Index(key, " ")+1:], "/api/v1/orgs/{orgID}") {
+			wantRole = roleName(a.minRole)
+		}
+		if minRole != wantRole {
+			t.Errorf("%s: x-rualens-min-role %q, want %q", key, minRole, wantRole)
 		}
 	}
 }
