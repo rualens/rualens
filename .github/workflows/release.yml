@@ -114,7 +114,7 @@ jobs:
             exit 0
           fi
           gh workflow run publish.yml --repo rualens/demo --ref main -f rualens-version="${TAG#v}"
-          echo "Started the demo build for ${TAG#v}: https://github.com/rualens/demo/actions/workflows/publish.yml" >> "$GITHUB_STEP_SUMMARY"
+          echo "Started the demo build for ${TAG#v}." >> "$GITHUB_STEP_SUMMARY"
 
   github-release:
     needs: images
