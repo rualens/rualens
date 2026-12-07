@@ -172,6 +172,10 @@
         "delete": "Group mapping deleted",
         "update": "Group mapping changed"
       },
+      "instance_admin": {
+        "add": "Instance administrator added",
+        "remove": "Instance administrator removed"
+      },
       "invitation": {
         "create": "Invitation sent",
         "decline": "Invitation declined",
@@ -219,6 +223,7 @@
       "dkim_selector": "All DKIM selectors",
       "domain": "All domains",
       "group_mapping": "All group mappings",
+      "instance_admin": "All instance administrators",
       "invitation": "All invitations",
       "member": "All members",
       "org": "All organization actions",
@@ -230,6 +235,7 @@
     "clearFilters": "Clear filters",
     "empty": "No events yet",
     "emptyHelp": "Changes to domains, sources, members and settings will show here.",
+    "emptyHelpInstance": "Changes to the instance administrators will show here.",
     "events": "{count, plural, one {# event} other {# events}}",
     "everyone": "Everyone",
     "files": "{count, plural, one {# file} other {# files}}",
@@ -242,6 +248,7 @@
       "dkim_selector": "DKIM selectors",
       "domain": "Domains",
       "group_mapping": "Group mappings",
+      "instance_admin": "Instance administrators",
       "invitation": "Invitations",
       "member": "Members",
       "org": "Organization",
@@ -821,6 +828,27 @@
     "summary": "{imported, number} imported, {duplicate, number} already present, {invalid, number} invalid",
     "title": "Import reports"
   },
+  "instance": {
+    "admins": {
+      "add": "Add administrator",
+      "addHelp": "Enter the email address of a user who has signed in to RuaLens at least once.",
+      "addShort": "Add",
+      "added": "{email} is now an instance administrator",
+      "addedBy": "Added by {name} on {date}",
+      "addedOn": "Added on {date}",
+      "description": "Instance administrators manage the settings shared by every organization. Being one does not give access to organizations.",
+      "fromEnv": "Always an administrator, set with {name}",
+      "none": "No administrators added yet.",
+      "remove": "Remove",
+      "removeConfirm": "Remove {email} from the instance administrators?",
+      "removed": "{email} is no longer an instance administrator"
+    },
+    "description": "Settings shared by every organization of this RuaLens instance",
+    "sections": "Instance sections",
+    "tabs": {
+      "admins": "Administrators"
+    }
+  },
   "language": {
     "browser": "Same as browser",
     "saveFailed": "The language applies here but could not be saved to your account."
@@ -892,6 +920,7 @@
       "reports": "Reports",
       "setup": "Setup"
     },
+    "instance": "Instance",
     "senders": "Senders",
     "settings": "Settings",
     "sources": "Sources",

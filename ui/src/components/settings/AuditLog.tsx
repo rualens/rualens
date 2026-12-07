@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { DataTable, ListToolbar } from '../DataTable'
 import { Badge, Button, Card, EmptyState, ErrorBox, Input, Select, Spinner } from '../ui'
 import { api, qs } from '../../lib/api'
-import { auditActionLabel, auditActionTone, auditGroupLabel, auditGroups, auditTarget } from '../../lib/audit'
+import { auditActionLabel, auditActionTone, auditGroupLabel, auditGroups, auditTarget, instanceAuditGroups } from '../../lib/audit'
 import { fmtDateTime } from '../../lib/format'
 import { useOrg } from '../../lib/hooks'
 import { columnHelper } from '../../lib/table'
@@ -16,10 +16,17 @@ import type { APIToken, AuditEvent, AuditPage, Invitation, Member } from '../../
 const pageSize = 50
 const col = columnHelper<AuditEvent>()
 
-/** AuditLog lists who changed what in the organization, for admins and owners. */
-export function AuditLog() {
+/**
+ * AuditLog lists who changed what in the organization, for admins and owners, or in the instance,
+ * for instance administrators.
+ */
+export function AuditLog({ scope = 'org' }: { scope?: 'org' | 'instance' }) {
   const { t } = useTranslation()
   const { orgId, base, canAdmin } = useOrg()
+  const instance = scope === 'instance'
+  // The instance page is only shown to instance administrators.
+  const allowed = instance || canAdmin
+  const groups = instance ? instanceAuditGroups : auditGroups
   const [params, setParams] = useSearchParams()
   const filters = {
     actor: params.get('actor') ?? '',
@@ -37,11 +44,12 @@ export function AuditLog() {
       { replace: true },
     )
   const log = useInfiniteQuery({
-    queryKey: ['audit-log', orgId, filters],
-    queryFn: ({ pageParam }) => api.get<AuditPage>(`${base}/audit-log${qs({ ...filters, cursor: pageParam, limit: pageSize })}`),
+    queryKey: instance ? ['instance-audit-log', filters] : ['audit-log', orgId, filters],
+    queryFn: ({ pageParam }) =>
+      api.get<AuditPage>(`${instance ? '/instance' : base}/audit-log${qs({ ...filters, cursor: pageParam, limit: pageSize })}`),
     initialPageParam: '',
     getNextPageParam: (last) => last.next_cursor || undefined,
-    enabled: canAdmin,
+    enabled: allowed,
   })
   const events = useMemo(() => log.data?.pages.flatMap((p) => p.items) ?? [], [log.data])
   const filtered = Object.values(filters).some(Boolean)
@@ -113,7 +121,7 @@ export function AuditLog() {
     return () => io.disconnect()
   }, [hasNextPage, isFetchingNextPage, fetchNextPage])
 
-  if (!canAdmin) {
+  if (!allowed) {
     return (
       <>
         <Card>
@@ -125,10 +133,10 @@ export function AuditLog() {
   return (
     <>
       <ListToolbar active={Object.values(filters).filter(Boolean).length} onReset={() => setParams({}, { replace: true })}>
-        <ActorSelect value={filters.actor} onChange={(v) => setFilter('actor', v)} />
+        {!instance && <ActorSelect value={filters.actor} onChange={(v) => setFilter('actor', v)} />}
         <Select aria-label={t('audit.actionLabel')} value={filters.action} onChange={(e) => setFilter('action', e.target.value)} className="max-w-56">
           <option value="">{t('audit.allActions')}</option>
-          {auditGroups.map((g) => (
+          {groups.map((g) => (
             <optgroup key={g.type} label={auditGroupLabel(g.type)}>
               <option value={`${g.type}.`}>{auditGroupLabel(g.type, true)}</option>
               {g.actions.map((a) => (
@@ -175,7 +183,7 @@ export function AuditLog() {
           </div>
         ) : events.length === 0 ? (
           <EmptyState icon={<History />} title={filtered ? t('audit.noMatch') : t('audit.empty')}>
-            {!filtered && t('audit.emptyHelp')}
+            {!filtered && (instance ? t('audit.emptyHelpInstance') : t('audit.emptyHelp'))}
           </EmptyState>
         ) : (
           <>

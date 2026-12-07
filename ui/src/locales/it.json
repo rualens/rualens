@@ -172,6 +172,10 @@
         "delete": "Mappatura di gruppo eliminata",
         "update": "Mappatura di gruppo modificata"
       },
+      "instance_admin": {
+        "add": "Amministratore dell’istanza aggiunto",
+        "remove": "Amministratore dell’istanza rimosso"
+      },
       "invitation": {
         "create": "Invito inviato",
         "decline": "Invito rifiutato",
@@ -219,6 +223,7 @@
       "dkim_selector": "Tutti i selettori DKIM",
       "domain": "Tutti i domini",
       "group_mapping": "Tutte le mappature di gruppo",
+      "instance_admin": "Tutti gli amministratori dell’istanza",
       "invitation": "Tutti gli inviti",
       "member": "Tutti i membri",
       "org": "Tutte le azioni sull’organizzazione",
@@ -230,6 +235,7 @@
     "clearFilters": "Azzera filtri",
     "empty": "Ancora nessun evento",
     "emptyHelp": "Qui compariranno le modifiche a domini, sorgenti, membri e impostazioni.",
+    "emptyHelpInstance": "Qui compariranno le modifiche agli amministratori dell’istanza.",
     "events": "{count, plural, one {# evento} other {# eventi}}",
     "everyone": "Tutti",
     "files": "{count, plural, one {# file} other {# file}}",
@@ -242,6 +248,7 @@
       "dkim_selector": "Selettori DKIM",
       "domain": "Domini",
       "group_mapping": "Mappature di gruppo",
+      "instance_admin": "Amministratori dell’istanza",
       "invitation": "Inviti",
       "member": "Membri",
       "org": "Organizzazione",
@@ -821,6 +828,27 @@
     "summary": "{imported, number} importati, {duplicate, number} già presenti, {invalid, number} non validi",
     "title": "Importa report"
   },
+  "instance": {
+    "admins": {
+      "add": "Aggiungi amministratore",
+      "addHelp": "Inserisci l’indirizzo email di un utente che ha effettuato l’accesso a RuaLens almeno una volta.",
+      "addShort": "Aggiungi",
+      "added": "{email} ora è amministratore dell’istanza",
+      "addedBy": "Aggiunto da {name} il {date}",
+      "addedOn": "Aggiunto il {date}",
+      "description": "Gli amministratori dell’istanza gestiscono le impostazioni comuni a tutte le organizzazioni. Esserlo non dà accesso alle organizzazioni.",
+      "fromEnv": "Sempre amministratore, impostato con {name}",
+      "none": "Nessun amministratore aggiunto.",
+      "remove": "Rimuovi",
+      "removeConfirm": "Rimuovere {email} dagli amministratori dell’istanza?",
+      "removed": "{email} non è più amministratore dell’istanza"
+    },
+    "description": "Impostazioni comuni a tutte le organizzazioni di questa istanza di RuaLens",
+    "sections": "Sezioni dell’istanza",
+    "tabs": {
+      "admins": "Amministratori"
+    }
+  },
   "language": {
     "browser": "Come il browser",
     "saveFailed": "La lingua si applica qui ma non è stato possibile salvarla nel tuo account."
@@ -892,6 +920,7 @@
       "reports": "Report",
       "setup": "Configurazione"
     },
+    "instance": "Istanza",
     "senders": "Mittenti",
     "settings": "Impostazioni",
     "sources": "Sorgenti",

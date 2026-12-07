@@ -13,6 +13,7 @@ import DomainDetailPage from './pages/DomainDetail'
 import DomainsPage from './pages/Domains'
 import ForensicPage from './pages/Forensic'
 import ForensicDetailPage from './pages/ForensicDetail'
+import InstancePage from './pages/Instance'
 import ReportDetailPage from './pages/ReportDetail'
 import ReportsPage from './pages/Reports'
 import SendersPage from './pages/Senders'
@@ -70,6 +71,7 @@ export default function App() {
           <Route path="upload" element={<Navigate to="../reports?import=1" relative="path" replace />} />
           <Route path="settings/audit-log" element={<AuditLogRedirect />} />
           <Route path="settings/:section?" element={<SettingsPage />} />
+          <Route path="instance/:section?" element={<InstancePage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

@@ -7,6 +7,7 @@ import {
   LockKeyhole,
   ScrollText,
   Send,
+  ServerCog,
   Settings,
   type LucideIcon,
 } from 'lucide-react'
@@ -25,7 +26,10 @@ export interface NavItem {
   group?: NavGroup
   /** Uses the global period and domain filters, so links to it carry them. */
   filtered?: boolean
+  /** Shown to organization admins and owners only. */
   admin?: boolean
+  /** Shown to instance administrators only. */
+  instanceAdmin?: boolean
 }
 
 export type NavGroup = 'reports' | 'inventory' | 'setup'
@@ -47,7 +51,12 @@ export const nav: NavItem[] = [
   { to: 'senders', filtered: true, label: msg('nav.senders'), icon: Send, group: 'inventory' },
   { to: 'sources', label: msg('nav.sources'), icon: Inbox, group: 'setup' },
   { to: 'settings', label: msg('nav.settings'), icon: Settings, group: 'setup' },
+  { to: 'instance', label: msg('nav.instance'), icon: ServerCog, group: 'setup', instanceAdmin: true },
 ]
+
+/** navVisible reports whether a user with these rights sees a navigation item. */
+export const navVisible = (n: NavItem, rights: { canAdmin: boolean; instanceAdmin: boolean }) =>
+  (!n.admin || rights.canAdmin) && (!n.instanceAdmin || rights.instanceAdmin)
 
 export const orgPath = (orgId: string, to: string) => `/o/${orgId}${to ? `/${to}` : ''}`
 

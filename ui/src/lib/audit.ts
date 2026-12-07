@@ -19,6 +19,11 @@ export const auditGroups: { type: string; actions: string[] }[] = [
   { type: 'report', actions: ['report.upload'] },
 ]
 
+/** instanceAuditGroups are the target types and actions of the instance's audit log. */
+export const instanceAuditGroups: { type: string; actions: string[] }[] = [
+  { type: 'instance_admin', actions: ['instance_admin.add', 'instance_admin.remove'] },
+]
+
 // Types and actions are snake_case, which the key types read as i18next contexts.
 const tr = i18n.t as (key: string, params?: Record<string, unknown>) => string
 
@@ -35,7 +40,7 @@ export function auditActionLabel(action: string): string {
 export function auditActionTone(action: string): Tone {
   const verb = action.slice(action.indexOf('.') + 1)
   if (['delete', 'remove', 'revoke'].includes(verb)) return 'critical'
-  if (['create', 'join'].includes(verb)) return 'good'
+  if (['create', 'join', 'add'].includes(verb)) return 'good'
   return 'neutral'
 }
 
@@ -45,6 +50,8 @@ export function auditTarget(e: AuditEvent): string {
   for (const k of ['name', 'email', 'group', 'ip_range', 'selector']) {
     if (typeof req[k] === 'string' && req[k]) return req[k] as string
   }
+  // Removals name what they removed outside the request.
+  if (typeof e.details.email === 'string' && e.details.email) return e.details.email
   if (e.action === 'report.upload' && Array.isArray(e.details.files)) {
     const n = e.details.files.length
     return n === 1 ? String((e.details.files[0] as { file?: string }).file ?? i18n.t('audit.oneFile')) : i18n.t('audit.files', { count: n })

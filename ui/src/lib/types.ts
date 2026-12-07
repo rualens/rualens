@@ -59,6 +59,25 @@ export interface Me {
   orgs: MyOrg[]
   invitations: PendingInvitation[]
   org_creation: boolean
+  /** The user administers the instance. */
+  instance_admin: boolean
+}
+
+/** GET /instance/admins */
+export interface InstanceAdmins {
+  /** RUALENS_ADMIN_EMAIL, always an administrator; empty when unset. */
+  admin_email: string
+  /** The users added by an administrator. */
+  admins: InstanceAdmin[]
+}
+
+export interface InstanceAdmin {
+  user_id: string
+  email: string
+  name: string
+  /** The email of who added them; empty when unknown. */
+  added_by: string
+  created_at: string
 }
 
 export interface Org extends OrgSummary {

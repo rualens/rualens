@@ -25,7 +25,7 @@ import { api } from '../lib/api'
 import { globalFilterParams } from '../lib/filters'
 import { useDomains, useMe, useOrg } from '../lib/hooks'
 import { browserLanguage, languages, msg, setLanguage, type Language, type MessageKey } from '../lib/i18n'
-import { docsUrl, nav, navGroups, orgPath } from '../lib/nav'
+import { docsUrl, nav, navGroups, navVisible, orgPath } from '../lib/nav'
 import { roleLabels } from '../lib/roles'
 import { openSearch } from '../lib/search'
 import { setThemePref, useThemePref, type ThemePref } from '../lib/theme'
@@ -43,6 +43,7 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent)
 export function SidebarContent({ collapsed = false, onToggle }: { collapsed?: boolean; onToggle?: () => void }) {
   const { t } = useTranslation()
   const { orgId, canAdmin } = useOrg()
+  const me = useMe()
   const openAlerts = useOpenAlertCount()
   const { search } = useLocation()
   // The period and domain filters follow the user from page to page.
@@ -97,7 +98,7 @@ export function SidebarContent({ collapsed = false, onToggle }: { collapsed?: bo
               <div className="px-2.5 pb-1.5 text-[11px] font-medium tracking-[0.06em] text-ink-3 uppercase">{t(g.label)}</div>
             )}
             {nav
-              .filter((n) => n.group === g?.key && (!n.admin || canAdmin))
+              .filter((n) => n.group === g?.key && navVisible(n, { canAdmin, instanceAdmin: !!me.data?.instance_admin }))
               .map((n) => (
                 <NavLink
                   key={n.to}

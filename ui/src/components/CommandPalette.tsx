@@ -7,8 +7,8 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 
 import { api, qs } from '../lib/api'
-import { useConfig, useDomains, useFilters, useOrg } from '../lib/hooks'
-import { nav, orgPath } from '../lib/nav'
+import { useConfig, useDomains, useFilters, useMe, useOrg } from '../lib/hooks'
+import { nav, navVisible, orgPath } from '../lib/nav'
 import { useOnNavigate } from '../lib/navigation'
 import { onOpenSearch } from '../lib/search'
 import { sourceKindLabel } from '../lib/sources'
@@ -35,6 +35,7 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closes
 export function CommandPalette() {
   const { t } = useTranslation()
   const { orgId, base, canAdmin } = useOrg()
+  const me = useMe()
   const kinds = useConfig().features.source_kinds as Source['kind'][]
   const f = useFilters()
   const domains = useDomains()
@@ -109,7 +110,7 @@ export function CommandPalette() {
               <Command.Empty className="px-4 py-8 text-center text-sm text-ink-3">{t('palette.empty')}</Command.Empty>
               <Command.Group heading={t('palette.pages')}>
                 {nav
-                  .filter((n) => !n.admin || canAdmin)
+                  .filter((n) => navVisible(n, { canAdmin, instanceAdmin: !!me.data?.instance_admin }))
                   .map((n) => (
                     <Item key={n.to} icon={n.icon} value={t(n.label)} onSelect={go(orgPath(orgId, n.to))}>
                       {t(n.label)}
