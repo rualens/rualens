@@ -1,14 +1,20 @@
 package api
 
 import (
+	"bytes"
+	"encoding/json"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/pb33f/jsonschema/v6"
 	"github.com/pb33f/libopenapi"
+	"github.com/pb33f/libopenapi-validator/schema_validation"
 	"github.com/pb33f/libopenapi/datamodel"
 	v3 "github.com/pb33f/libopenapi/datamodel/high/v3"
 
@@ -86,6 +92,70 @@ func walkRoutes(t *testing.T) map[string]walkedRoute {
 		t.Fatal(err)
 	}
 	return routes
+}
+
+// TestOpenAPIValid validates openapi.yaml against the OpenAPI 3.1 schema, and
+// its schemas against JSON Schema 2020-12, which the OpenAPI schema does not
+// check.
+func TestOpenAPIValid(t *testing.T) {
+	doc := parseOpenAPI(t, openAPISpec)
+	if ok, errs := schema_validation.ValidateOpenAPIDocument(doc); !ok {
+		for _, e := range errs {
+			t.Errorf("%s", e.Message)
+			for _, v := range e.SchemaValidationErrors {
+				t.Errorf("  line %d, %s: %s", v.Line, v.FieldPath, v.Reason)
+			}
+		}
+	}
+	openAPIModel(t)
+
+	// Gather the component schemas and every inline one in $defs, with
+	// references to components rewritten, and compile the result: the
+	// compiler validates it against the JSON Schema metaschema.
+	spec := *doc.GetSpecInfo().GetSpecJSON()
+	defs := map[string]any{}
+	if components, ok := spec["components"].(map[string]any); ok {
+		if schemas, ok := components["schemas"].(map[string]any); ok {
+			maps.Copy(defs, schemas)
+		}
+	}
+	var gather func(path string, v any)
+	gather = func(path string, v any) {
+		switch v := v.(type) {
+		case map[string]any:
+			for k, child := range v {
+				if k == "schema" {
+					defs[path] = child
+				}
+				gather(path+"/"+k, child)
+			}
+		case []any:
+			for i, child := range v {
+				gather(path+"/"+strconv.Itoa(i), child)
+			}
+		}
+	}
+	gather("paths", spec["paths"])
+	if components, ok := spec["components"].(map[string]any); ok {
+		gather("parameters", components["parameters"])
+		gather("responses", components["responses"])
+	}
+	b, err := json.Marshal(map[string]any{"$schema": "https://json-schema.org/draft/2020-12/schema", "$defs": defs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = bytes.ReplaceAll(b, []byte(`"#/components/schemas/`), []byte(`"#/$defs/`))
+	schemas, err := jsonschema.UnmarshalJSON(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := jsonschema.NewCompiler()
+	if err := c.AddResource("openapi-schemas.json", schemas); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Compile("openapi-schemas.json"); err != nil {
+		t.Errorf("invalid schemas: %v", err)
+	}
 }
 
 func TestOpenAPIRoutes(t *testing.T) {
