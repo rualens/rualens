@@ -173,12 +173,45 @@ A message holding a report that cannot be read is never moved or deleted, so it 
 
 ## Backups
 
-All state is in PostgreSQL (the `rualens` and `zitadel` databases). Back up both, together with `.env`: the encryption key and the Zitadel master key cannot be recovered.
+Back up, together:
+
+- the `rualens` and `zitadel` databases;
+- `.env`: the encryption key and the Zitadel master key cannot be recovered;
+- the `zitadel-bootstrap` volume: the access tokens RuaLens and the Zitadel login use to call Zitadel, which Zitadel writes only when it creates its instance. Without them a restored stack does not start: `bootstrap` stops with an error about this volume;
+- the `caddy-data` volume: the HTTPS certificates and, with `PROXY_TLS=internal`, the local certificate authority your devices trust.
+
+Run in `deploy` while the stack is running:
 
 ```sh
-docker compose exec postgres pg_dump -U postgres -Fc rualens > rualens.dump
-docker compose exec postgres pg_dump -U postgres -Fc zitadel > zitadel.dump
+mkdir -p backup
+docker compose exec -T postgres pg_dump -U postgres -Fc rualens > backup/rualens.dump
+docker compose exec -T postgres pg_dump -U postgres -Fc zitadel > backup/zitadel.dump
+for v in zitadel-bootstrap caddy-data; do
+  docker run --rm -v "rualens_$v:/data:ro" -v "$PWD/backup:/backup" alpine tar czf "/backup/$v.tar.gz" -C /data .
+done
 ```
+
+The volume names start with the Compose project name, `rualens` unless you set `COMPOSE_PROJECT_NAME`.
+
+To restore, on a stack with the same `.env` and release, stop everything but PostgreSQL, replace both databases and both volumes, then start the stack. On a new server, `up --no-start` creates the volumes first:
+
+```sh
+docker compose stop
+docker compose up --no-start
+docker compose up -d postgres
+for db in rualens zitadel; do
+  docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 \
+    -c "DROP DATABASE $db WITH (FORCE)" -c "CREATE DATABASE $db OWNER $db"
+  docker compose exec -T postgres pg_restore -U postgres -d $db --exit-on-error < backup/$db.dump
+done
+for v in zitadel-bootstrap caddy-data; do
+  docker run --rm -v "rualens_$v:/data" -v "$PWD/backup:/backup:ro" alpine \
+    sh -c "find /data -mindepth 1 -delete && tar xzf /backup/$v.tar.gz -C /data"
+done
+docker compose up -d
+```
+
+`bootstrap` should exit with code 0 (`docker compose ps -a`).
 
 ## Sign-in with Google, Microsoft or another provider
 

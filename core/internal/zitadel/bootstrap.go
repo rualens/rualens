@@ -69,11 +69,12 @@ func Bootstrap(ctx context.Context, o Options) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, o.Wait)
 	defer cancel()
 
-	pat, err := waitForPAT(ctx, o.PATFile)
+	c := &client{http: o.Client, base: strings.TrimRight(o.Issuer, "/")}
+	pat, err := waitForPAT(ctx, o.PATFile, c.ready)
 	if err != nil {
 		return Result{}, err
 	}
-	c := &client{http: o.Client, base: strings.TrimRight(o.Issuer, "/"), token: pat}
+	c.token = pat
 	if err := c.waitReady(ctx); err != nil {
 		return Result{}, err
 	}
@@ -99,17 +100,41 @@ func Bootstrap(ctx context.Context, o Options) (Result, error) {
 	return res, err
 }
 
-func waitForPAT(ctx context.Context, path string) (string, error) {
+var (
+	// patPoll is how often waitForPAT looks for the token file.
+	patPoll = 3 * time.Second
+	// patGrace is how long waitForPAT waits for the token file once
+	// Zitadel is running.
+	patGrace = 30 * time.Second
+)
+
+// waitForPAT waits for the access token Zitadel writes to path when it
+// creates its instance. Zitadel writes it before it serves requests, so once
+// ready reports Zitadel running, a file still missing after patGrace will not
+// come: the instance was created earlier, as when its database was restored
+// without the volume holding the file.
+func waitForPAT(ctx context.Context, path string, ready func(context.Context) bool) (string, error) {
+	var readySince time.Time
 	for {
 		b, err := os.ReadFile(path)
 		if err == nil && len(bytes.TrimSpace(b)) > 0 {
 			return string(bytes.TrimSpace(b)), nil
 		}
+		switch {
+		case !ready(ctx):
+			readySince = time.Time{}
+		case readySince.IsZero():
+			readySince = time.Now()
+		case time.Since(readySince) >= patGrace:
+			return "", fmt.Errorf("zitadel: no access token in %s although Zitadel is running. Zitadel writes it "+
+				"only when it creates its instance: after restoring the zitadel database, restore the "+
+				"zitadel-bootstrap volume from the same backup too", path)
+		}
 		slog.Info("waiting for Zitadel access token", "file", path)
 		select {
 		case <-ctx.Done():
 			return "", fmt.Errorf("zitadel: no access token in %s: %w", path, ctx.Err())
-		case <-time.After(3 * time.Second):
+		case <-time.After(patPoll):
 		}
 	}
 }
@@ -120,16 +145,27 @@ type client struct {
 	token string
 }
 
+// checkReady reports whether Zitadel serves its OIDC discovery document.
+func (c *client) checkReady(ctx context.Context) error {
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/.well-known/openid-configuration", nil)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("status %s", resp.Status)
+	}
+	return nil
+}
+
+func (c *client) ready(ctx context.Context) bool { return c.checkReady(ctx) == nil }
+
 func (c *client) waitReady(ctx context.Context) error {
 	for {
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/.well-known/openid-configuration", nil)
-		resp, err := c.http.Do(req)
+		err := c.checkReady(ctx)
 		if err == nil {
-			resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return nil
-			}
-			err = fmt.Errorf("status %s", resp.Status)
+			return nil
 		}
 		slog.Info("waiting for Zitadel", "err", err)
 		select {
