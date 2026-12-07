@@ -1,0 +1,160 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/rualens/rualens/core/internal/config"
+)
+
+// testUser creates a user with a verified email address.
+func testUser(t *testing.T, pool *pgxpool.Pool, email string) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	if err := pool.QueryRow(context.Background(), `INSERT INTO users (issuer, subject, email, email_verified)
+		VALUES ('test', $1, $2, true) RETURNING id`, uuid.NewString(), email).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, id) })
+	return id
+}
+
+// doAs calls h as a user signed in with a verified email address.
+func doAs(t *testing.T, h http.Handler, user uuid.UUID, email, method, path, body string) (int, string) {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("X-Test-User", user.String())
+	req.Header.Set("X-Test-Email", email)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec.Code, rec.Body.String()
+}
+
+func TestInstanceAdmins(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `DELETE FROM instance_admins`); err != nil {
+		t.Fatal(err)
+	}
+
+	suffix := uuid.NewString()[:8]
+	rootEmail := "root-" + suffix + "@example.com"
+	otherEmail := "other-" + suffix + "@example.com"
+	root := testUser(t, pool, rootEmail)
+	other := testUser(t, pool, otherEmail)
+	// Other packages' tests may add instance events to the same database.
+	t.Cleanup(func() {
+		pool.Exec(context.Background(), `DELETE FROM audit_events WHERE org_id IS NULL AND target_id = ANY($1)`,
+			[]string{root.String(), other.String()})
+	})
+	h := testServer(t, pool, &config.Config{AdminEmail: rootEmail})
+
+	isAdmin := func(user uuid.UUID, email string) bool {
+		t.Helper()
+		var me struct {
+			InstanceAdmin bool `json:"instance_admin"`
+		}
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+		req.Header.Set("X-Test-User", user.String())
+		req.Header.Set("X-Test-Email", email)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("me: %d %s", rec.Code, rec.Body)
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil {
+			t.Fatal(err)
+		}
+		return me.InstanceAdmin
+	}
+
+	// The user of RUALENS_ADMIN_EMAIL is an administrator without any setup,
+	// matched case-insensitively, but only with a verified email.
+	if !isAdmin(root, strings.ToUpper(rootEmail)) {
+		t.Error("RUALENS_ADMIN_EMAIL user is not an instance administrator")
+	}
+	if code, _ := do(t, h, root, http.MethodGet, "/api/v1/instance/admins", ``); code != http.StatusForbidden {
+		t.Errorf("unverified email: %d, want 403", code)
+	}
+	if isAdmin(other, otherEmail) {
+		t.Error("other user is an instance administrator")
+	}
+	if code, _ := doAs(t, h, other, otherEmail, http.MethodGet, "/api/v1/instance/admins", ``); code != http.StatusForbidden {
+		t.Errorf("other user lists admins: %d, want 403", code)
+	}
+
+	// Adding needs a known user with that verified email.
+	if code, body := doAs(t, h, root, rootEmail, http.MethodPost, "/api/v1/instance/admins",
+		`{"email":"nobody-`+suffix+`@example.com"}`); code != http.StatusNotFound || !strings.Contains(body, "user_not_found") {
+		t.Errorf("unknown user: %d %s", code, body)
+	}
+	if code, body := doAs(t, h, root, rootEmail, http.MethodPost, "/api/v1/instance/admins",
+		`{"email":"`+strings.ToUpper(otherEmail)+`"}`); code != http.StatusNoContent {
+		t.Fatalf("add: %d %s", code, body)
+	}
+	if code, body := doAs(t, h, root, rootEmail, http.MethodPost, "/api/v1/instance/admins",
+		`{"email":"`+otherEmail+`"}`); code != http.StatusConflict || !strings.Contains(body, "already_admin") {
+		t.Errorf("add twice: %d %s", code, body)
+	}
+	if !isAdmin(other, otherEmail) {
+		t.Error("added user is not an instance administrator")
+	}
+
+	var list struct {
+		AdminEmail string          `json:"admin_email"`
+		Admins     []instanceAdmin `json:"admins"`
+	}
+	code, body := doAs(t, h, other, otherEmail, http.MethodGet, "/api/v1/instance/admins", ``)
+	if code != http.StatusOK {
+		t.Fatalf("list: %d %s", code, body)
+	}
+	if err := json.Unmarshal([]byte(body), &list); err != nil {
+		t.Fatal(err)
+	}
+	if list.AdminEmail != rootEmail || len(list.Admins) != 1 || list.Admins[0].UserID != other ||
+		list.Admins[0].AddedBy != rootEmail {
+		t.Errorf("list = %+v", list)
+	}
+
+	// The change is in the instance audit log, not in any organization's.
+	var page auditPage
+	if code, body := doJSON(t, h, other, http.MethodGet, "/api/v1/instance/audit-log?actor="+root.String(), ``, &page); code != http.StatusOK {
+		t.Fatalf("audit log: %d %s", code, body)
+	}
+	if len(page.Items) != 1 || page.Items[0].Action != "instance_admin.add" || page.Items[0].TargetID != other.String() ||
+		page.Items[0].ActorUserID == nil || *page.Items[0].ActorUserID != root.String() {
+		t.Errorf("audit events = %+v", page.Items)
+	}
+
+	// Removing: a user not in the table is not found; the last one added can
+	// go, since RUALENS_ADMIN_EMAIL remains.
+	if code, _ := doAs(t, h, root, rootEmail, http.MethodDelete, "/api/v1/instance/admins/"+root.String(), ``); code != http.StatusNotFound {
+		t.Errorf("remove RUALENS_ADMIN_EMAIL user: %d, want 404", code)
+	}
+	if code, body := doAs(t, h, root, rootEmail, http.MethodDelete, "/api/v1/instance/admins/"+other.String(), ``); code != http.StatusNoContent {
+		t.Fatalf("remove: %d %s", code, body)
+	}
+	if isAdmin(other, otherEmail) {
+		t.Error("removed user is still an instance administrator")
+	}
+
+	// Without RUALENS_ADMIN_EMAIL, the last administrator stays.
+	noEnv := testServer(t, pool, &config.Config{})
+	if _, err := pool.Exec(ctx, `INSERT INTO instance_admins (user_id) VALUES ($1)`, other); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := doAs(t, noEnv, other, otherEmail, http.MethodDelete, "/api/v1/instance/admins/"+other.String(), ``); code != http.StatusConflict ||
+		!strings.Contains(body, "last_admin") {
+		t.Errorf("remove last admin: %d %s", code, body)
+	}
+	if !isAdmin(other, otherEmail) {
+		t.Error("last administrator was removed")
+	}
+}

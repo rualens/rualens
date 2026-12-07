@@ -105,6 +105,14 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 			r.With(requireUser).Post("/invitations/{invitationID}/accept", s.handle(s.acceptInvitation))
 			r.With(requireUser).Post("/invitations/{invitationID}/decline", s.handle(s.declineInvitation))
 
+			r.Route("/instance", func(r chi.Router) {
+				r.Use(requireUser, s.instanceAccess)
+				r.Get("/admins", s.handle(s.listInstanceAdmins))
+				r.Post("/admins", s.handle(s.addInstanceAdmin))
+				r.Delete("/admins/{userID}", s.handle(s.removeInstanceAdmin))
+				r.Get("/audit-log", s.handle(s.listInstanceAuditLog))
+			})
+
 			r.Route("/orgs/{orgID}", func(r chi.Router) {
 				r.Use(s.orgAccess, s.audited)
 				r.Get("/", s.handle(s.getOrg))

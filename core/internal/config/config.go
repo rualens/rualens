@@ -37,6 +37,9 @@ type Config struct {
 
 	// AllowOrgCreation lets any authenticated user create organizations.
 	AllowOrgCreation bool
+	// AdminEmail is the verified email of the user who is always an instance
+	// administrator; empty for none.
+	AdminEmail string
 	// DefaultLocale is the language of emails to users without a preference.
 	DefaultLocale string
 	// WebhookAllowPrivate allows webhook deliveries to private, loopback and
@@ -150,6 +153,7 @@ func Load() (*Config, error) {
 		PublicURL:           strings.TrimRight(env("RUALENS_PUBLIC_URL", "http://localhost:8080"), "/"),
 		AutoMigrate:         envBool("RUALENS_AUTO_MIGRATE", true),
 		AllowOrgCreation:    envBool("RUALENS_ALLOW_ORG_CREATION", true),
+		AdminEmail:          strings.TrimSpace(os.Getenv("RUALENS_ADMIN_EMAIL")),
 		DefaultLocale:       env("RUALENS_DEFAULT_LOCALE", locale.Default),
 		WebhookAllowPrivate: envBool("RUALENS_WEBHOOK_ALLOW_PRIVATE", false),
 		GeoIPCountryDB:      os.Getenv("RUALENS_GEOIP_COUNTRY_DB"),
@@ -205,6 +209,11 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	c.Retention = ret
+	if c.AdminEmail != "" {
+		if a, err := mail.ParseAddress(c.AdminEmail); err != nil || a.Address != c.AdminEmail {
+			return nil, fmt.Errorf("config: RUALENS_ADMIN_EMAIL must be an email address")
+		}
+	}
 	l, ok := locale.Match(c.DefaultLocale)
 	if !ok {
 		return nil, fmt.Errorf("config: RUALENS_DEFAULT_LOCALE must be one of %s", strings.Join(locale.Supported, ", "))

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Instance administrators manage the settings shared by every organization, in the new Instance page. The user whose verified email is `RUALENS_ADMIN_EMAIL` is always one, and can add others among the users who have signed in. Their changes are in the instance's own audit log.
+
 ### Changed
 
 - The deployment guide and the webhook and API token guides moved to https://docs.rualens.app; `.env.example`, the Compose files and `setup.sh` link to its pages. The repository keeps the contributor documentation (architecture, development, translations, brand).

@@ -1,4 +1,5 @@
-// Package audit records who changed what in each organization.
+// Package audit records who changed what in each organization and in the
+// instance.
 package audit
 
 import (
@@ -57,6 +58,24 @@ func Record(ctx context.Context, db Execer, orgID uuid.UUID, actor Actor, action
 		INSERT INTO audit_events (org_id, actor_user_id, actor_token_id, actor_name, action, target_type, target_id, details, ip)
 		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9 WHERE EXISTS (SELECT 1 FROM organizations WHERE id = $1)`,
 		orgID, actor.UserID, actor.TokenID, actor.Name, action, targetType, targetID, b, ip); err != nil {
+		return fmt.Errorf("audit: record %s: %w", action, err)
+	}
+	return nil
+}
+
+// RecordInstance stores an event about the instance, which belongs to no
+// organization, such as instance_admin.add.
+func RecordInstance(ctx context.Context, db Execer, actor Actor, action, targetID string, details map[string]any,
+	ip *netip.Addr) error {
+	targetType, _, _ := strings.Cut(action, ".")
+	b, err := json.Marshal(Sanitize(details))
+	if err != nil {
+		return fmt.Errorf("audit: encode details: %w", err)
+	}
+	if _, err := db.Exec(ctx, `
+		INSERT INTO audit_events (actor_user_id, actor_token_id, actor_name, action, target_type, target_id, details, ip)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+		actor.UserID, actor.TokenID, actor.Name, action, targetType, targetID, b, ip); err != nil {
 		return fmt.Errorf("audit: record %s: %w", action, err)
 	}
 	return nil
@@ -132,14 +151,19 @@ type Filter struct {
 	Limit  int
 }
 
-// List returns an organization's events, newest first, and the cursor of the
-// next page, 0 at the end.
-func List(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID, f Filter) ([]Event, int64, error) {
+// List returns the events of an organization, or of the instance when orgID
+// is nil, newest first, and the cursor of the next page, 0 at the end.
+func List(ctx context.Context, db *pgxpool.Pool, orgID *uuid.UUID, f Filter) ([]Event, int64, error) {
 	action, prefix := f.Action, strings.HasSuffix(f.Action, ".")
+	// Separate conditions, so each uses its own index.
+	scope := `org_id = $1`
+	if orgID == nil {
+		scope = `org_id IS NULL AND $1::uuid IS NULL`
+	}
 	rows, err := db.Query(ctx, `
 		SELECT id, actor_user_id, actor_token_id, actor_name, action, target_type, target_id, details, ip, created_at
 		FROM audit_events
-		WHERE org_id = $1
+		WHERE `+scope+`
 		  AND ($2::uuid IS NULL OR actor_user_id = $2 OR actor_token_id = $2)
 		  AND ($3 = '' OR (NOT $4 AND action = $3) OR ($4 AND starts_with(action, $3)))
 		  AND ($5::timestamptz IS NULL OR created_at >= $5)

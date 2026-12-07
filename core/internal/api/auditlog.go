@@ -11,6 +11,18 @@ import (
 )
 
 func (s *Server) listAuditLog(w http.ResponseWriter, r *http.Request) error {
+	orgID := orgFrom(r.Context()).ID
+	return s.writeAuditLog(w, r, &orgID)
+}
+
+// listInstanceAuditLog lists the changes to the instance.
+func (s *Server) listInstanceAuditLog(w http.ResponseWriter, r *http.Request) error {
+	return s.writeAuditLog(w, r, nil)
+}
+
+// writeAuditLog writes a page of the events of an organization, or of the
+// instance when orgID is nil, selected by the query parameters.
+func (s *Server) writeAuditLog(w http.ResponseWriter, r *http.Request, orgID *uuid.UUID) error {
 	q := r.URL.Query()
 	f := audit.Filter{Action: q.Get("action"), Limit: 50}
 	if v := q.Get("actor"); v != "" {
@@ -50,7 +62,7 @@ func (s *Server) listAuditLog(w http.ResponseWriter, r *http.Request) error {
 		}
 		f.Limit = n
 	}
-	events, next, err := audit.List(r.Context(), s.db, orgFrom(r.Context()).ID, f)
+	events, next, err := audit.List(r.Context(), s.db, orgID, f)
 	if err != nil {
 		return err
 	}

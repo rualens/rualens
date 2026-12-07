@@ -123,11 +123,16 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
+	instanceAdmin, err := s.isInstanceAdmin(ctx, u)
+	if err != nil {
+		return err
+	}
 	return writeJSON(w, http.StatusOK, map[string]any{
-		"user":         me,
-		"orgs":         orgs,
-		"invitations":  invitations,
-		"org_creation": s.cfg.AllowOrgCreation,
+		"user":           me,
+		"orgs":           orgs,
+		"invitations":    invitations,
+		"org_creation":   s.cfg.AllowOrgCreation,
+		"instance_admin": instanceAdmin,
 	})
 }
 

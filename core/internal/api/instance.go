@@ -1,0 +1,175 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/netip"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/rualens/rualens/core/internal/audit"
+	"github.com/rualens/rualens/core/internal/auth"
+)
+
+// isInstanceAdmin reports whether a user administers the instance: the user
+// whose verified email is RUALENS_ADMIN_EMAIL, or one added by another
+// instance administrator.
+func (s *Server) isInstanceAdmin(ctx context.Context, u *auth.User) (bool, error) {
+	if s.cfg.AdminEmail != "" && u.EmailVerified && strings.EqualFold(u.Email, s.cfg.AdminEmail) {
+		return true, nil
+	}
+	var ok bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM instance_admins WHERE user_id = $1)`, u.ID).Scan(&ok)
+	return ok, err
+}
+
+// instanceAccess lets only instance administrators through. It follows
+// requireUser: API tokens belong to an organization and never pass.
+func (s *Server) instanceAccess(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ok, err := s.isInstanceAdmin(r.Context(), auth.UserFrom(r.Context()))
+		if err != nil {
+			writeError(w, r, err)
+			return
+		}
+		if !ok {
+			writeError(w, r, errForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// instanceAdmin is a user added as an instance administrator.
+type instanceAdmin struct {
+	UserID uuid.UUID `json:"user_id"`
+	Email  string    `json:"email"`
+	Name   string    `json:"name"`
+	// AddedBy is the email of who added them, empty when unknown.
+	AddedBy   string    `json:"added_by"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (s *Server) listInstanceAdmins(w http.ResponseWriter, r *http.Request) error {
+	admins, err := collect(r.Context(), s, func(row pgx.Rows) (instanceAdmin, error) {
+		var a instanceAdmin
+		return a, row.Scan(&a.UserID, &a.Email, &a.Name, &a.AddedBy, &a.CreatedAt)
+	}, `SELECT u.id, u.email, u.name, coalesce(b.email, ''), a.created_at
+		FROM instance_admins a JOIN users u ON u.id = a.user_id LEFT JOIN users b ON b.id = a.added_by
+		ORDER BY u.email, u.id`)
+	if err != nil {
+		return err
+	}
+	return writeJSON(w, http.StatusOK, map[string]any{
+		// AdminEmail is always an administrator and cannot be removed.
+		"admin_email": s.cfg.AdminEmail,
+		"admins":      admins,
+	})
+}
+
+// addInstanceAdmin makes the users with a verified email instance
+// administrators. They must have signed in once, so that RuaLens knows them.
+func (s *Server) addInstanceAdmin(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Email string `json:"email"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	in.Email = strings.TrimSpace(in.Email)
+	if in.Email == "" {
+		return badRequest("email is required")
+	}
+	ctx := r.Context()
+	var known int
+	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM users WHERE email = $1 AND email_verified`, in.Email).
+		Scan(&known); err != nil {
+		return err
+	}
+	if known == 0 {
+		return &apiError{Status: http.StatusNotFound, Code: "user_not_found",
+			Message: "no user with this verified email has signed in yet"}
+	}
+	// A user may be known under several issuers with the same email.
+	ids, err := collect(ctx, s, func(row pgx.Rows) (uuid.UUID, error) {
+		var id uuid.UUID
+		return id, row.Scan(&id)
+	}, `INSERT INTO instance_admins (user_id, added_by)
+		SELECT id, $2 FROM users WHERE email = $1 AND email_verified
+		ON CONFLICT (user_id) DO NOTHING
+		RETURNING user_id`, in.Email, auth.UserFrom(ctx).ID)
+	if err != nil {
+		return err
+	}
+	if len(ids) == 0 {
+		return &apiError{Status: http.StatusConflict, Code: "already_admin",
+			Message: "this user is already an instance administrator"}
+	}
+	for _, id := range ids {
+		s.recordInstanceAudit(ctx, requestActor(ctx), "instance_admin.add", id.String(),
+			map[string]any{"request": map[string]any{"email": in.Email}}, clientIP(r))
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func (s *Server) removeInstanceAdmin(w http.ResponseWriter, r *http.Request) error {
+	userID, err := pathUUID(r, "userID")
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
+	// Serialize removals, so two of them cannot leave the instance without
+	// an administrator.
+	if _, err := tx.Exec(ctx, `LOCK TABLE instance_admins IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+		return err
+	}
+	var email string
+	err = tx.QueryRow(ctx, `DELETE FROM instance_admins a USING users u
+		WHERE a.user_id = $1 AND u.id = a.user_id RETURNING u.email`, userID).Scan(&email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if s.cfg.AdminEmail == "" {
+		var left int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM instance_admins`).Scan(&left); err != nil {
+			return err
+		}
+		if left == 0 {
+			return &apiError{Status: http.StatusConflict, Code: "last_admin",
+				Message: "the instance needs an administrator: add another one first, or set RUALENS_ADMIN_EMAIL"}
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	s.recordInstanceAudit(ctx, requestActor(ctx), "instance_admin.remove", userID.String(),
+		map[string]any{"email": email}, clientIP(r))
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// recordInstanceAudit records an event about the instance, logging a
+// failure: the change it describes has already been made.
+func (s *Server) recordInstanceAudit(ctx context.Context, actor audit.Actor, action, target string,
+	details map[string]any, ip *netip.Addr) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if err := audit.RecordInstance(ctx, s.db, actor, action, target, details, ip); err != nil {
+		slog.Error("audit: record instance event", "action", action, "request_id", middleware.GetReqID(ctx), "err", err)
+	}
+}

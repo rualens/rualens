@@ -130,3 +130,16 @@ func TestDefaultLocale(t *testing.T) {
 		t.Error("unsupported locale accepted")
 	}
 }
+
+func TestAdminEmail(t *testing.T) {
+	t.Setenv("RUALENS_ADMIN_EMAIL", " admin@example.com ")
+	if c, err := Load(); err != nil || c.AdminEmail != "admin@example.com" {
+		t.Errorf("admin email: %v, %v", c, err)
+	}
+	for _, bad := range []string{"admin", "Admin <admin@example.com>"} {
+		t.Setenv("RUALENS_ADMIN_EMAIL", bad)
+		if _, err := Load(); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}

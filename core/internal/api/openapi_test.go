@@ -187,6 +187,8 @@ type access struct {
 	minRole role
 	// tokens is set when an API token with some role passes.
 	tokens bool
+	// instanceAdmin is set when only instance administrators pass.
+	instanceAdmin bool
 }
 
 // routeAccess runs the authorization middlewares of a route, requireUser and
@@ -206,6 +208,9 @@ func routeAccess(r walkedRoute) access {
 			a.authenticated = true
 		case p == funcPtr(requireUser), strings.Contains(runtime.FuncForPC(p).Name(), roleCheck):
 			checks = append(checks, mw)
+		case strings.HasSuffix(runtime.FuncForPC(p).Name(), ".instanceAccess-fm"):
+			// It needs the database; its own tests cover who passes.
+			a.instanceAdmin = true
 		}
 	}
 	passes := func(ctx context.Context, rl role) bool {
@@ -281,6 +286,16 @@ func TestOpenAPIRoles(t *testing.T) {
 		}
 		if minRole != wantRole {
 			t.Errorf("%s: x-rualens-min-role %q, want %q", key, minRole, wantRole)
+		}
+
+		instanceAdmin := false
+		if op.Extensions != nil {
+			if n := op.Extensions.GetOrZero("x-rualens-instance-admin"); n != nil {
+				instanceAdmin = n.Value == "true"
+			}
+		}
+		if instanceAdmin != a.instanceAdmin {
+			t.Errorf("%s: x-rualens-instance-admin %v, want %v", key, instanceAdmin, a.instanceAdmin)
 		}
 	}
 }

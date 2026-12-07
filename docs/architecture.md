@@ -56,6 +56,7 @@ organizations ─┬─ memberships ── users
                ├─ notification_channels
                ├─ alert_rules ── alert_rule_channels
                └─ alerts
+instance_admins ── users
 ip_info  (shared cache)
 settings (application key/value)
 ```
@@ -112,6 +113,7 @@ The scheduler queues the digests on Mondays from 08:00 UTC, catching up for 24 h
 - The API validates the token as a JWT against the issuer's JWKS. The audience must be the client id or project id that `bootstrap-zitadel` wrote to `settings`, or a value listed in `RUALENS_OIDC_AUDIENCES`.
 - Users are provisioned just-in-time from the `userinfo` endpoint.
 - Tenancy lives in RuaLens, not in the IdP. Organizations, roles (`owner`, `admin`, `viewer`) and invitations are stored in PostgreSQL. Every query is scoped by `org_id`, after a membership check in the `orgAccess` middleware. This keeps RuaLens independent of the IdP: any OIDC provider that issues JWT access tokens works.
+- Instance administrators manage what every organization shares. The user whose verified email is `RUALENS_ADMIN_EMAIL` is always one; the others are in `instance_admins`, added by an administrator. The `instanceAccess` middleware gates `/api/v1/instance`, and `TestOpenAPIRoles` checks that the document marks those operations `x-rualens-instance-admin`. Their changes go to the audit log without an organization (`org_id` NULL), kept as long as `RUALENS_RETENTION_AUDIT_DAYS` says.
 - Invitations are matched by email and require `email_verified`. They carry no token: when SMTP is configured, the invitee gets an email asking them to sign in with the invited address, where the invitation is shown.
 
 ## Secrets

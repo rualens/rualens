@@ -193,6 +193,8 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 	}
 	if runScheduler {
 		s := jobs.NewScheduler(pool, jobClient, cfg.SchedulerInterval, cfg.AlertInterval, cfg.DNSCheckInterval)
+		// The instance keeps its audit events as long as new organizations do.
+		s.InstanceAuditDays = cfg.Retention.AuditDays
 		g.Go(func() error { return s.Run(ctx) })
 	}
 	slog.Info("rualens started", "command", cmd, "version", version.Version)

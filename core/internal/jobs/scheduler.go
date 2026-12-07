@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/rualens/rualens/core/internal/digest"
+	"github.com/rualens/rualens/core/internal/retention"
 )
 
 // Scheduler enqueues fetches for sources whose poll interval has elapsed,
@@ -22,6 +23,11 @@ type Scheduler struct {
 	interval      time.Duration
 	alertInterval time.Duration
 	dnsInterval   time.Duration
+	// InstanceAuditDays is how long the audit events of the instance are
+	// kept; nil keeps them forever.
+	InstanceAuditDays *int
+	// lastInstancePurge is when they were last purged.
+	lastInstancePurge time.Time
 }
 
 func NewScheduler(db *pgxpool.Pool, client *Client, interval, alertInterval, dnsInterval time.Duration) *Scheduler {
@@ -129,7 +135,30 @@ func (s *Scheduler) tick(ctx context.Context) error {
 	if len(purges) > 0 {
 		slog.Debug("scheduled retention purges", "count", len(purges))
 	}
+	// A failed purge is retried at the next tick and must not hold back the
+	// digests.
+	if err := s.purgeInstanceAudit(ctx); err != nil && ctx.Err() == nil {
+		slog.Error("purge instance audit events", "err", err)
+	}
 	return s.scheduleDigests(ctx)
+}
+
+// purgeInstanceAudit deletes the expired audit events of the instance once
+// a day. The few rows involved make a queued task unnecessary, and running
+// it in several schedulers is harmless.
+func (s *Scheduler) purgeInstanceAudit(ctx context.Context) error {
+	if s.InstanceAuditDays == nil || time.Since(s.lastInstancePurge) < 24*time.Hour {
+		return nil
+	}
+	n, err := retention.PurgeInstanceAudit(ctx, s.db, *s.InstanceAuditDays)
+	if err != nil {
+		return err
+	}
+	s.lastInstancePurge = time.Now()
+	if n > 0 {
+		slog.Info("purged expired instance audit events", "count", n)
+	}
+	return nil
 }
 
 // scheduleDigests queues the weekly digests when they are due. Each

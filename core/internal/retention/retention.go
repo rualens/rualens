@@ -207,3 +207,22 @@ func Purge(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID) (Result, erro
 	}
 	return res, nil
 }
+
+// PurgeInstanceAudit deletes the audit events of the instance older than
+// days, in batches, and returns how many it deleted.
+func PurgeInstanceAudit(ctx context.Context, db *pgxpool.Pool, days int) (int64, error) {
+	var n int64
+	for {
+		tag, err := db.Exec(ctx, `
+			DELETE FROM audit_events WHERE id IN (
+				SELECT id FROM audit_events
+				WHERE org_id IS NULL AND created_at < now() - make_interval(days => $1) LIMIT $2)`, days, batchSize)
+		if err != nil {
+			return n, err
+		}
+		n += tag.RowsAffected()
+		if tag.RowsAffected() < batchSize {
+			return n, nil
+		}
+	}
+}

@@ -222,3 +222,36 @@ func TestPurgeTLS(t *testing.T) {
 		t.Errorf("after purge: %d reports, %d with payload, %d rollup rows; want 2, 1, 2", reports, raw, stats)
 	}
 }
+
+func TestPurgeInstanceAudit(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	orgID := seedOrg(t, pool)
+	// Other packages' tests may add instance events to the same database:
+	// count only this test's ones, by target.
+	target := uuid.NewString()
+	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM audit_events WHERE target_id = $1`, target) })
+	if _, err := pool.Exec(ctx, `INSERT INTO audit_events (org_id, action, target_id, created_at) VALUES
+		(NULL, 'instance_admin.add', $2, now() - interval '400 days'),
+		(NULL, 'instance_admin.add', $2, now() - interval '10 days'),
+		($1, 'domain.create', $2, now() - interval '400 days')`, orgID, target); err != nil {
+		t.Fatal(err)
+	}
+	var orgBefore int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE org_id = $1`, orgID).Scan(&orgBefore); err != nil {
+		t.Fatal(err)
+	}
+	n, err := PurgeInstanceAudit(ctx, pool, 365)
+	if err != nil || n < 1 {
+		t.Fatalf("PurgeInstanceAudit = %d, %v; want at least 1", n, err)
+	}
+	var instance, org int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE org_id IS NULL AND target_id = $2),
+		count(*) FILTER (WHERE org_id = $1) FROM audit_events`, orgID, target).Scan(&instance, &org); err != nil {
+		t.Fatal(err)
+	}
+	// Organization events follow the organization's own settings.
+	if instance != 1 || org != orgBefore {
+		t.Errorf("left %d instance and %d organization events, want 1 and %d", instance, org, orgBefore)
+	}
+}

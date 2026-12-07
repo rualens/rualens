@@ -31,6 +31,11 @@ info:
     organization is not revealed; a member below the role gets
     `403 forbidden`.
 
+    Operations under `/api/v1/instance` manage the whole instance and are
+    marked `x-rualens-instance-admin`: only instance administrators reach
+    them, the user whose verified email is `RUALENS_ADMIN_EMAIL` and the
+    users they add. Other users get `403 forbidden`.
+
     ## Errors
 
     Errors are JSON objects `{"error": {"code": "...", "message": "..."}}`.
@@ -63,6 +68,8 @@ tags:
     description: Members, invitations and identity provider group mappings.
   - name: API tokens
     description: Tokens for scripts and integrations.
+  - name: Instance administration
+    description: Instance administrators and the changes they made, for instance administrators.
   - name: Audit log
     description: Changes made to an organization.
   - name: Domains
@@ -322,6 +329,114 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/instance/admins:
+    get:
+      operationId: listInstanceAdmins
+      tags: [Instance administration]
+      summary: List instance administrators
+      description: |
+        `admin_email` is always an administrator, from `RUALENS_ADMIN_EMAIL`;
+        `admins` are the users added by an administrator.
+      x-rualens-instance-admin: true
+      security:
+        - oidc: []
+      responses:
+        '200':
+          description: The administrators.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstanceAdmins'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      operationId: addInstanceAdmin
+      tags: [Instance administration]
+      summary: Add an instance administrator
+      description: |
+        Adds the user with this verified email address, who must have signed
+        in once. Answers `404 user_not_found` when there is none, and
+        `409 already_admin` when they are already an administrator.
+      x-rualens-instance-admin: true
+      security:
+        - oidc: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              additionalProperties: false
+              properties:
+                email: {type: string, format: email}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+
+  /api/v1/instance/admins/{userID}:
+    parameters:
+      - $ref: '#/components/parameters/UserID'
+    delete:
+      operationId: removeInstanceAdmin
+      tags: [Instance administration]
+      summary: Remove an instance administrator
+      description: |
+        The user of `RUALENS_ADMIN_EMAIL` stays an administrator. Without
+        it, the last administrator cannot be removed (`409 last_admin`).
+      x-rualens-instance-admin: true
+      security:
+        - oidc: []
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+
+  /api/v1/instance/audit-log:
+    get:
+      operationId: listInstanceAuditLog
+      tags: [Instance administration]
+      summary: List instance audit events
+      description: |
+        Changes to the instance, such as `instance_admin.add`, newest first,
+        a page at a time. They are kept as long as `RUALENS_RETENTION_AUDIT_DAYS`
+        keeps the events of new organizations.
+      x-rualens-instance-admin: true
+      security:
+        - oidc: []
+      parameters:
+        - name: action
+          in: query
+          description: Only events of this action, such as `instance_admin.add`.
+          schema: {type: string}
+        - name: actor
+          in: query
+          description: Only events by this user.
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/AuditFrom'
+        - $ref: '#/components/parameters/AuditTo'
+        - name: cursor
+          in: query
+          description: The `next_cursor` of the previous page.
+          schema: {type: string}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+      responses:
+        '200':
+          description: A page of events.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuditPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
 
   /api/v1/orgs/{orgID}:
     parameters:
@@ -2252,7 +2367,7 @@ components:
 
     Me:
       type: object
-      required: [user, orgs, invitations, org_creation]
+      required: [user, orgs, invitations, org_creation, instance_admin]
       properties:
         user: {$ref: '#/components/schemas/User'}
         orgs:
@@ -2263,6 +2378,28 @@ components:
           description: Invitations to the user's verified email address.
           items: {$ref: '#/components/schemas/PendingInvitation'}
         org_creation: {type: boolean, description: The user may create organizations.}
+        instance_admin: {type: boolean, description: The user administers the instance.}
+
+    InstanceAdmins:
+      type: object
+      required: [admin_email, admins]
+      properties:
+        admin_email:
+          type: string
+          description: The email of `RUALENS_ADMIN_EMAIL`, always an administrator; empty when unset.
+        admins:
+          type: array
+          items: {$ref: '#/components/schemas/InstanceAdmin'}
+
+    InstanceAdmin:
+      type: object
+      required: [user_id, email, name, added_by, created_at]
+      properties:
+        user_id: {type: string, format: uuid}
+        email: {type: string}
+        name: {type: string}
+        added_by: {type: string, description: The email of who added them; empty when unknown.}
+        created_at: {$ref: '#/components/schemas/DateTime'}
 
     Org:
       allOf:
