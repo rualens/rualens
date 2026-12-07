@@ -348,6 +348,10 @@ func bootstrapZitadel(ctx context.Context, cfg *config.Config, pool *pgxpool.Poo
 			return fmt.Errorf("settings %s: %w", settings.KeyZitadelActions, err)
 		}
 	}
+	branding, err := st.Get(ctx, settings.KeyZitadelBranding)
+	if err != nil {
+		return err
+	}
 	res, err := zitadel.Bootstrap(ctx, zitadel.Options{
 		Issuer:         cfg.OIDC.Issuer,
 		Client:         httpClient,
@@ -360,6 +364,7 @@ func bootstrapZitadel(ctx context.Context, cfg *config.Config, pool *pgxpool.Poo
 		ActionsURL:     os.Getenv("RUALENS_ZITADEL_ACTIONS_URL"),
 		ManagedActions: actions,
 		KnownUsers:     known,
+		Branding:       branding,
 	})
 	// Providers no longer configured stay managed, so a later run can offer
 	// them again without creating duplicates. They are recorded even on
@@ -375,6 +380,11 @@ func bootstrapZitadel(ctx context.Context, cfg *config.Config, pool *pgxpool.Poo
 		// The API verifies the requests of the targets with their keys.
 		v, _ := json.Marshal(res.Actions)
 		if serr := st.Set(ctx, settings.KeyZitadelActions, string(v)); serr != nil {
+			return errors.Join(err, serr)
+		}
+	}
+	if res.Branding != "" && res.Branding != branding {
+		if serr := st.Set(ctx, settings.KeyZitadelBranding, res.Branding); serr != nil {
 			return errors.Join(err, serr)
 		}
 	}

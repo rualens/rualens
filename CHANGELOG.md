@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Instance administrators choose, in the General tab of the Instance page, who can create organizations (everyone, instance administrators only, or nobody), the default language of emails, the retention of new organizations and the maximum upload size. Each setting is read-only there while its variables are set: `RUALENS_ALLOW_ORG_CREATION`, which now also takes `everyone`, `admins` and `nobody`, `RUALENS_DEFAULT_LOCALE`, `RUALENS_RETENTION_*_DAYS` and `RUALENS_MAX_UPLOAD_MB`.
 - The user menu shows the running version. Once a day the scheduler asks GitHub for the latest release, sending nothing about the instance, and instance administrators see a notice, which they can dismiss, when a newer stable release exists. `RUALENS_UPDATE_CHECK=false` turns the check off.
 - A Status tab in the Instance page shows whether the API, worker and scheduler run, from heartbeats each process sends every 30 seconds, the task queues with their failed tasks, the schema version, and the mailbox sources of every organization with their last success and error, failing ones first.
+- Zitadel's own emails, such as email verification and password reset, and its console use the RuaLens colours and symbol, without "Powered by ZITADEL": `bootstrap` sets and activates the instance label policy, once per version of the branding.
 
 ### Changed
 

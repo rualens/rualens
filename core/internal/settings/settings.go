@@ -20,6 +20,9 @@ const (
 	// KeyZitadelActions holds the action targets (ids and signing keys)
 	// through which Zitadel forwards identity provider groups.
 	KeyZitadelActions = "zitadel.actions"
+	// KeyZitadelBranding is the version of the RuaLens branding last
+	// applied to Zitadel.
+	KeyZitadelBranding = "zitadel.branding"
 	// KeyProvidersVersion is the version of the provider catalog the
 	// stored IP matches were made with.
 	KeyProvidersVersion = "providers.version"

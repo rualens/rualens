@@ -31,6 +31,10 @@ type fakeAdmin struct {
 	// updates.
 	loginV2     map[string]any
 	featurePuts int
+	// The label policy, its uploaded assets by path and its activations.
+	label       map[string]any
+	assets      map[string]string
+	activations int
 }
 
 func newFakeAdmin(t *testing.T) (*fakeAdmin, *client) {
@@ -43,6 +47,7 @@ func newFakeAdmin(t *testing.T) (*fakeAdmin, *client) {
 
 		targets:    map[string]map[string]any{},
 		executions: map[string][]any{},
+		assets:     map[string]string{},
 	}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
@@ -53,13 +58,31 @@ func (f *fakeAdmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var body map[string]any
-	_ = json.NewDecoder(r.Body).Decode(&body)
+	if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
 	fail := func(status int, msg string) {
 		w.WriteHeader(status)
 		fmt.Fprintf(w, `{"message":%q}`, msg)
 	}
 	p := r.URL.Path
+	if strings.HasPrefix(p, "/assets/v1/instance/policy/label/") && r.Method == http.MethodPost {
+		_, hdr, err := r.FormFile("file")
+		if err != nil {
+			fail(http.StatusBadRequest, err.Error())
+			return
+		}
+		f.assets[strings.TrimPrefix(p, "/assets/v1/instance/policy/label/")] = hdr.Header.Get("Content-Type")
+		_, _ = w.Write([]byte("{}"))
+		return
+	}
 	switch {
+	case p == "/admin/v1/policies/label" && r.Method == http.MethodPut:
+		f.label = body
+		_, _ = w.Write([]byte("{}"))
+	case p == "/admin/v1/policies/label/_activate" && r.Method == http.MethodPost:
+		f.activations++
+		_, _ = w.Write([]byte("{}"))
 	case p == "/admin/v1/policies/login" && r.Method == http.MethodGet:
 		_ = json.NewEncoder(w).Encode(map[string]any{"policy": f.policy})
 	case p == "/admin/v1/policies/login" && r.Method == http.MethodPut:

@@ -46,6 +46,9 @@ type Options struct {
 	ActionsURL string
 	// ManagedActions are the action targets returned by an earlier run.
 	ManagedActions *Actions
+	// Branding is the branding version applied by an earlier run, from
+	// Result.Branding; empty when none was.
+	Branding string
 }
 
 // Result identifies the provisioned application, identity providers and
@@ -61,6 +64,9 @@ type Result struct {
 	ConfirmedUsers []string
 	// Actions are the action targets, when ActionsURL is set.
 	Actions *Actions
+	// Branding is the version of the branding applied, to pass back in
+	// Options.Branding.
+	Branding string
 }
 
 // Bootstrap idempotently creates (or updates) the RuaLens project and its
@@ -95,6 +101,9 @@ func Bootstrap(ctx context.Context, o Options) (Result, error) {
 		return Result{}, err
 	}
 	res := Result{ProjectID: projectID, ClientID: clientID, ConfirmedUsers: confirmed}
+	if res.Branding, err = c.ensureBranding(ctx, o.Branding); err != nil {
+		return res, err
+	}
 	res.IdPs, err = c.ensureIdPs(ctx, o.IdPs, o.ManagedIdPs, o.IdPOnly)
 	if err != nil || o.ActionsURL == "" {
 		return res, err

@@ -15,7 +15,8 @@ the eye that sees through it is built like a lens. It is five nested circles, ea
 | `rualens-wordmark.svg` | Name only, where the symbol is already shown |
 
 All files have a transparent background. The app draws the logo from `ui/src/components/Logo.tsx`, which holds the
-same paths, and its favicons live in `ui/public`.
+same paths, and its favicons live in `ui/public`. `ui/public/email-logo.png`, the symbol for emails, is copied to
+`core/internal/zitadel/brand/symbol.png`, which `bootstrap` gives Zitadel as its logo and icon.
 
 ## Colours
 
