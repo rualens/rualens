@@ -205,8 +205,8 @@ type Mailer struct {
 
 // NewMailer returns a mailer whose digests link to publicURL and are written
 // in defaultLang, unless their channel sets another language.
-func NewMailer(db *pgxpool.Pool, queue EmailQueue, publicURL, defaultLang string) *Mailer {
-	return &Mailer{db: db, queue: queue, renderer: notify.NewRenderer(publicURL, defaultLang), publicURL: publicURL}
+func NewMailer(db *pgxpool.Pool, queue EmailQueue, publicURL string, defaultLang func() string) *Mailer {
+	return &Mailer{db: db, queue: queue, renderer: notify.NewRendererFrom(publicURL, defaultLang), publicURL: publicURL}
 }
 
 // Send builds the digest of week and queues one email per opted-in channel.

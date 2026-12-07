@@ -60,8 +60,12 @@ func TestRetentionSettings(t *testing.T) {
 func TestCreateOrgDefaults(t *testing.T) {
 	pool := testDB(t)
 	_, users := testOrg(t, pool)
-	h := testServer(t, pool, &config.Config{AllowOrgCreation: true,
-		Retention: retention.Settings{AggregateDays: new(400), RawDays: new(90)}})
+	// The retention group comes from the environment, so the test does not
+	// change the defaults other tests see.
+	t.Setenv("RUALENS_RETENTION_AGGREGATE_DAYS", "400")
+	t.Setenv("RUALENS_RETENTION_RAW_DAYS", "90")
+	t.Setenv("RUALENS_RETENTION_FORENSIC_DAYS", "0")
+	h := testServer(t, pool, &config.Config{})
 	var org orgSummary
 	if code, body := doJSON(t, h, users["viewer"], http.MethodPost, "/api/v1/orgs", `{"name": "Retained"}`, &org); code != http.StatusCreated {
 		t.Fatalf("create: %d %s", code, body)

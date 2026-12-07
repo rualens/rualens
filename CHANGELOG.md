@@ -11,9 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Instance administrators manage the settings shared by every organization, in the new Instance page. The user whose verified email is `RUALENS_ADMIN_EMAIL` is always one, and can add others among the users who have signed in. Their changes are in the instance's own audit log.
 - Instance administrators set the SMTP server in the Instance page and send a test email to check it. When `RUALENS_SMTP_HOST` is set, the SMTP settings come from the environment, as before, and the page shows them read-only. Saved settings apply to the API and worker within 30 seconds, without a restart.
 - Instance administrators set the Google OAuth client and the Microsoft Entra ID app of the mailbox connectors in the Instance page, which shows the redirect URI to register. Gmail and Microsoft 365 sources become available as soon as their app is saved, without a restart. When `RUALENS_GOOGLE_CLIENT_ID` or `RUALENS_MICROSOFT_CLIENT_ID` is set, that app comes from the environment and is read-only in the page.
+- Instance administrators choose, in the General tab of the Instance page, who can create organizations (everyone, instance administrators only, or nobody), the default language of emails, the retention of new organizations and the maximum upload size. Each setting is read-only there while its variables are set: `RUALENS_ALLOW_ORG_CREATION`, which now also takes `everyone`, `admins` and `nobody`, `RUALENS_DEFAULT_LOCALE`, `RUALENS_RETENTION_*_DAYS` and `RUALENS_MAX_UPLOAD_MB`.
 
 ### Changed
 
+- The Compose file no longer sets `RUALENS_ALLOW_ORG_CREATION` to `true` by default, so organization creation can be chosen in the app; an `.env` that sets it keeps it fixed.
 - The deployment guide and the webhook and API token guides moved to https://docs.rualens.app; `.env.example`, the Compose files and `setup.sh` link to its pages. The repository keeps the contributor documentation (architecture, development, translations, brand).
 
 ## [0.7.0] - 2026-12-07

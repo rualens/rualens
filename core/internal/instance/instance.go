@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -42,6 +44,9 @@ type Field struct {
 	Secret bool
 	// Default applies when the value is unset: string, int or bool.
 	Default any
+	// FromEnv, when set, reads the variable in place of the parsing of Kind,
+	// for variables whose values predate the field.
+	FromEnv func(string) (any, error)
 }
 
 // Group is a set of settings changed together.
@@ -49,10 +54,10 @@ type Group struct {
 	// Name identifies it in the API and the database, such as smtp.
 	Name   string
 	Fields []Field
-	// Lock is the environment variable that, when set, makes the whole
-	// group come from the environment. Variables with defaults that
+	// Lock lists the environment variables that, when any is set, make the
+	// whole group come from the environment. Variables with defaults that
 	// deployments always pass, such as RUALENS_SMTP_TLS, must not lock it.
-	Lock string
+	Lock []string
 	// Validate checks the values about to be saved, every field included,
 	// secrets too. Its error is shown to the administrator.
 	Validate func(Values) error
@@ -152,7 +157,7 @@ func (s *Store) Names() []string { return s.order }
 // Locked reports whether a group comes from the environment.
 func (s *Store) Locked(name string) bool {
 	g, ok := s.groups[name]
-	return ok && g.Lock != "" && os.Getenv(g.Lock) != ""
+	return ok && slices.ContainsFunc(g.Lock, func(v string) bool { return os.Getenv(v) != "" })
 }
 
 // Get returns the effective settings of a group: from the environment when
@@ -192,7 +197,11 @@ func (s *Store) fromEnv(g Group) (Settings, error) {
 			out.Values[f.Name] = f.Default
 			continue
 		}
-		v, err := parse(f, raw)
+		parseEnv := f.FromEnv
+		if parseEnv == nil {
+			parseEnv = func(raw string) (any, error) { return parse(f, raw) }
+		}
+		v, err := parseEnv(raw)
 		if err != nil {
 			return Settings{}, fmt.Errorf("instance: %s: %w", f.Env, err)
 		}
@@ -200,6 +209,27 @@ func (s *Store) fromEnv(g Group) (Settings, error) {
 	}
 	fill(g, out.Values)
 	return out, nil
+}
+
+// CheckEnv checks the environment variables of every locked group, so a
+// wrong value stops the process at startup.
+func (s *Store) CheckEnv() error {
+	for _, name := range s.order {
+		if !s.Locked(name) {
+			continue
+		}
+		g := s.groups[name]
+		st, err := s.fromEnv(g)
+		if err != nil {
+			return err
+		}
+		if g.Validate != nil {
+			if err := g.Validate(st.Values); err != nil {
+				return fmt.Errorf("instance: %s: %w", strings.Join(g.Lock, ", "), err)
+			}
+		}
+	}
+	return nil
 }
 
 func parse(f Field, raw string) (any, error) {

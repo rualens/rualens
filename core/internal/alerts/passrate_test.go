@@ -59,7 +59,7 @@ func TestPassRateDrop(t *testing.T) {
 
 	// Through the engine: the recovered alert resolves, the carried one keeps
 	// its details.
-	engine := NewEngine(f.pool, NewRegistry(ev), &fakeNotifier{}, "", "en")
+	engine := NewEngine(f.pool, NewRegistry(ev), &fakeNotifier{}, "", func() string { return "en" })
 	if err := engine.registry.EnsureRules(context.Background(), f.pool, f.orgID); err != nil {
 		t.Fatal(err)
 	}

@@ -23,9 +23,9 @@ type Scheduler struct {
 	interval      time.Duration
 	alertInterval time.Duration
 	dnsInterval   time.Duration
-	// InstanceAuditDays is how long the audit events of the instance are
-	// kept; nil keeps them forever.
-	InstanceAuditDays *int
+	// InstanceAuditDays returns how long the audit events of the instance
+	// are kept; nil keeps them forever, as does a nil InstanceAuditDays.
+	InstanceAuditDays func(context.Context) (*int, error)
 	// lastInstancePurge is when they were last purged.
 	lastInstancePurge time.Time
 }
@@ -150,7 +150,11 @@ func (s *Scheduler) purgeInstanceAudit(ctx context.Context) error {
 	if s.InstanceAuditDays == nil || time.Since(s.lastInstancePurge) < 24*time.Hour {
 		return nil
 	}
-	n, err := retention.PurgeInstanceAudit(ctx, s.db, *s.InstanceAuditDays)
+	days, err := s.InstanceAuditDays(ctx)
+	if err != nil || days == nil {
+		return err
+	}
+	n, err := retention.PurgeInstanceAudit(ctx, s.db, *days)
 	if err != nil {
 		return err
 	}

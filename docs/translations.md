@@ -51,7 +51,7 @@ Each email has a language:
 
 - an invitation is written in the inviter's language;
 - alerts and the weekly digest are written in the language of their email channel, set in the channel's settings;
-- otherwise, emails use `RUALENS_DEFAULT_LOCALE`.
+- otherwise, emails use the default language of the instance settings (`RUALENS_DEFAULT_LOCALE` when set).
 
 ## Glossary
 

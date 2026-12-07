@@ -272,8 +272,10 @@ paths:
       tags: [Organizations]
       summary: Create an organization
       description: |
-        The caller becomes its owner. Refused with `403 forbidden` when the
-        instance does not allow users to create organizations.
+        The caller becomes its owner, and the organization gets the
+        retention of the `retention` instance settings. Refused with
+        `403 forbidden` when the `organizations` instance settings do not let
+        the caller create organizations.
       security:
         - oidc: []
       requestBody:
@@ -406,6 +408,21 @@ paths:
         description: |
           The group of settings:
 
+          - `organizations`: who may create organizations. Field `creation`:
+            `everyone` (the default), `admins` for instance administrators
+            only, or `nobody`, when users join by invitation only. Locked by
+            `RUALENS_ALLOW_ORG_CREATION`, which takes these values or `true`
+            and `false`.
+          - `language`: the language of emails to users and channels without
+            one. Field `default`, such as `en`. Locked by
+            `RUALENS_DEFAULT_LOCALE`.
+          - `retention`: the data retention given to new organizations, in
+            days; 0 keeps data forever. Fields `aggregate_days`,
+            `forensic_days`, `raw_days`, `stats_days` and `audit_days`, 365 by
+            default. `audit_days` also applies to the instance audit log.
+            Locked by any `RUALENS_RETENTION_*_DAYS` variable.
+          - `uploads`: field `max_mb`, the largest upload in MB, 25 by
+            default. Locked by `RUALENS_MAX_UPLOAD_MB`.
           - `smtp`: the server that sends email. Fields `host`, `port`
             (0 picks the usual port of `tls`: 587, 465 or 25), `tls`
             (`starttls`, `tls` or `none`), `username` and `from`, required
@@ -422,7 +439,7 @@ paths:
           Both apps use the redirect URI `<RUALENS_PUBLIC_URL>/api/v1/oauth/callback`;
           a connector is offered in `features.source_kinds` of
           `/api/v1/config` once its app is set.
-        schema: {type: string, enum: [smtp, google, microsoft]}
+        schema: {type: string, enum: [organizations, language, retention, uploads, smtp, google, microsoft]}
     get:
       operationId: getInstanceSettings
       tags: [Instance administration]
@@ -515,8 +532,8 @@ paths:
       summary: List instance audit events
       description: |
         Changes to the instance, such as `instance_admin.add`, newest first,
-        a page at a time. They are kept as long as `RUALENS_RETENTION_AUDIT_DAYS`
-        keeps the events of new organizations.
+        a page at a time. They are kept as long as the `audit_days` of the
+        `retention` instance settings keeps the events of new organizations.
       x-rualens-instance-admin: true
       security:
         - oidc: []
@@ -2398,7 +2415,7 @@ components:
           type: object
           required: [org_creation, email, source_kinds]
           properties:
-            org_creation: {type: boolean, description: Users may create organizations.}
+            org_creation: {type: boolean, description: 'Every user may create organizations; see `org_creation` of `/me` for the caller.'}
             email: {type: boolean, description: The instance can send email.}
             source_kinds:
               type: array
@@ -2503,7 +2520,7 @@ components:
 
     InstanceSettings:
       type: object
-      required: [group, locked, stored, values, secrets, env, updated_at]
+      required: [group, locked, stored, values, secrets, env, lock, updated_at]
       properties:
         group: {type: string}
         locked: {type: boolean, description: Environment variables set the group; it cannot be changed here.}
@@ -2520,6 +2537,10 @@ components:
           type: object
           description: The environment variable of each field, by name.
           additionalProperties: {type: string}
+        lock:
+          type: array
+          description: The variables that lock the group when any of them is set.
+          items: {type: string}
         updated_at:
           oneOf:
             - {$ref: '#/components/schemas/DateTime'}

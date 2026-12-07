@@ -74,7 +74,7 @@ func New(cfg *config.Config, db *pgxpool.Pool, a *auth.Authenticator, box *crypt
 		st = instance.NewStore(db, box, instance.Groups()...)
 	}
 	s := &Server{cfg: cfg, db: db, auth: a, box: box, jobs: jc, ingestor: in, mailer: notify.NewMailerFrom(st.SMTPConfig),
-		renderer: notify.NewRenderer(cfg.PublicURL, cfg.DefaultLocale), webhooks: wh, alerts: ar, sources: reg, settings: settings.New(db),
+		renderer: notify.NewRendererFrom(cfg.PublicURL, st.LocaleFunc()), webhooks: wh, alerts: ar, sources: reg, settings: settings.New(db),
 		fetch: dnscheck.HTTPClient(), instance: st}
 	if jc != nil {
 		s.emails, s.redactions = jc, jc
@@ -254,6 +254,10 @@ func (s *Server) publicConfig(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	creation, err := s.instance.OrgCreation(r.Context())
+	if err != nil {
+		return err
+	}
 	return writeJSON(w, http.StatusOK, map[string]any{
 		"version": version.Version,
 		"oidc": map[string]any{
@@ -262,7 +266,7 @@ func (s *Server) publicConfig(w http.ResponseWriter, r *http.Request) error {
 			"scopes":    s.cfg.OIDC.Scopes,
 		},
 		"features": map[string]any{
-			"org_creation": s.cfg.AllowOrgCreation,
+			"org_creation": creation == instance.OrgCreationEveryone,
 			"email":        email,
 			"source_kinds": kinds,
 		},

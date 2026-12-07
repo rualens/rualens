@@ -62,9 +62,9 @@ type Engine struct {
 
 // NewEngine returns an engine whose emails link to publicURL and are written
 // in defaultLang, unless their channel sets another language.
-func NewEngine(db *pgxpool.Pool, registry *Registry, notifier Notifier, publicURL, defaultLang string) *Engine {
+func NewEngine(db *pgxpool.Pool, registry *Registry, notifier Notifier, publicURL string, defaultLang func() string) *Engine {
 	return &Engine{db: db, registry: registry, notifier: notifier,
-		renderer: notify.NewRenderer(publicURL, defaultLang), publicURL: publicURL}
+		renderer: notify.NewRendererFrom(publicURL, defaultLang), publicURL: publicURL}
 }
 
 // Evaluate runs every enabled rule of an organization: alerts open for new

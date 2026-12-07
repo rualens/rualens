@@ -565,7 +565,11 @@ const maxUploadFiles = 50
 // upload ingests report files (XML, gzip, zip or .eml) sent as multipart
 // form data in the "files" field.
 func (s *Server) upload(w http.ResponseWriter, r *http.Request) error {
-	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxUploadBytes)
+	maxBytes, err := s.instance.MaxUploadBytes(r.Context())
+	if err != nil {
+		return err
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
 	mr, err := r.MultipartReader()
 	if err != nil {
 		return badRequest("expected multipart/form-data")
@@ -585,7 +589,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) error {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
 			return &apiError{Status: http.StatusRequestEntityTooLarge, Code: "too_large",
-				Message: fmt.Sprintf("upload exceeds %d MB", s.cfg.MaxUploadBytes>>20)}
+				Message: fmt.Sprintf("upload exceeds %d MB", maxBytes>>20)}
 		}
 		if err != nil {
 			return badRequest("invalid multipart body: %v", err)
@@ -599,7 +603,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) error {
 		data, err := io.ReadAll(part)
 		if errors.As(err, &maxErr) {
 			return &apiError{Status: http.StatusRequestEntityTooLarge, Code: "too_large",
-				Message: fmt.Sprintf("upload exceeds %d MB", s.cfg.MaxUploadBytes>>20)}
+				Message: fmt.Sprintf("upload exceeds %d MB", maxBytes>>20)}
 		}
 		if err != nil {
 			return badRequest("read %s: %v", part.FileName(), err)

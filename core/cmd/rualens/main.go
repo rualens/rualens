@@ -28,6 +28,7 @@ import (
 	"github.com/rualens/rualens/core/internal/ingest"
 	"github.com/rualens/rualens/core/internal/instance"
 	"github.com/rualens/rualens/core/internal/jobs"
+	"github.com/rualens/rualens/core/internal/locale"
 	"github.com/rualens/rualens/core/internal/notify"
 	"github.com/rualens/rualens/core/internal/settings"
 	"github.com/rualens/rualens/core/internal/sources"
@@ -156,6 +157,9 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 	// One store, so a change saved by the API applies at once to the email
 	// this process sends.
 	instanceSettings := instance.NewStore(pool, box, instance.Groups()...)
+	if err := instanceSettings.CheckEnv(); err != nil {
+		return err
+	}
 	mailer := notify.NewMailerFrom(instanceSettings.SMTPConfig)
 	jobClient := jobs.NewClient(redisOpt, mailer.Enabled)
 	defer jobClient.Close()
@@ -186,15 +190,18 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 		if err := enrich.Rematch(ctx, pool, settings.New(pool)); err != nil {
 			slog.Warn("could not match source IPs to the provider catalog", "err", err)
 		}
-		engine := alerts.NewEngine(pool, alertTypes, jobClient, cfg.PublicURL, cfg.DefaultLocale)
+		engine := alerts.NewEngine(pool, alertTypes, jobClient, cfg.PublicURL, instanceSettings.LocaleFunc())
 		w := jobs.NewWorker(pool, box, ingestor, enricher, mailer,
-			notify.NewWebhookSender(cfg.WebhookAllowPrivate), engine, digest.NewMailer(pool, jobClient, cfg.PublicURL, cfg.DefaultLocale), sourceKinds)
+			notify.NewWebhookSender(cfg.WebhookAllowPrivate), engine, digest.NewMailer(pool, jobClient, cfg.PublicURL, instanceSettings.LocaleFunc()), sourceKinds)
 		g.Go(func() error { return w.Run(ctx, redisOpt, cfg.WorkerConcurrency) })
 	}
 	if runScheduler {
 		s := jobs.NewScheduler(pool, jobClient, cfg.SchedulerInterval, cfg.AlertInterval, cfg.DNSCheckInterval)
 		// The instance keeps its audit events as long as new organizations do.
-		s.InstanceAuditDays = cfg.Retention.AuditDays
+		s.InstanceAuditDays = func(ctx context.Context) (*int, error) {
+			ret, err := instanceSettings.RetentionDefaults(ctx)
+			return ret.AuditDays, err
+		}
 		g.Go(func() error { return s.Run(ctx) })
 	}
 	slog.Info("rualens started", "command", cmd, "version", version.Version)
@@ -229,7 +236,13 @@ func sendTestEmail(ctx context.Context, cfg *config.Config, args []string) error
 		return errors.New("email is not configured: set RUALENS_SMTP_HOST and RUALENS_SMTP_FROM")
 	}
 	mailer := notify.NewMailer(cfg.SMTP)
-	msg, err := notify.NewRenderer(cfg.PublicURL, cfg.DefaultLocale).Render("test", "", args, nil)
+	// The language of the environment, as the instance settings would
+	// read it; the command does not open the database.
+	lang, ok := locale.Match(os.Getenv("RUALENS_DEFAULT_LOCALE"))
+	if !ok {
+		lang = locale.Default
+	}
+	msg, err := notify.NewRenderer(cfg.PublicURL, lang).Render("test", "", args, nil)
 	if err != nil {
 		return err
 	}

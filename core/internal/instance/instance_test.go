@@ -45,7 +45,7 @@ func testGroup(t *testing.T, pool *pgxpool.Pool) Group {
 	env := "RUALENS_TEST_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
 	return Group{
 		Name: name,
-		Lock: env + "_HOST",
+		Lock: []string{env + "_HOST"},
 		Fields: []Field{
 			{Name: "host", Env: env + "_HOST"},
 			{Name: "port", Env: env + "_PORT", Kind: Int, Default: 587},
@@ -128,7 +128,7 @@ func TestStore(t *testing.T) {
 	}
 
 	// With the lock variable set, the environment wins and saving is refused.
-	t.Setenv(g.Lock, "env.example.com")
+	t.Setenv(g.Lock[0], "env.example.com")
 	t.Setenv(g.Fields[1].Env, "465")
 	s = testStore(t, pool, g)
 	st, err = s.Get(ctx, g.Name)
@@ -148,7 +148,7 @@ func TestStore(t *testing.T) {
 	}
 
 	// Reset goes back to the defaults.
-	t.Setenv(g.Lock, "")
+	t.Setenv(g.Lock[0], "")
 	t.Setenv(g.Fields[1].Env, "")
 	s = testStore(t, pool, g)
 	if had, err := s.Reset(ctx, g.Name); err != nil || !had {
@@ -203,5 +203,56 @@ func TestOAuthGroups(t *testing.T) {
 		if (err == nil) != (c.want == "") || err != nil && !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want %q", c.name, err, c.want)
 		}
+	}
+}
+
+// TestGeneralGroups checks the groups that replaced configuration
+// variables: their defaults, and how their variables are read.
+func TestGeneralGroups(t *testing.T) {
+	ctx := context.Background()
+	// Without a database only locked groups load, so only the environment
+	// is tested here.
+	for raw, want := range map[string]string{"true": OrgCreationEveryone, "FALSE": OrgCreationNobody, "admins": OrgCreationAdmins, "1": OrgCreationEveryone} {
+		t.Setenv("RUALENS_ALLOW_ORG_CREATION", raw)
+		st := NewStore(nil, nil, Groups()...)
+		if got, err := st.OrgCreation(ctx); err != nil || got != want {
+			t.Errorf("RUALENS_ALLOW_ORG_CREATION=%s: %q, %v, want %q", raw, got, err, want)
+		}
+	}
+	t.Setenv("RUALENS_ALLOW_ORG_CREATION", "maybe")
+	if err := NewStore(nil, nil, Groups()...).CheckEnv(); err == nil {
+		t.Error("RUALENS_ALLOW_ORG_CREATION=maybe accepted")
+	}
+	t.Setenv("RUALENS_ALLOW_ORG_CREATION", "")
+
+	t.Setenv("RUALENS_DEFAULT_LOCALE", "IT")
+	if got, err := NewStore(nil, nil, Groups()...).DefaultLocale(ctx); err != nil || got != "it" {
+		t.Errorf("RUALENS_DEFAULT_LOCALE=IT: %q, %v", got, err)
+	}
+	t.Setenv("RUALENS_DEFAULT_LOCALE", "xx")
+	if err := NewStore(nil, nil, Groups()...).CheckEnv(); err == nil {
+		t.Error("RUALENS_DEFAULT_LOCALE=xx accepted")
+	}
+	t.Setenv("RUALENS_DEFAULT_LOCALE", "")
+
+	// One variable locks the group; the others keep their default, and 0
+	// keeps data forever.
+	t.Setenv("RUALENS_RETENTION_AGGREGATE_DAYS", "730")
+	t.Setenv("RUALENS_RETENTION_RAW_DAYS", "0")
+	ret, err := NewStore(nil, nil, Groups()...).RetentionDefaults(ctx)
+	if err != nil || ret.AggregateDays == nil || *ret.AggregateDays != 730 || ret.RawDays != nil ||
+		ret.ForensicDays == nil || *ret.ForensicDays != 365 || ret.AuditDays == nil || *ret.AuditDays != 365 {
+		t.Errorf("retention = %+v, %v", ret, err)
+	}
+	for _, v := range []string{"10", "forever"} {
+		t.Setenv("RUALENS_RETENTION_STATS_DAYS", v)
+		if err := NewStore(nil, nil, Groups()...).CheckEnv(); err == nil {
+			t.Errorf("RUALENS_RETENTION_STATS_DAYS=%s accepted", v)
+		}
+	}
+
+	t.Setenv("RUALENS_MAX_UPLOAD_MB", "50")
+	if n, err := NewStore(nil, nil, Groups()...).MaxUploadBytes(ctx); err != nil || n != 50<<20 {
+		t.Errorf("RUALENS_MAX_UPLOAD_MB=50: %d, %v", n, err)
 	}
 }

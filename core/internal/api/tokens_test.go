@@ -32,7 +32,7 @@ func TestAPITokens(t *testing.T) {
 	ctx := context.Background()
 	orgID, users := testOrg(t, pool)
 	otherOrg, _ := testOrg(t, pool)
-	h := testServer(t, pool, &config.Config{AllowOrgCreation: true})
+	h := testServer(t, pool, &config.Config{})
 	base := "/api/v1/orgs/" + orgID.String()
 
 	if code, _ := do(t, h, users["viewer"], http.MethodGet, base+"/api-tokens", ``); code != http.StatusForbidden {

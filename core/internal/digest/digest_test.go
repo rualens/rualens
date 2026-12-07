@@ -222,7 +222,7 @@ func TestClaimAndSend(t *testing.T) {
 	}
 
 	q := &fakeQueue{}
-	if err := NewMailer(pool, q, "", "en").Send(ctx, opted.orgID, week); err != nil {
+	if err := NewMailer(pool, q, "", func() string { return "en" }).Send(ctx, opted.orgID, week); err != nil {
 		t.Fatal(err)
 	}
 	var to []string

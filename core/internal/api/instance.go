@@ -190,6 +190,8 @@ type instanceSettings struct {
 	Secrets   map[string]bool   `json:"secrets"`
 	UpdatedAt *time.Time        `json:"updated_at"`
 	Env       map[string]string `json:"env"`
+	// Lock lists the variables that, when any is set, lock the group.
+	Lock []string `json:"lock"`
 }
 
 func (s *Server) settingsGroup(r *http.Request) (instance.Group, error) {
@@ -202,7 +204,7 @@ func (s *Server) settingsGroup(r *http.Request) (instance.Group, error) {
 
 func showSettings(g instance.Group, st instance.Settings) instanceSettings {
 	out := instanceSettings{Group: g.Name, Locked: st.Locked, Stored: st.Stored, Values: map[string]any{},
-		Secrets: map[string]bool{}, Env: map[string]string{}}
+		Secrets: map[string]bool{}, Env: map[string]string{}, Lock: g.Lock}
 	for _, f := range g.Fields {
 		out.Env[f.Name] = f.Env
 		if f.Secret {

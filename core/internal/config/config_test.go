@@ -82,55 +82,6 @@ func TestLoadSMTP(t *testing.T) {
 	}
 }
 
-func TestLoadRetention(t *testing.T) {
-	// Unset: every kind of data is kept a year.
-	s, err := loadRetention()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, v := range map[string]*int{"aggregate": s.AggregateDays, "forensic": s.ForensicDays, "raw": s.RawDays,
-		"stats": s.StatsDays, "audit": s.AuditDays} {
-		if v == nil || *v != 365 {
-			t.Errorf("default %s days = %v, want 365", name, v)
-		}
-	}
-
-	t.Setenv("RUALENS_RETENTION_AGGREGATE_DAYS", "730")
-	t.Setenv("RUALENS_RETENTION_RAW_DAYS", "0")
-	if s, err = loadRetention(); err != nil {
-		t.Fatal(err)
-	}
-	if s.AggregateDays == nil || *s.AggregateDays != 730 || s.RawDays != nil || s.ForensicDays == nil ||
-		*s.ForensicDays != 365 || s.AuditDays == nil || *s.AuditDays != 365 {
-		t.Errorf("loadRetention = %+v", s)
-	}
-	t.Setenv("RUALENS_RETENTION_AUDIT_DAYS", "0")
-	if s, err := loadRetention(); err != nil || s.AuditDays != nil {
-		t.Errorf("RUALENS_RETENTION_AUDIT_DAYS=0: %+v, %v", s, err)
-	}
-	for _, v := range []string{"10", "forever"} {
-		t.Setenv("RUALENS_RETENTION_STATS_DAYS", v)
-		if _, err := loadRetention(); err == nil {
-			t.Errorf("RUALENS_RETENTION_STATS_DAYS=%s accepted", v)
-		}
-	}
-}
-
-func TestDefaultLocale(t *testing.T) {
-	c, err := Load()
-	if err != nil || c.DefaultLocale != "en" {
-		t.Fatalf("default: %v, %v", c, err)
-	}
-	t.Setenv("RUALENS_DEFAULT_LOCALE", "EN")
-	if c, err := Load(); err != nil || c.DefaultLocale != "en" {
-		t.Errorf("EN: %v, %v", c, err)
-	}
-	t.Setenv("RUALENS_DEFAULT_LOCALE", "xx")
-	if _, err := Load(); err == nil {
-		t.Error("unsupported locale accepted")
-	}
-}
-
 func TestAdminEmail(t *testing.T) {
 	t.Setenv("RUALENS_ADMIN_EMAIL", " admin@example.com ")
 	if c, err := Load(); err != nil || c.AdminEmail != "admin@example.com" {

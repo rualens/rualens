@@ -21,6 +21,7 @@ import (
 	"github.com/rualens/rualens/core/internal/audit"
 	"github.com/rualens/rualens/core/internal/auth"
 	"github.com/rualens/rualens/core/internal/branding"
+	"github.com/rualens/rualens/core/internal/instance"
 	"github.com/rualens/rualens/core/internal/locale"
 	"github.com/rualens/rualens/core/internal/membership"
 )
@@ -127,11 +128,15 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	canCreate, err := s.canCreateOrg(ctx, instanceAdmin)
+	if err != nil {
+		return err
+	}
 	return writeJSON(w, http.StatusOK, map[string]any{
 		"user":           me,
 		"orgs":           orgs,
 		"invitations":    invitations,
-		"org_creation":   s.cfg.AllowOrgCreation,
+		"org_creation":   canCreate,
 		"instance_admin": instanceAdmin,
 	})
 }
@@ -179,9 +184,28 @@ func (in *orgInput) validate() error {
 	return nil
 }
 
+// canCreateOrg reports whether the caller may create organizations.
+func (s *Server) canCreateOrg(ctx context.Context, instanceAdmin bool) (bool, error) {
+	creation, err := s.instance.OrgCreation(ctx)
+	if err != nil {
+		return false, err
+	}
+	return creation == instance.OrgCreationEveryone || creation == instance.OrgCreationAdmins && instanceAdmin, nil
+}
+
 func (s *Server) createOrg(w http.ResponseWriter, r *http.Request) error {
-	if !s.cfg.AllowOrgCreation {
+	admin, err := s.isInstanceAdmin(r.Context(), auth.UserFrom(r.Context()))
+	if err != nil {
+		return err
+	}
+	if ok, err := s.canCreateOrg(r.Context(), admin); err != nil {
+		return err
+	} else if !ok {
 		return &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "organization creation is disabled"}
+	}
+	ret, err := s.instance.RetentionDefaults(r.Context())
+	if err != nil {
+		return err
 	}
 	var in orgInput
 	if err := readJSON(r, &in); err != nil {
@@ -196,8 +220,7 @@ func (s *Server) createOrg(w http.ResponseWriter, r *http.Request) error {
 		color       *string
 		logoUpdated *time.Time
 	)
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		ret := s.cfg.Retention
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO organizations AS o (name, retention_aggregate_days, retention_forensic_days,
 				retention_raw_days, retention_stats_days, retention_audit_days)

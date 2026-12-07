@@ -9,9 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/rualens/rualens/core/internal/locale"
-	"github.com/rualens/rualens/core/internal/retention"
 )
 
 type Config struct {
@@ -34,13 +31,9 @@ type Config struct {
 	// IdPs are offered on the login page of the bundled Zitadel.
 	IdPs IdPConfig
 
-	// AllowOrgCreation lets any authenticated user create organizations.
-	AllowOrgCreation bool
 	// AdminEmail is the verified email of the user who is always an instance
 	// administrator; empty for none.
 	AdminEmail string
-	// DefaultLocale is the language of emails to users without a preference.
-	DefaultLocale string
 	// WebhookAllowPrivate allows webhook deliveries to private, loopback and
 	// link-local addresses.
 	WebhookAllowPrivate bool
@@ -55,9 +48,6 @@ type Config struct {
 	AlertInterval time.Duration
 	// DNSCheckInterval is how often each domain's DNS records are checked.
 	DNSCheckInterval time.Duration
-	MaxUploadBytes   int64
-	// Retention is the data retention given to new organizations.
-	Retention retention.Settings
 
 	LogLevel  string
 	LogFormat string
@@ -139,9 +129,7 @@ func Load() (*Config, error) {
 		ListenAddr:          env("RUALENS_LISTEN_ADDR", ":8000"),
 		PublicURL:           strings.TrimRight(env("RUALENS_PUBLIC_URL", "http://localhost:8080"), "/"),
 		AutoMigrate:         envBool("RUALENS_AUTO_MIGRATE", true),
-		AllowOrgCreation:    envBool("RUALENS_ALLOW_ORG_CREATION", true),
 		AdminEmail:          strings.TrimSpace(os.Getenv("RUALENS_ADMIN_EMAIL")),
-		DefaultLocale:       env("RUALENS_DEFAULT_LOCALE", locale.Default),
 		WebhookAllowPrivate: envBool("RUALENS_WEBHOOK_ALLOW_PRIVATE", false),
 		GeoIPCountryDB:      os.Getenv("RUALENS_GEOIP_COUNTRY_DB"),
 		GeoIPASNDB:          os.Getenv("RUALENS_GEOIP_ASN_DB"),
@@ -149,7 +137,6 @@ func Load() (*Config, error) {
 		SchedulerInterval:   envDuration("RUALENS_SCHEDULER_INTERVAL", 30*time.Second),
 		AlertInterval:       envDuration("RUALENS_ALERT_INTERVAL", time.Hour),
 		DNSCheckInterval:    envDuration("RUALENS_DNS_CHECK_INTERVAL", 6*time.Hour),
-		MaxUploadBytes:      int64(envInt("RUALENS_MAX_UPLOAD_MB", 25)) << 20,
 		LogLevel:            env("RUALENS_LOG_LEVEL", "info"),
 		LogFormat:           env("RUALENS_LOG_FORMAT", "json"),
 		OIDC: OIDCConfig{
@@ -184,21 +171,11 @@ func Load() (*Config, error) {
 		}
 		c.EncryptionKey = b
 	}
-	ret, err := loadRetention()
-	if err != nil {
-		return nil, err
-	}
-	c.Retention = ret
 	if c.AdminEmail != "" {
 		if a, err := mail.ParseAddress(c.AdminEmail); err != nil || a.Address != c.AdminEmail {
 			return nil, fmt.Errorf("config: RUALENS_ADMIN_EMAIL must be an email address")
 		}
 	}
-	l, ok := locale.Match(c.DefaultLocale)
-	if !ok {
-		return nil, fmt.Errorf("config: RUALENS_DEFAULT_LOCALE must be one of %s", strings.Join(locale.Supported, ", "))
-	}
-	c.DefaultLocale = l
 	if c.AlertInterval < time.Minute {
 		return nil, fmt.Errorf("config: RUALENS_ALERT_INTERVAL must be at least 1m")
 	}
@@ -211,51 +188,6 @@ func Load() (*Config, error) {
 	}
 	c.SMTP = smtp
 	return c, nil
-}
-
-// defaultRetentionDays is how long new organizations keep each kind of data
-// unless the variable is set.
-const defaultRetentionDays = 365
-
-// loadRetention reads the retention defaults of new organizations: unset
-// keeps data a year, 0 keeps it forever.
-func loadRetention() (retention.Settings, error) {
-	days := func(key string) (*int, error) {
-		v := os.Getenv(key)
-		if v == "" {
-			return new(defaultRetentionDays), nil
-		}
-		n, err := strconv.Atoi(v)
-		if err != nil {
-			return nil, fmt.Errorf("config: %s must be a number of days", key)
-		}
-		if n == 0 {
-			return nil, nil
-		}
-		return &n, nil
-	}
-	var (
-		s   retention.Settings
-		err error
-	)
-	for _, f := range []struct {
-		key string
-		v   **int
-	}{
-		{"RUALENS_RETENTION_AGGREGATE_DAYS", &s.AggregateDays},
-		{"RUALENS_RETENTION_FORENSIC_DAYS", &s.ForensicDays},
-		{"RUALENS_RETENTION_RAW_DAYS", &s.RawDays},
-		{"RUALENS_RETENTION_STATS_DAYS", &s.StatsDays},
-		{"RUALENS_RETENTION_AUDIT_DAYS", &s.AuditDays},
-	} {
-		if *f.v, err = days(f.key); err != nil {
-			return s, err
-		}
-	}
-	if err := s.Validate(); err != nil {
-		return s, fmt.Errorf("config: RUALENS_RETENTION_*: %w", err)
-	}
-	return s, nil
 }
 
 func loadSMTP() (SMTPConfig, error) {

@@ -172,7 +172,7 @@ func TestInstanceSettings(t *testing.T) {
 	name := "apitest-" + uuid.NewString()[:8]
 	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM instance_settings WHERE name = $1`, name) })
 	lock := "RUALENS_TEST_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
-	group := instance.Group{Name: name, Lock: lock, Fields: []instance.Field{
+	group := instance.Group{Name: name, Lock: []string{lock}, Fields: []instance.Field{
 		{Name: "host", Env: lock},
 		{Name: "port", Env: lock + "_PORT", Kind: instance.Int, Default: 25},
 		{Name: "password", Env: lock + "_PASSWORD", Secret: true},
@@ -354,5 +354,70 @@ func TestInstanceOAuthApps(t *testing.T) {
 	}
 	if got := kinds(); got != "imap" {
 		t.Errorf("after reset = %s, want imap", got)
+	}
+}
+
+// TestInstanceOrgCreation checks the organization creation modes.
+func TestInstanceOrgCreation(t *testing.T) {
+	if os.Getenv("RUALENS_ALLOW_ORG_CREATION") != "" {
+		t.Skip("RUALENS_ALLOW_ORG_CREATION locks the organizations group")
+	}
+	pool := testDB(t)
+	t.Cleanup(func() {
+		pool.Exec(context.Background(), `DELETE FROM instance_settings WHERE name = 'organizations'`)
+		pool.Exec(context.Background(), `DELETE FROM audit_events WHERE org_id IS NULL AND target_id = 'organizations'`)
+	})
+	adminEmail := "orgs-" + uuid.NewString()[:8] + "@example.com"
+	admin := testUser(t, pool, adminEmail)
+	userEmail := "user-" + uuid.NewString()[:8] + "@example.com"
+	user := testUser(t, pool, userEmail)
+	h := testServer(t, pool, &config.Config{AdminEmail: adminEmail})
+	const path = "/api/v1/instance/settings/organizations"
+	canCreate := func(id uuid.UUID, email string) bool {
+		t.Helper()
+		code, body := doAs(t, h, id, email, http.MethodGet, "/api/v1/me", ``)
+		if code != http.StatusOK {
+			t.Fatalf("me: %d %s", code, body)
+		}
+		return strings.Contains(body, `"org_creation":true`)
+	}
+	create := func(id uuid.UUID, email string) int {
+		t.Helper()
+		code, body := doAs(t, h, id, email, http.MethodPost, "/api/v1/orgs", `{"name":"Created"}`)
+		if code == http.StatusCreated {
+			var org orgSummary
+			if err := json.Unmarshal([]byte(body), &org); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = $1`, org.ID) })
+		}
+		return code
+	}
+
+	if code, body := doAs(t, h, admin, adminEmail, http.MethodPut, path, `{"values":{"creation":"admins"}}`); code != http.StatusOK {
+		t.Fatalf("save: %d %s", code, body)
+	}
+	if canCreate(user, userEmail) || !canCreate(admin, adminEmail) {
+		t.Error("admins only: me.org_creation is wrong")
+	}
+	if code := create(user, userEmail); code != http.StatusForbidden {
+		t.Errorf("admins only, user: %d, want 403", code)
+	}
+	if code := create(admin, adminEmail); code != http.StatusCreated {
+		t.Errorf("admins only, administrator: %d, want 201", code)
+	}
+
+	doAs(t, h, admin, adminEmail, http.MethodPut, path, `{"values":{"creation":"nobody"}}`)
+	if code := create(admin, adminEmail); code != http.StatusForbidden {
+		t.Errorf("nobody, administrator: %d, want 403", code)
+	}
+	if code, _ := doAs(t, h, admin, adminEmail, http.MethodPut, path, `{"values":{"creation":"some"}}`); code != http.StatusBadRequest {
+		t.Errorf("unknown mode: %d, want 400", code)
+	}
+	if code, body := doAs(t, h, admin, adminEmail, http.MethodDelete, path, ``); code != http.StatusNoContent {
+		t.Fatalf("reset: %d %s", code, body)
+	}
+	if code := create(user, userEmail); code != http.StatusCreated {
+		t.Errorf("everyone, user: %d, want 201", code)
 	}
 }

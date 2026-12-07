@@ -72,13 +72,20 @@ func parseTemplates(fsys fs.FS) (map[string]emailTemplate, error) {
 
 // Renderer renders emails from the embedded templates.
 type Renderer struct {
-	publicURL   string
-	defaultLang string
+	publicURL string
+	// defaultLang returns the language of emails that name none.
+	defaultLang func() string
 }
 
 // NewRenderer returns a renderer whose emails link to publicURL and are
 // written in defaultLang unless Render names another language.
 func NewRenderer(publicURL, defaultLang string) *Renderer {
+	return NewRendererFrom(publicURL, func() string { return defaultLang })
+}
+
+// NewRendererFrom is NewRenderer with a default language read at every
+// email, so a change applies without a restart.
+func NewRendererFrom(publicURL string, defaultLang func() string) *Renderer {
 	return &Renderer{publicURL: publicURL, defaultLang: defaultLang}
 }
 
@@ -94,7 +101,7 @@ type layoutData struct {
 // when the tag is empty or names no supported one.
 func (r *Renderer) Lang(tag string) Lang {
 	if _, ok := locale.Match(tag); !ok {
-		tag = r.defaultLang
+		tag = r.defaultLang()
 	}
 	return NewLang(tag)
 }

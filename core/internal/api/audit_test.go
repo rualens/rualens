@@ -60,7 +60,7 @@ func TestAuditLog(t *testing.T) {
 	pool := testDB(t)
 	orgID, users := testOrg(t, pool)
 	otherOrg, otherUsers := testOrg(t, pool)
-	h := testServer(t, pool, &config.Config{AllowOrgCreation: true})
+	h := testServer(t, pool, &config.Config{})
 	base := "/api/v1/orgs/" + orgID.String()
 	admin := users["admin"]
 
