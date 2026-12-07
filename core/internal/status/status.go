@@ -31,7 +31,8 @@ const (
 )
 
 // Heartbeat records every 30 seconds that this process runs the given roles,
-// until ctx is done. It also forgets processes stopped for a day.
+// until ctx is done, and then removes them: a process that stops cleanly
+// leaves no trace. It also forgets processes stopped for a day.
 func Heartbeat(ctx context.Context, db *pgxpool.Pool, roles ...string) error {
 	host, err := os.Hostname()
 	if err != nil {
@@ -46,19 +47,32 @@ func Heartbeat(ctx context.Context, db *pgxpool.Pool, roles ...string) error {
 		}
 		select {
 		case <-ctx.Done():
+			done, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			if _, err := db.Exec(done, `DELETE FROM heartbeats WHERE id = ANY($1)`, ids(host, roles)); err != nil {
+				slog.Warn("heartbeat", "err", err)
+			}
 			return nil
 		case <-ticker.C:
 		}
 	}
 }
 
+// ids names the heartbeats of this process, one per role.
+func ids(host string, roles []string) []string {
+	out := make([]string, len(roles))
+	for i, role := range roles {
+		out[i] = fmt.Sprintf("%s@%s:%d", role, host, os.Getpid())
+	}
+	return out
+}
+
 func beat(ctx context.Context, db *pgxpool.Pool, host string, started time.Time, roles []string) error {
-	for _, role := range roles {
-		id := fmt.Sprintf("%s@%s:%d", role, host, os.Getpid())
+	for i, id := range ids(host, roles) {
 		if _, err := db.Exec(ctx, `
 			INSERT INTO heartbeats (id, role, host, version, started_at, seen_at) VALUES ($1, $2, $3, $4, $5, now())
 			ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, started_at = EXCLUDED.started_at, seen_at = now()`,
-			id, role, host, version.Version, started); err != nil {
+			id, roles[i], host, version.Version, started); err != nil {
 			return err
 		}
 	}
@@ -78,12 +92,16 @@ type Process struct {
 	Up bool `json:"up"`
 }
 
-// Processes lists the processes seen in the last day, by role, the running
-// ones first.
+// Processes lists the running processes by role. A role that has none lists
+// instead its processes that stopped in the last day without removing their
+// heartbeat, such as a crashed container: one that was replaced does not
+// matter once its role runs again.
 func Processes(ctx context.Context, db *pgxpool.Pool) ([]Process, error) {
 	rows, err := db.Query(ctx, `
-		SELECT id, role, host, version, started_at, seen_at, seen_at > now() - make_interval(secs => $1)
-		FROM heartbeats ORDER BY role, 7 DESC, seen_at DESC`, DownAfter.Seconds())
+		WITH h AS (SELECT *, seen_at > now() - make_interval(secs => $1) AS up FROM heartbeats)
+		SELECT id, role, host, version, started_at, seen_at, up FROM h
+		WHERE up OR NOT EXISTS (SELECT 1 FROM h r WHERE r.role = h.role AND r.up)
+		ORDER BY role, up DESC, seen_at DESC`, DownAfter.Seconds())
 	if err != nil {
 		return nil, err
 	}
