@@ -345,7 +345,7 @@ func (w *Worker) fetch(ctx context.Context, sourceID uuid.UUID, src sourceRow, h
 			return nil, nil, "", fmt.Errorf("decrypt credentials: %w", err)
 		}
 	}
-	conn, err := w.sources.New(src.kind, src.config, secret)
+	conn, err := w.sources.New(ctx, src.kind, src.config, secret)
 	if err != nil {
 		return nil, nil, "", err
 	}

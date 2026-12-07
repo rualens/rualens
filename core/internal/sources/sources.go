@@ -86,32 +86,40 @@ type SecretUpdater interface {
 // Registry builds connectors. OAuth kinds are available only when their
 // client is configured and their connector is implemented.
 type Registry struct {
-	oauth       map[string]*OAuthProvider
+	// options returns the OAuth clients in effect.
+	options func(context.Context) (OAuthOptions, error)
+	// fixed holds providers set by SetOAuthProvider, used whatever options
+	// says.
+	fixed       map[string]*OAuthProvider
 	redirectURL string
 	// client sends token requests and connector API calls.
 	client *http.Client
 }
 
 // Kinds returns the source kinds that can be created.
-func (r *Registry) Kinds() []string {
+func (r *Registry) Kinds(ctx context.Context) ([]string, error) {
 	kinds := []string{KindIMAP}
 	for _, k := range []string{KindGmail, KindMSGraph} {
-		if r.oauth[k] != nil {
+		p, err := r.provider(ctx, k)
+		if err != nil {
+			return nil, err
+		}
+		if p != nil {
 			kinds = append(kinds, k)
 		}
 	}
-	return kinds
+	return kinds, nil
 }
 
 // New builds a connector from its stored configuration and decrypted secret.
-func (r *Registry) New(kind string, config, secret json.RawMessage) (Connector, error) {
+func (r *Registry) New(ctx context.Context, kind string, config, secret json.RawMessage) (Connector, error) {
 	switch kind {
 	case KindIMAP:
 		return newIMAP(config, secret)
 	case KindGmail, KindMSGraph:
-		p := r.oauth[kind]
-		if p == nil {
-			return nil, fmt.Errorf("sources: the %s connector is not configured on this instance", kind)
+		p, err := r.oauthProvider(ctx, kind)
+		if err != nil {
+			return nil, fmt.Errorf("sources: %w", err)
 		}
 		return r.newOAuth(p, config, secret)
 	}
@@ -121,16 +129,26 @@ func (r *Registry) New(kind string, config, secret json.RawMessage) (Connector, 
 // Validate checks a configuration before it is stored. secret may be nil
 // when updating a source without changing its credentials; OAuth sources
 // never take a secret from the caller.
-func (r *Registry) Validate(kind string, config, secret json.RawMessage) error {
+func (r *Registry) Validate(ctx context.Context, kind string, config, secret json.RawMessage) error {
 	switch kind {
 	case KindIMAP:
 		return validateIMAP(config, secret)
 	case KindGmail, KindMSGraph:
-		p := r.oauth[kind]
-		if p == nil {
-			return fmt.Errorf("the %s connector is not configured on this instance", kind)
+		p, err := r.oauthProvider(ctx, kind)
+		if err != nil {
+			return err
 		}
 		return p.Validate(config)
 	}
 	return fmt.Errorf("unknown source kind %q", kind)
+}
+
+// oauthProvider returns the provider of an OAuth kind, or an error when it is
+// not configured.
+func (r *Registry) oauthProvider(ctx context.Context, kind string) (*OAuthProvider, error) {
+	p, err := r.provider(ctx, kind)
+	if err == nil && p == nil {
+		err = errNotConfigured(kind)
+	}
+	return p, err
 }

@@ -161,12 +161,7 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 	defer jobClient.Close()
 	ingestor := ingest.New(pool, jobClient)
 	alertTypes := alerts.Builtin()
-	sourceKinds := sources.NewRegistry(sources.OAuthOptions{
-		Google:          sources.OAuthClient{ClientID: cfg.OAuth.GoogleClientID, ClientSecret: cfg.OAuth.GoogleClientSecret},
-		Microsoft:       sources.OAuthClient{ClientID: cfg.OAuth.MicrosoftClientID, ClientSecret: cfg.OAuth.MicrosoftClientSecret},
-		MicrosoftTenant: cfg.OAuth.MicrosoftTenant,
-		RedirectURL:     cfg.PublicURL + "/api/v1/oauth/callback",
-	})
+	sourceKinds := sources.NewRegistryFrom(cfg.PublicURL+"/api/v1/oauth/callback", instanceSettings.OAuthOptions)
 
 	g, ctx := errgroup.WithContext(ctx)
 	if runAPI {

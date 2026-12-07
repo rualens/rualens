@@ -185,3 +185,23 @@ func TestSMTPConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestOAuthGroups(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		g    Group
+		v    Values
+		want string // empty when valid
+	}{
+		{"google off", Google, Values{}, ""},
+		{"google", Google, Values{"client_id": "id", "client_secret": "s"}, ""},
+		{"google no secret", Google, Values{"client_id": "id"}, "client_secret is required"},
+		{"microsoft", Microsoft, Values{"client_id": "id", "client_secret": "s", "tenant": "common"}, ""},
+		{"microsoft no tenant", Microsoft, Values{"client_id": "id", "client_secret": "s", "tenant": " "}, "tenant is required"},
+	} {
+		err := c.g.Validate(c.v)
+		if (err == nil) != (c.want == "") || err != nil && !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", c.name, err, c.want)
+		}
+	}
+}

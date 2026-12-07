@@ -85,21 +85,53 @@ func secretJSON(t *testing.T, tok *oauth2.Token) json.RawMessage {
 
 func TestKinds(t *testing.T) {
 	r := NewRegistry(OAuthOptions{})
-	if got := r.Kinds(); len(got) != 1 || got[0] != KindIMAP {
+	if got := kinds(t, r); len(got) != 1 || got[0] != KindIMAP {
 		t.Errorf("Kinds() = %v, want [imap]", got)
 	}
-	if err := r.Validate(KindMSGraph, json.RawMessage(`{}`), nil); err == nil {
+	if err := r.Validate(context.Background(), KindMSGraph, json.RawMessage(`{}`), nil); err == nil {
 		t.Error("Validate accepted an unconfigured OAuth kind")
 	}
 	r = testRegistry("http://unused")
-	if got := r.Kinds(); len(got) != 2 || got[1] != KindMSGraph {
+	if got := kinds(t, r); len(got) != 2 || got[1] != KindMSGraph {
 		t.Errorf("Kinds() = %v, want [imap msgraph]", got)
+	}
+}
+
+func kinds(t *testing.T, r *Registry) []string {
+	t.Helper()
+	k, err := r.Kinds(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+// TestRegistryFrom checks that the registry follows its options as they
+// change.
+func TestRegistryFrom(t *testing.T) {
+	var opts OAuthOptions
+	r := NewRegistryFrom("https://dmarc.example.com/api/v1/oauth/callback",
+		func(context.Context) (OAuthOptions, error) { return opts, nil })
+	if got := kinds(t, r); len(got) != 1 {
+		t.Errorf("Kinds() = %v, want [imap]", got)
+	}
+	opts.Google = OAuthClient{ClientID: "id", ClientSecret: "secret"}
+	if got := kinds(t, r); len(got) != 2 || got[1] != KindGmail {
+		t.Errorf("Kinds() = %v, want [imap gmail]", got)
+	}
+	u, err := r.AuthCodeURL(context.Background(), KindGmail, nil, "st", oauth2.GenerateVerifier())
+	if err != nil || !strings.Contains(u, "client_id=id") || !strings.Contains(u, "redirect_uri=https%3A%2F%2Fdmarc.example.com") {
+		t.Errorf("AuthCodeURL() = %s, %v", u, err)
+	}
+	failing := NewRegistryFrom("", func(context.Context) (OAuthOptions, error) { return opts, errors.New("down") })
+	if _, err := failing.Kinds(context.Background()); err == nil {
+		t.Error("Kinds() hid the error of the options")
 	}
 }
 
 func TestAuthCodeURL(t *testing.T) {
 	r := testRegistry("http://unused")
-	u, err := r.AuthCodeURL(KindMSGraph, nil, "st", oauth2.GenerateVerifier())
+	u, err := r.AuthCodeURL(context.Background(), KindMSGraph, nil, "st", oauth2.GenerateVerifier())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +166,7 @@ func TestTokenRefresh(t *testing.T) {
 	// A valid token is used as is and the secret stays unchanged.
 	r := testRegistry(tokenServer(t, "").URL)
 	valid := &oauth2.Token{AccessToken: "valid", RefreshToken: "r1", Expiry: time.Now().Add(time.Hour)}
-	conn, err := r.New(KindMSGraph, nil, secretJSON(t, valid))
+	conn, err := r.New(context.Background(), KindMSGraph, nil, secretJSON(t, valid))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +179,7 @@ func TestTokenRefresh(t *testing.T) {
 
 	// An expired token is refreshed and the rotated refresh token is kept.
 	r = testRegistry(tokenServer(t, `{"access_token":"fresh","refresh_token":"r2","token_type":"Bearer","expires_in":3600}`).URL)
-	conn, err = r.New(KindMSGraph, nil, secretJSON(t, expired))
+	conn, err = r.New(context.Background(), KindMSGraph, nil, secretJSON(t, expired))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +196,7 @@ func TestTokenRefresh(t *testing.T) {
 
 	// A revoked grant asks for reconnection.
 	r = testRegistry(tokenServer(t, "").URL)
-	conn, err = r.New(KindMSGraph, nil, secretJSON(t, expired))
+	conn, err = r.New(context.Background(), KindMSGraph, nil, secretJSON(t, expired))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +205,7 @@ func TestTokenRefresh(t *testing.T) {
 	}
 
 	// A source without tokens cannot run.
-	if _, err := r.New(KindMSGraph, nil, json.RawMessage(`{}`)); !errors.Is(err, ErrReconnect) {
+	if _, err := r.New(context.Background(), KindMSGraph, nil, json.RawMessage(`{}`)); !errors.Is(err, ErrReconnect) {
 		t.Errorf("New() without token = %v, want ErrReconnect", err)
 	}
 }

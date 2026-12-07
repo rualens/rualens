@@ -80,13 +80,13 @@ func (s *Server) startOAuth(w http.ResponseWriter, r *http.Request) error {
 			cfg = json.RawMessage("{}")
 		}
 	}
-	if err := s.sources.Validate(kind, cfg, nil); err != nil {
-		return badRequest("%v", err)
+	if err := s.sources.Validate(r.Context(), kind, cfg, nil); err != nil {
+		return sourceInvalid(err)
 	}
 
 	state, nonce := randomToken(), randomToken()
 	verifier := oauth2.GenerateVerifier()
-	authURL, err := s.sources.AuthCodeURL(kind, cfg, state, verifier)
+	authURL, err := s.sources.AuthCodeURL(r.Context(), kind, cfg, state, verifier)
 	if err != nil {
 		return badRequest("%v", err)
 	}
@@ -277,7 +277,7 @@ func (s *Server) completeOAuth(ctx context.Context, r *http.Request, f *oauthFlo
 // oauthAccount returns the account a new authorization signed in with, or
 // an empty string when it cannot be read.
 func (s *Server) oauthAccount(ctx context.Context, kind string, config, secret json.RawMessage) string {
-	conn, err := s.sources.New(kind, config, secret)
+	conn, err := s.sources.New(ctx, kind, config, secret)
 	if err != nil {
 		slog.Warn("oauth account", "kind", kind, "err", err)
 		return ""

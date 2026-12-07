@@ -198,8 +198,8 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) error {
 	if len(in.Secret) == 0 {
 		in.Secret = json.RawMessage("{}")
 	}
-	if err := s.sources.Validate(in.Kind, in.Config, in.Secret); err != nil {
-		return badRequest("%v", err)
+	if err := s.sources.Validate(r.Context(), in.Kind, in.Config, in.Secret); err != nil {
+		return sourceInvalid(err)
 	}
 	enabled, interval := true, defaultPollInterval
 	if in.Enabled != nil {
@@ -274,14 +274,14 @@ func (s *Server) updateSource(w http.ResponseWriter, r *http.Request) error {
 		return badRequest("reconnect the source to change its credentials")
 	}
 	if len(in.Secret) > 0 {
-		if err := s.sources.Validate(cur.Kind, cfg, in.Secret); err != nil {
-			return badRequest("%v", err)
+		if err := s.sources.Validate(r.Context(), cur.Kind, cfg, in.Secret); err != nil {
+			return sourceInvalid(err)
 		}
 		if secret, err = s.box.Seal(in.Secret, id[:]); err != nil {
 			return err
 		}
-	} else if err := s.sources.Validate(cur.Kind, cfg, nil); err != nil {
-		return badRequest("%v", err)
+	} else if err := s.sources.Validate(r.Context(), cur.Kind, cfg, nil); err != nil {
+		return sourceInvalid(err)
 	}
 
 	if in.ManualDomainIDs != nil {
@@ -368,7 +368,7 @@ func (s *Server) testSource(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	result := map[string]any{"ok": true}
-	conn, err := s.sources.New(kind, cfg, secret)
+	conn, err := s.sources.New(ctx, kind, cfg, secret)
 	if err == nil {
 		tctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		err = conn.Test(tctx)
@@ -404,4 +404,13 @@ func (s *Server) syncSource(w http.ResponseWriter, r *http.Request) error {
 	}
 	w.WriteHeader(http.StatusAccepted)
 	return nil
+}
+
+// sourceInvalid turns an error of sources.Validate into a response: a bad
+// request, unless the OAuth clients could not be read.
+func sourceInvalid(err error) error {
+	if _, ok := errors.AsType[*sources.OptionsError](err); ok {
+		return err
+	}
+	return badRequest("%v", err)
 }

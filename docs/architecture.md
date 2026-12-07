@@ -121,7 +121,7 @@ The scheduler queues the digests on Mondays from 08:00 UTC, catching up for 24 h
 
 `internal/instance` holds the settings every organization of the instance shares, in groups such as `smtp`. A group lists its fields, each with the environment variable that sets it, and names one variable, `Lock`, that makes the whole group come from the environment: then the API shows it as `locked` and refuses changes. Variables that deployments always pass with a default, such as `RUALENS_SMTP_TLS`, are never the lock. Otherwise the values are those an instance administrator saved in `instance_settings`, one row per group, with the secret fields sealed together and bound to the group's name. `Store.Get` returns the effective values with defaults filled in, cached for 30 seconds, so the api and worker pick up a change without a restart. `/api/v1/instance/settings/{group}` reads, changes and resets a group.
 
-Each process builds one `Store`, so the API and the email it sends see the same values. `notify.Mailer` reads the `smtp` group for every message: without a host, `Send` returns `ErrDisabled`, the job client queues no email and the worker drops what was queued before.
+Each process builds one `Store`, so the API and the email it sends see the same values. `notify.Mailer` reads the `smtp` group for every message: without a host, `Send` returns `ErrDisabled`, the job client queues no email and the worker drops what was queued before. Likewise `sources.NewRegistryFrom` reads the `google` and `microsoft` groups whenever it needs an OAuth client, so the connector kinds follow the saved apps.
 
 ## Secrets
 

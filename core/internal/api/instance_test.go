@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/mail"
+	"os"
 	"strings"
 	"testing"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/rualens/rualens/core/internal/instance"
 	"github.com/rualens/rualens/core/internal/notify"
 	"github.com/rualens/rualens/core/internal/notify/notifytest"
+	"github.com/rualens/rualens/core/internal/sources"
 )
 
 // testUser creates a user with a verified email address.
@@ -302,5 +304,55 @@ func TestInstanceSMTPTest(t *testing.T) {
 	}
 	if msg := <-data; !strings.Contains(msg, "To: <"+adminEmail+">") {
 		t.Errorf("message not sent to the caller:\n%s", msg)
+	}
+}
+
+// TestInstanceOAuthApps checks that a mailbox connector is offered as soon as
+// its app is saved, and no longer once it is reset.
+func TestInstanceOAuthApps(t *testing.T) {
+	if os.Getenv("RUALENS_GOOGLE_CLIENT_ID") != "" {
+		t.Skip("RUALENS_GOOGLE_CLIENT_ID locks the google group")
+	}
+	pool := testDB(t)
+	t.Cleanup(func() {
+		pool.Exec(context.Background(), `DELETE FROM instance_settings WHERE name = 'google'`)
+		pool.Exec(context.Background(), `DELETE FROM audit_events WHERE org_id IS NULL AND target_id = 'google'`)
+	})
+	adminEmail := "oauth-" + uuid.NewString()[:8] + "@example.com"
+	admin := testUser(t, pool, adminEmail)
+	var srv *Server
+	h := testServer(t, pool, &config.Config{AdminEmail: adminEmail}, func(s *Server) {
+		s.sources = sources.NewRegistryFrom("", s.instance.OAuthOptions)
+		srv = s
+	})
+	// The kinds /api/v1/config offers.
+	kinds := func() string {
+		t.Helper()
+		k, err := srv.sources.Kinds(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(k, ",")
+	}
+	const path = "/api/v1/instance/settings/google"
+	doAs(t, h, admin, adminEmail, http.MethodDelete, path, ``)
+	if got := kinds(); got != "imap" {
+		t.Errorf("before = %s, want imap", got)
+	}
+	if code, body := doAs(t, h, admin, adminEmail, http.MethodPut, path, `{"values":{"client_id":"id"}}`); code != http.StatusBadRequest {
+		t.Errorf("without a secret: %d %s, want 400", code, body)
+	}
+	if code, body := doAs(t, h, admin, adminEmail, http.MethodPut, path,
+		`{"values":{"client_id":"id.apps.googleusercontent.com"},"secrets":{"client_secret":"s3cret"}}`); code != http.StatusOK {
+		t.Fatalf("save: %d %s", code, body)
+	}
+	if got := kinds(); got != "imap,gmail" {
+		t.Errorf("after save = %s, want imap,gmail", got)
+	}
+	if code, body := doAs(t, h, admin, adminEmail, http.MethodDelete, path, ``); code != http.StatusNoContent {
+		t.Fatalf("reset: %d %s", code, body)
+	}
+	if got := kinds(); got != "imap" {
+		t.Errorf("after reset = %s, want imap", got)
 	}
 }

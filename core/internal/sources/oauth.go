@@ -59,18 +59,19 @@ var oauthProviders = map[string]func(OAuthOptions) *OAuthProvider{}
 
 // NewRegistry returns a Registry with the OAuth providers configured in opts.
 func NewRegistry(opts OAuthOptions) *Registry {
-	r := &Registry{oauth: map[string]*OAuthProvider{}, redirectURL: opts.RedirectURL, client: http.DefaultClient}
-	for kind, build := range oauthProviders {
-		if p := build(opts); p != nil {
-			r.oauth[kind] = p
-		}
-	}
-	return r
+	return NewRegistryFrom(opts.RedirectURL, func(context.Context) (OAuthOptions, error) { return opts, nil })
+}
+
+// NewRegistryFrom returns a Registry that reads its OAuth clients from opts
+// whenever it needs one, so a change applies without a restart.
+// redirectURL is the callback registered with every provider.
+func NewRegistryFrom(redirectURL string, opts func(context.Context) (OAuthOptions, error)) *Registry {
+	return &Registry{options: opts, fixed: map[string]*OAuthProvider{}, redirectURL: redirectURL, client: http.DefaultClient}
 }
 
 // SetOAuthProvider adds or replaces the provider of an OAuth kind. Tests use
 // it to point a kind to a fake server.
-func (r *Registry) SetOAuthProvider(kind string, p *OAuthProvider) { r.oauth[kind] = p }
+func (r *Registry) SetOAuthProvider(kind string, p *OAuthProvider) { r.fixed[kind] = p }
 
 // SetHTTPClient sets the client used for token requests and provider APIs.
 func (r *Registry) SetHTTPClient(c *http.Client) { r.client = c }
@@ -78,10 +79,44 @@ func (r *Registry) SetHTTPClient(c *http.Client) { r.client = c }
 // IsOAuth reports whether sources of kind are authorized with OAuth.
 func IsOAuth(kind string) bool { return kind == KindGmail || kind == KindMSGraph }
 
-func (r *Registry) oauthConfig(kind string, config json.RawMessage) (*OAuthProvider, *oauth2.Config, error) {
-	p := r.oauth[kind]
+// OptionsError is returned when the OAuth clients cannot be read; unlike
+// other errors of Validate, it is not the caller's fault.
+type OptionsError struct{ Err error }
+
+func (e *OptionsError) Error() string { return "sources: OAuth clients: " + e.Err.Error() }
+func (e *OptionsError) Unwrap() error { return e.Err }
+
+// errNotConfigured is returned for an OAuth kind without a client.
+type errNotConfigured string
+
+func (e errNotConfigured) Error() string {
+	return fmt.Sprintf("the %s connector is not configured on this instance", string(e))
+}
+
+// provider returns the provider of an OAuth kind, or nil when its client is
+// not configured.
+func (r *Registry) provider(ctx context.Context, kind string) (*OAuthProvider, error) {
+	if p := r.fixed[kind]; p != nil {
+		return p, nil
+	}
+	build := oauthProviders[kind]
+	if build == nil {
+		return nil, nil
+	}
+	opts, err := r.options(ctx)
+	if err != nil {
+		return nil, &OptionsError{Err: err}
+	}
+	return build(opts), nil
+}
+
+func (r *Registry) oauthConfig(ctx context.Context, kind string, config json.RawMessage) (*OAuthProvider, *oauth2.Config, error) {
+	p, err := r.provider(ctx, kind)
+	if err != nil {
+		return nil, nil, err
+	}
 	if p == nil {
-		return nil, nil, fmt.Errorf("sources: the %s connector is not configured on this instance", kind)
+		return nil, nil, fmt.Errorf("sources: %w", errNotConfigured(kind))
 	}
 	return p, r.providerConfig(p, config), nil
 }
@@ -97,8 +132,8 @@ func (r *Registry) providerConfig(p *OAuthProvider, config json.RawMessage) *oau
 }
 
 // AuthCodeURL returns the URL that asks the user to authorize a source.
-func (r *Registry) AuthCodeURL(kind string, config json.RawMessage, state, verifier string) (string, error) {
-	p, cfg, err := r.oauthConfig(kind, config)
+func (r *Registry) AuthCodeURL(ctx context.Context, kind string, config json.RawMessage, state, verifier string) (string, error) {
+	p, cfg, err := r.oauthConfig(ctx, kind, config)
 	if err != nil {
 		return "", err
 	}
@@ -114,7 +149,7 @@ type oauthSecret struct {
 // Exchange trades an authorization code for tokens and returns the secret to
 // store for the source.
 func (r *Registry) Exchange(ctx context.Context, kind string, config json.RawMessage, code, verifier string) (json.RawMessage, error) {
-	_, cfg, err := r.oauthConfig(kind, config)
+	_, cfg, err := r.oauthConfig(ctx, kind, config)
 	if err != nil {
 		return nil, err
 	}

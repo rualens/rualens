@@ -250,6 +250,10 @@ func (s *Server) publicConfig(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	kinds, err := s.sources.Kinds(r.Context())
+	if err != nil {
+		return err
+	}
 	return writeJSON(w, http.StatusOK, map[string]any{
 		"version": version.Version,
 		"oidc": map[string]any{
@@ -260,7 +264,7 @@ func (s *Server) publicConfig(w http.ResponseWriter, r *http.Request) error {
 		"features": map[string]any{
 			"org_creation": s.cfg.AllowOrgCreation,
 			"email":        email,
-			"source_kinds": s.sources.Kinds(),
+			"source_kinds": kinds,
 		},
 	})
 }

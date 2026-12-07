@@ -6,14 +6,19 @@ import (
 	"strings"
 
 	"github.com/rualens/rualens/core/internal/config"
+	"github.com/rualens/rualens/core/internal/sources"
 )
 
 // Groups returns the groups of settings of the instance, in the order the
 // app shows them.
-func Groups() []Group { return []Group{SMTP} }
+func Groups() []Group { return []Group{SMTP, Google, Microsoft} }
 
-// GroupSMTP names the outgoing email settings.
-const GroupSMTP = "smtp"
+// The names of the groups.
+const (
+	GroupSMTP      = "smtp"
+	GroupGoogle    = "google"
+	GroupMicrosoft = "microsoft"
+)
 
 // SMTP is the server RuaLens sends email through. Without a host, email is
 // off.
@@ -78,4 +83,60 @@ func smtpConfig(v Values) (config.SMTPConfig, error) {
 	}
 	c.From = from
 	return c, nil
+}
+
+// Google is the OAuth client Gmail sources authorize with. Without one, the
+// connector is hidden.
+var Google = Group{
+	Name: GroupGoogle,
+	Lock: "RUALENS_GOOGLE_CLIENT_ID",
+	Fields: []Field{
+		{Name: "client_id", Env: "RUALENS_GOOGLE_CLIENT_ID"},
+		{Name: "client_secret", Env: "RUALENS_GOOGLE_CLIENT_SECRET", Secret: true},
+	},
+	Validate: validateClient,
+}
+
+// Microsoft is the Entra ID app Microsoft 365 sources authorize with.
+// Without one, the connector is hidden.
+var Microsoft = Group{
+	Name: GroupMicrosoft,
+	Lock: "RUALENS_MICROSOFT_CLIENT_ID",
+	Fields: []Field{
+		{Name: "client_id", Env: "RUALENS_MICROSOFT_CLIENT_ID"},
+		{Name: "client_secret", Env: "RUALENS_MICROSOFT_CLIENT_SECRET", Secret: true},
+		// A tenant ID or domain, or common, organizations or consumers.
+		{Name: "tenant", Env: "RUALENS_MICROSOFT_TENANT", Default: "common"},
+	},
+	Validate: func(v Values) error {
+		if strings.TrimSpace(v.String("tenant")) == "" {
+			return Invalid("tenant is required: a tenant ID or domain, or common, organizations or consumers")
+		}
+		return validateClient(v)
+	},
+}
+
+func validateClient(v Values) error {
+	if strings.TrimSpace(v.String("client_id")) != "" && v.String("client_secret") == "" {
+		return Invalid("client_secret is required with client_id")
+	}
+	return nil
+}
+
+// OAuthOptions returns the OAuth clients of the mailbox connectors in effect,
+// for sources.NewRegistryFrom.
+func (s *Store) OAuthOptions(ctx context.Context) (sources.OAuthOptions, error) {
+	var o sources.OAuthOptions
+	g, err := s.Get(ctx, GroupGoogle)
+	if err != nil {
+		return o, err
+	}
+	m, err := s.Get(ctx, GroupMicrosoft)
+	if err != nil {
+		return o, err
+	}
+	o.Google = sources.OAuthClient{ClientID: strings.TrimSpace(g.Values.String("client_id")), ClientSecret: g.Values.String("client_secret")}
+	o.Microsoft = sources.OAuthClient{ClientID: strings.TrimSpace(m.Values.String("client_id")), ClientSecret: m.Values.String("client_secret")}
+	o.MicrosoftTenant = strings.TrimSpace(m.Values.String("tenant"))
+	return o, nil
 }

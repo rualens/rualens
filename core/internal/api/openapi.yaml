@@ -411,7 +411,18 @@ paths:
             (`starttls`, `tls` or `none`), `username` and `from`, required
             with a host; secret `password`. Locked by `RUALENS_SMTP_HOST`.
             Without a host, email is off.
-        schema: {type: string, enum: [smtp]}
+          - `google`: the OAuth client of Gmail sources. Field `client_id`;
+            secret `client_secret`, required with it. Locked by
+            `RUALENS_GOOGLE_CLIENT_ID`.
+          - `microsoft`: the Entra ID app of Microsoft 365 sources. Fields
+            `client_id` and `tenant` (a tenant ID or domain, or `common`,
+            `organizations` or `consumers`); secret `client_secret`, required
+            with a client ID. Locked by `RUALENS_MICROSOFT_CLIENT_ID`.
+
+          Both apps use the redirect URI `<RUALENS_PUBLIC_URL>/api/v1/oauth/callback`;
+          a connector is offered in `features.source_kinds` of
+          `/api/v1/config` once its app is set.
+        schema: {type: string, enum: [smtp, google, microsoft]}
     get:
       operationId: getInstanceSettings
       tags: [Instance administration]

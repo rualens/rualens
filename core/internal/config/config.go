@@ -29,9 +29,8 @@ type Config struct {
 	// AutoMigrate applies database migrations on startup.
 	AutoMigrate bool
 
-	OIDC  OIDCConfig
-	SMTP  SMTPConfig
-	OAuth OAuthConfig
+	OIDC OIDCConfig
+	SMTP SMTPConfig
 	// IdPs are offered on the login page of the bundled Zitadel.
 	IdPs IdPConfig
 
@@ -83,18 +82,6 @@ type OIDCConfig struct {
 	// GroupsClaim names the claim (or dotted path) with the user's groups,
 	// which grant memberships through group mappings.
 	GroupsClaim string
-}
-
-// OAuthConfig holds the OAuth clients used by mailbox connectors. A provider
-// is available only when its client id and secret are set.
-type OAuthConfig struct {
-	GoogleClientID        string
-	GoogleClientSecret    string
-	MicrosoftClientID     string
-	MicrosoftClientSecret string
-	// MicrosoftTenant is a tenant id or domain, or "common", "organizations"
-	// or "consumers".
-	MicrosoftTenant string
 }
 
 // IdPConfig holds the external identity providers of the bundled Zitadel. A
@@ -187,13 +174,6 @@ func Load() (*Config, error) {
 			OIDCScopes:         strings.Fields(env("RUALENS_IDP_OIDC_SCOPES", "openid profile email")),
 			Only:               envBool("RUALENS_IDP_ONLY", false),
 			GroupsClaim:        env("RUALENS_IDP_GROUPS_CLAIM", "groups"),
-		},
-		OAuth: OAuthConfig{
-			GoogleClientID:        os.Getenv("RUALENS_GOOGLE_CLIENT_ID"),
-			GoogleClientSecret:    os.Getenv("RUALENS_GOOGLE_CLIENT_SECRET"),
-			MicrosoftClientID:     os.Getenv("RUALENS_MICROSOFT_CLIENT_ID"),
-			MicrosoftClientSecret: os.Getenv("RUALENS_MICROSOFT_CLIENT_SECRET"),
-			MicrosoftTenant:       env("RUALENS_MICROSOFT_TENANT", "common"),
 		},
 	}
 

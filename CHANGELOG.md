@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Instance administrators manage the settings shared by every organization, in the new Instance page. The user whose verified email is `RUALENS_ADMIN_EMAIL` is always one, and can add others among the users who have signed in. Their changes are in the instance's own audit log.
 - Instance administrators set the SMTP server in the Instance page and send a test email to check it. When `RUALENS_SMTP_HOST` is set, the SMTP settings come from the environment, as before, and the page shows them read-only. Saved settings apply to the API and worker within 30 seconds, without a restart.
+- Instance administrators set the Google OAuth client and the Microsoft Entra ID app of the mailbox connectors in the Instance page, which shows the redirect URI to register. Gmail and Microsoft 365 sources become available as soon as their app is saved, without a restart. When `RUALENS_GOOGLE_CLIENT_ID` or `RUALENS_MICROSOFT_CLIENT_ID` is set, that app comes from the environment and is read-only in the page.
 
 ### Changed
 
