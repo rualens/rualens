@@ -844,10 +844,35 @@
       "removed": "{email} non è più amministratore dell’istanza"
     },
     "description": "Impostazioni comuni a tutte le organizzazioni di questa istanza di RuaLens",
+    "lockedHelp": "Queste impostazioni vengono dalle variabili d'ambiente, a partire da {name}, e non si possono modificare qui. Cambiale nell'ambiente e riavvia RuaLens.",
     "sections": "Sezioni dell’istanza",
+    "smtp": {
+      "clearPassword": "Rimuovi password",
+      "description": "Il server SMTP con cui RuaLens invia inviti, avvisi e riepiloghi. Senza un host, l'email è disattivata.",
+      "from": "Mittente",
+      "fromHelp": "L'indirizzo From di ogni email, con un nome facoltativo.",
+      "host": "Host",
+      "password": "Password",
+      "passwordSet": "Una password è impostata; scrivine una nuova per sostituirla.",
+      "port": "Porta",
+      "portAuto": "Automatica",
+      "reset": "Ripristina",
+      "resetConfirm": "Rimuovere le impostazioni email salvate? L'email si ferma finché non si imposta di nuovo un server.",
+      "resetDone": "Impostazioni email rimosse",
+      "saved": "Impostazioni email salvate",
+      "test": "Invia email di prova",
+      "testFailed": "Non è stato possibile inviare l'email di prova: {error}",
+      "testSent": "Email di prova inviata a {email}",
+      "title": "Server email",
+      "tls": "Cifratura",
+      "tlsNone": "Nessuna",
+      "username": "Nome utente"
+    },
     "tabs": {
-      "admins": "Amministratori"
-    }
+      "admins": "Amministratori",
+      "email": "Email"
+    },
+    "updatedOn": "Ultima modifica il {date}"
   },
   "language": {
     "browser": "Come il browser",

@@ -844,10 +844,35 @@
       "removed": "{email} is no longer an instance administrator"
     },
     "description": "Settings shared by every organization of this RuaLens instance",
+    "lockedHelp": "These settings come from environment variables, starting with {name}, and cannot be changed here. Change them in the environment and restart RuaLens.",
     "sections": "Instance sections",
+    "smtp": {
+      "clearPassword": "Remove password",
+      "description": "The SMTP server RuaLens sends invitations, alerts and digests through. Without a host, email is off.",
+      "from": "Sender",
+      "fromHelp": "The From address of every email, with an optional name.",
+      "host": "Host",
+      "password": "Password",
+      "passwordSet": "A password is set; type a new one to replace it.",
+      "port": "Port",
+      "portAuto": "Automatic",
+      "reset": "Reset",
+      "resetConfirm": "Remove the saved email settings? Email stops until a server is set again.",
+      "resetDone": "Email settings removed",
+      "saved": "Email settings saved",
+      "test": "Send test email",
+      "testFailed": "The test email could not be sent: {error}",
+      "testSent": "Test email sent to {email}",
+      "title": "Email server",
+      "tls": "Encryption",
+      "tlsNone": "None",
+      "username": "Username"
+    },
     "tabs": {
-      "admins": "Administrators"
-    }
+      "admins": "Administrators",
+      "email": "Email"
+    },
+    "updatedOn": "Last changed on {date}"
   },
   "language": {
     "browser": "Same as browser",

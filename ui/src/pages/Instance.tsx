@@ -1,9 +1,10 @@
-import { History, ShieldCheck } from 'lucide-react'
+import { History, Mail, ShieldCheck } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 
 import { Admins } from '../components/instance/Admins'
+import { Email } from '../components/instance/Email'
 import { AuditLog } from '../components/settings/AuditLog'
 import { PageHeader, Spinner } from '../components/ui'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs'
@@ -14,6 +15,7 @@ type Section = { id: string; label: MessageKey; icon: ReactNode; render: () => R
 
 const sections: Section[] = [
   { id: 'admins', label: msg('instance.tabs.admins'), icon: <ShieldCheck />, render: () => <Admins /> },
+  { id: 'email', label: msg('instance.tabs.email'), icon: <Mail />, render: () => <Email /> },
   { id: 'audit', label: msg('settings.tabs.audit'), icon: <History />, render: () => <AuditLog scope="instance" /> },
 ]
 

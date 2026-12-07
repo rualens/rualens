@@ -71,6 +71,27 @@ export interface InstanceAdmins {
   admins: InstanceAdmin[]
 }
 
+/** GET /instance/settings/{group}: the settings every organization shares. */
+export interface InstanceSettings {
+  group: string
+  /** The group's environment variable is set: the values come from the environment and cannot change here. */
+  locked: boolean
+  /** An administrator saved values. */
+  stored: boolean
+  values: Record<string, string | number | boolean | null>
+  /** Which secrets are set; secrets are never returned. */
+  secrets: Record<string, boolean>
+  updated_at: string | null
+  /** The environment variable of each field. */
+  env: Record<string, string>
+}
+
+/** PUT /instance/settings/{group}: fields left out keep their value; an empty secret clears it. */
+export interface InstanceSettingsUpdate {
+  values?: Record<string, string | number | boolean>
+  secrets?: Record<string, string>
+}
+
 export interface InstanceAdmin {
   user_id: string
   email: string

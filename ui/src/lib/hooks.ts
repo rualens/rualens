@@ -2,16 +2,20 @@ import { useQuery } from '@tanstack/react-query'
 import { createContext, useContext } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 
-import { api } from './api'
+import { api, fetchConfig } from './api'
 import { defaultPeriod as fallbackPeriod, parsePeriod } from './filters'
 import type { Domain, Me, PublicConfig, Role } from './types'
 
 export const ConfigContext = createContext<PublicConfig | null>(null)
 
+/**
+ * useConfig returns the public configuration: the one loaded at startup, refreshed when a change to the
+ * instance settings invalidates ['config'].
+ */
 export function useConfig(): PublicConfig {
   const c = useContext(ConfigContext)
   if (!c) throw new Error('ConfigContext missing')
-  return c
+  return useQuery({ queryKey: ['config'], queryFn: fetchConfig, initialData: c, staleTime: Infinity }).data
 }
 
 export function useMe() {
