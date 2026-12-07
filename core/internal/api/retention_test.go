@@ -57,7 +57,7 @@ func TestRetentionSettings(t *testing.T) {
 	}
 }
 
-func TestCreateOrgRetentionDefaults(t *testing.T) {
+func TestCreateOrgDefaults(t *testing.T) {
 	pool := testDB(t)
 	_, users := testOrg(t, pool)
 	h := testServer(t, pool, &config.Config{AllowOrgCreation: true,
@@ -67,6 +67,10 @@ func TestCreateOrgRetentionDefaults(t *testing.T) {
 		t.Fatalf("create: %d %s", code, body)
 	}
 	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = $1`, org.ID) })
+	// The response carries the branding as stored, like GET /orgs/{orgID}.
+	if org.Role != "owner" || org.DefaultPeriod != "30" || org.WeekStart != "monday" || org.BrandColor != nil || org.LogoURL != nil {
+		t.Errorf("created org = %+v", org)
+	}
 	s, err := retention.Load(context.Background(), pool, org.ID)
 	if err != nil {
 		t.Fatal(err)

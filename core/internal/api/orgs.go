@@ -186,15 +186,19 @@ func (s *Server) createOrg(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
-	var org orgSummary
+	var (
+		org         orgSummary
+		color       *string
+		logoUpdated *time.Time
+	)
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		ret := s.cfg.Retention
 		if err := tx.QueryRow(ctx, `
-			INSERT INTO organizations (name, retention_aggregate_days, retention_forensic_days,
+			INSERT INTO organizations AS o (name, retention_aggregate_days, retention_forensic_days,
 				retention_raw_days, retention_stats_days, retention_audit_days)
-			VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, name`,
+			VALUES ($1, $2, $3, $4, $5, $6) RETURNING o.id, o.name, `+brandingColumns,
 			in.Name, ret.AggregateDays, ret.ForensicDays, ret.RawDays, ret.StatsDays, ret.AuditDays).
-			Scan(&org.ID, &org.Name); err != nil {
+			Scan(&org.ID, &org.Name, &color, &logoUpdated, &org.DefaultPeriod, &org.WeekStart); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO memberships (org_id, user_id, role) VALUES ($1, $2, 'owner')`,
@@ -211,6 +215,7 @@ func (s *Server) createOrg(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	org.Role = "owner"
+	org.scan(org.ID, color, logoUpdated)
 	return writeJSON(w, http.StatusCreated, org)
 }
 
