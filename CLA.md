@@ -6,11 +6,11 @@ By signing this Agreement, you ("You") accept and agree to the following terms f
 
 ## 1. Definitions
 
-"Contribution" means any original work of authorship, including any modifications or additions to an existing work, that You intentionally submit to the Maintainer for inclusion in RuaLens (the "Project"), including through pull requests, issues, comments or any other form of electronic, verbal or written communication sent to the Project.
+"Contribution" means any original work of authorship, including any modifications or additions to an existing work, that You intentionally submit to the Maintainer for inclusion in RuaLens, its software and its documentation, such as the documentation site at https://docs.rualens.app (together, the "Project"), including through pull requests, issues, comments or any other form of electronic, verbal or written communication sent to the Project.
 
 ## 2. Grant of copyright license
 
-You grant to the Maintainer, and to recipients of software distributed by the Maintainer, a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense and distribute Your Contributions and such derivative works, under any license terms, including open source and proprietary licenses.
+You grant to the Maintainer, and to recipients of software or documentation distributed by the Maintainer, a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of, publicly display, publicly perform, sublicense and distribute Your Contributions and such derivative works, under any license terms, including open source and proprietary licenses.
 
 ## 3. Grant of patent license
 
@@ -18,7 +18,9 @@ You grant to the Maintainer, and to recipients of software distributed by the Ma
 
 ## 4. Open source commitment
 
-The Maintainer agrees that every Contribution included in the Project will also remain available under the GNU Affero General Public License v3.0 or another license approved by the Open Source Initiative.
+The Maintainer agrees that every Contribution included in the Project will also remain available under the GNU Affero General Public License v3.0 or another license approved by the Open Source Initiative, such as MIT-0.
+
+Contributions to the text of the documentation may instead remain available under the Creative Commons Attribution 4.0 International license, or another license that lets anyone copy, redistribute and adapt them for any purpose, including commercially.
 
 ## 5. Your representations
 
@@ -42,4 +44,4 @@ When You open your first pull request, a bot asks You to sign this Agreement by 
 
 > I have read the CLA Document and I hereby sign the CLA
 
-You only need to sign once; the signature covers all Your future Contributions.
+You only need to sign once; the signature covers all Your future Contributions, to the software and to the documentation.
