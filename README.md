@@ -5,89 +5,71 @@
   </picture>
 </h1>
 
-[Website](https://www.rualens.app) · [Try the demo](https://demo.rualens.app) · [Documentation](https://docs.rualens.app)
+**See who sends email as your domains, and get to `p=reject` without breaking legitimate mail.**
 
-**Open-source DMARC report analysis.** RuaLens collects the DMARC aggregate (RUA) and failure (RUF) reports that mailbox providers send about your domains, and turns them into dashboards that show who is sending mail as you, whether it passes SPF and DKIM, and what receivers do with the mail that fails.
+RuaLens is an open-source DMARC report analyzer you host yourself. It reads the reports that Gmail, Microsoft,
+Yahoo and other receivers send about your domains, and turns them into clear answers: which services send as you,
+which of them fail and why, and what to fix in DNS.
 
-> Status: early development (v0.1). Expect breaking changes until v1.0. See the [roadmap](ROADMAP.md) for what comes next.
+[![Release](https://img.shields.io/github/v/release/rualens/rualens)](https://github.com/rualens/rualens/releases)
+[![CI](https://github.com/rualens/rualens/actions/workflows/ci.yml/badge.svg)](https://github.com/rualens/rualens/actions/workflows/ci.yml)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
-## Features
+[**Try the demo**](https://demo.rualens.app) · [Documentation](https://docs.rualens.app) · [Website](https://www.rualens.app)
 
-- **Report ingestion** from IMAP mailboxes (Gmail and Microsoft 365 work over IMAP; native API connectors are planned), or by uploading files.
-- **Parsing** of RFC 7489 and DMARCbis aggregate reports, and RFC 6591 failure reports, from raw XML, `.gz`/`.zip` archives or whole emails.
-- **Dashboard** with DMARC, DKIM and SPF pass rates over time, message volume, top sending sources and per-domain compliance.
-- **Report explorer** with every record, the authentication results and the policy applied by the receiver.
-- **Source enrichment** with reverse DNS and, optionally, country and ASN from GeoIP databases.
-- **DNS checks** that flag common DMARC and SPF record mistakes.
-- **Multi-tenant**: organizations with owner, admin and viewer roles, and email invitations.
-- **Single sign-on** through any OIDC provider. The bundled stack ships with [Zitadel](https://zitadel.com), which adds MFA, passkeys, social login and enterprise SSO.
-- **Self-hosted with Docker Compose**, with a horizontally scalable worker.
+![The RuaLens dashboard: open alerts, message volume and DMARC, DKIM and SPF pass rates](docs/screenshots/dashboard.png)
+
+## What it does
+
+**See who sends mail as you**
+- Collects DMARC aggregate and failure reports and SMTP TLS reports from IMAP, Gmail or Microsoft 365 mailboxes,
+  or from files you upload.
+- Groups sending servers into senders, such as Google Workspace, SendGrid or your own servers, with their volume,
+  pass rate and DKIM and SPF results.
+- Tells spoofing, forwarding and misconfiguration apart, and explains each failure in plain language.
+
+**Get to `p=reject` safely**
+- Approve your legitimate senders, then follow a guided rollout from `none` to `quarantine` to `reject` that tells
+  you when a domain is ready for the next step and what blocks it.
+- Checks DMARC, SPF (with its lookup tree), DKIM, MTA-STS, TLS-RPT and BIMI records, suggests the corrected record,
+  and keeps a history of every DNS change.
+
+**Know when something breaks**
+- Alerts for new failing senders, pass rate drops, missing reports, DNS changes and TLS failures.
+- Notifications by email or webhook, and a weekly digest.
+
+**Run it your way**
+- Self-hosted with Docker Compose: your reports stay on your servers.
+- Organizations with owner, admin and viewer roles. Single sign-on through the bundled Zitadel or your own identity
+  provider (Entra ID, Keycloak, Google, any OIDC), with roles mapped from groups.
+- REST API with tokens and an OpenAPI specification, CSV export, audit log, data retention and redaction of
+  personal data.
+- Available in English and Italian.
 
 ## Quick start
 
-Requirements: Docker with Compose v2.20+, and `openssl`.
+You need Docker with Compose 2.20 or later, `git` and `openssl`.
 
 ```sh
 git clone https://github.com/rualens/rualens.git
 cd rualens/deploy
-./setup.sh              # writes .env with random secrets and prints the admin password
-docker compose up -d    # the first start takes a minute while Zitadel initializes
+./setup.sh             # writes .env and prints the admin password
+docker compose up -d
 ```
 
-Open <http://localhost:8080> and sign in with the admin email and password printed by `setup.sh`. Then:
-
-1. Create an organization.
-2. Add the mailbox that receives your reports under **Sources**, or import report files with **Import reports** on the Aggregate reports or Sources page (also in the command palette, ⌘K).
-3. Make sure your DMARC record sends reports to that mailbox, for example
-   `v=DMARC1; p=none; rua=mailto:dmarc@example.com`. A mailbox in another domain only receives the reports once that
-   domain authorizes it with a TXT record `example.com._report._dmarc.<mailbox domain>` set to `v=DMARC1`; the DNS check
-   of each domain flags a missing one.
-
-To explore the UI without real reports, generate synthetic data with `scripts/generate-sample-reports.py` and upload the resulting zip file.
-
-For deployment on a server with HTTPS, see [Production with HTTPS](https://docs.rualens.app/install/production/) in the documentation.
-
-## Architecture
-
-```
-            ┌──────────────── Caddy (reverse proxy, TLS) ────────────────┐
-            │  app domain                          auth domain           │
-            ▼                                       ▼                    │
-   ┌─────────────────┐   /api   ┌───────────┐   ┌──────────────────────┐ │
-   │ ui (React SPA)  │ ───────▶ │ core: api │   │ Zitadel (OIDC, login)│ │
-   └─────────────────┘          └─────┬─────┘   └──────────────────────┘ │
-                                      │ jobs                              │
-                     ┌────────────────┼──────────────┐                    │
-                     ▼                ▼              ▼                    │
-              ┌────────────┐  ┌──────────────┐  ┌──────────┐              │
-              │ core:worker│  │core:scheduler│  │  Valkey  │              │
-              └─────┬──────┘  └──────┬───────┘  └──────────┘              │
-                    └────────┬───────┘                                    │
-                             ▼                                            │
-                       ┌────────────┐                                     │
-                       │ PostgreSQL │                                     │
-                       └────────────┘                                     │
-```
-
-- **core** (Go): one binary with the `api`, `worker`, `scheduler`, `migrate` and `bootstrap-zitadel` commands. The worker fetches mailboxes, parses reports, stores them in PostgreSQL and updates daily statistics.
-- **ui** (React + TypeScript): the management and analysis UI.
-- More details in [docs/architecture.md](docs/architecture.md).
-
-## Development
-
-See [docs/development.md](docs/development.md). In short:
-
-```sh
-cd core && go test ./...
-cd ui && pnpm install && pnpm dev
-```
+Open <http://localhost:8080> and sign in with the credentials printed by `setup.sh`. The
+[quick start guide](https://docs.rualens.app/getting-started/quick-start/) takes you from there to your first
+report. To run RuaLens on a server with HTTPS, follow the [installation guide](https://docs.rualens.app/install/).
 
 ## Contributing
 
-Contributions are welcome; please read [CONTRIBUTING.md](CONTRIBUTING.md). To report a security issue, follow [SECURITY.md](SECURITY.md).
+Bug reports, ideas and pull requests are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) first, and see the
+[roadmap](ROADMAP.md) for what is planned. The
+[architecture](docs/architecture.md) and [development](docs/development.md) notes explain how the code is organized
+and how to run it from source. To report a vulnerability, follow [SECURITY.md](SECURITY.md).
 
 ## License
 
-RuaLens is licensed under the [GNU Affero General Public License v3.0](LICENSE). If you offer a modified version of RuaLens as a network service, the AGPL requires you to make your modified source code available to its users.
-
-The OpenAPI specification of the API, [`core/internal/api/openapi.yaml`](core/internal/api/openapi.yaml), is licensed under [MIT-0](LICENSE-OPENAPI), so clients and integrations can be generated from it without the AGPL applying to them.
+RuaLens is licensed under the [AGPL-3.0](LICENSE). Its OpenAPI specification
+([`openapi.yaml`](core/internal/api/openapi.yaml)) is licensed under [MIT-0](LICENSE-OPENAPI), so you can generate
+API clients and integrations from it freely.
