@@ -57,6 +57,7 @@ organizations ─┬─ memberships ── users
                ├─ alert_rules ── alert_rule_channels
                └─ alerts
 instance_admins ── users
+instance_settings (settings every organization shares)
 ip_info  (shared cache)
 settings (application key/value)
 ```
@@ -115,6 +116,10 @@ The scheduler queues the digests on Mondays from 08:00 UTC, catching up for 24 h
 - Tenancy lives in RuaLens, not in the IdP. Organizations, roles (`owner`, `admin`, `viewer`) and invitations are stored in PostgreSQL. Every query is scoped by `org_id`, after a membership check in the `orgAccess` middleware. This keeps RuaLens independent of the IdP: any OIDC provider that issues JWT access tokens works.
 - Instance administrators manage what every organization shares. The user whose verified email is `RUALENS_ADMIN_EMAIL` is always one; the others are in `instance_admins`, added by an administrator. The `instanceAccess` middleware gates `/api/v1/instance`, and `TestOpenAPIRoles` checks that the document marks those operations `x-rualens-instance-admin`. Their changes go to the audit log without an organization (`org_id` NULL), kept as long as `RUALENS_RETENTION_AUDIT_DAYS` says.
 - Invitations are matched by email and require `email_verified`. They carry no token: when SMTP is configured, the invitee gets an email asking them to sign in with the invited address, where the invitation is shown.
+
+## Instance settings
+
+`internal/instance` holds the settings every organization of the instance shares, in groups such as `smtp`. A group lists its fields, each with the environment variable that sets it, and names one variable, `Lock`, that makes the whole group come from the environment: then the API shows it as `locked` and refuses changes. Variables that deployments always pass with a default, such as `RUALENS_SMTP_TLS`, are never the lock. Otherwise the values are those an instance administrator saved in `instance_settings`, one row per group, with the secret fields sealed together and bound to the group's name. `Store.Get` returns the effective values with defaults filled in, cached for 30 seconds, so the api and worker pick up a change without a restart. `/api/v1/instance/settings/{group}` reads, changes and resets a group.
 
 ## Secrets
 

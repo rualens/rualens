@@ -50,7 +50,7 @@ Full stack (run in `deploy/`): `./setup.sh` once to generate `.env`, then `docke
 
 **Multi-tenancy and auth.**
 - Organizations, memberships (owner/admin/viewer) and invitations live in Postgres; Zitadel only handles identity.
-- Instance administrators (the verified `RUALENS_ADMIN_EMAIL` user, plus the `instance_admins` table) manage the settings every organization shares, under `/api/v1/instance`, gated by `instanceAccess`.
+- Instance administrators (the verified `RUALENS_ADMIN_EMAIL` user, plus the `instance_admins` table) manage the settings every organization shares, under `/api/v1/instance`, gated by `instanceAccess`. Those settings are groups in `internal/instance`, stored in `instance_settings` (secrets sealed); a group's `Lock` environment variable, when set, makes the whole group come from the environment and read-only in the app.
 - `internal/auth` verifies JWT access tokens via JWKS. The accepted audiences are the client and project IDs stored in the `settings` table by `bootstrap-zitadel`, plus `RUALENS_OIDC_AUDIENCES`. Users are provisioned just-in-time from userinfo.
 - `auth.HTTPClient` rewrites calls to the public issuer host so they go to `RUALENS_OIDC_INTERNAL_URL`, keeping the public Host header. This is how containers reach Zitadel without hairpin DNS.
 

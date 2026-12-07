@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/rualens/rualens/core/internal/config"
+	"github.com/rualens/rualens/core/internal/instance"
 )
 
 // testUser creates a user with a verified email address.
@@ -156,5 +157,98 @@ func TestInstanceAdmins(t *testing.T) {
 	}
 	if !isAdmin(other, otherEmail) {
 		t.Error("last administrator was removed")
+	}
+}
+
+func TestInstanceSettings(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	name := "apitest-" + uuid.NewString()[:8]
+	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM instance_settings WHERE name = $1`, name) })
+	lock := "RUALENS_TEST_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
+	group := instance.Group{Name: name, Lock: lock, Fields: []instance.Field{
+		{Name: "host", Env: lock},
+		{Name: "port", Env: lock + "_PORT", Kind: instance.Int, Default: 25},
+		{Name: "password", Env: lock + "_PASSWORD", Secret: true},
+	}}
+	adminEmail := "settings-" + uuid.NewString()[:8] + "@example.com"
+	admin := testUser(t, pool, adminEmail)
+	other := testUser(t, pool, "nobody-"+uuid.NewString()[:8]+"@example.com")
+	t.Cleanup(func() {
+		pool.Exec(context.Background(), `DELETE FROM audit_events WHERE org_id IS NULL AND target_id = $1`, name)
+	})
+	h := testServer(t, pool, &config.Config{AdminEmail: adminEmail}, func(s *Server) {
+		s.instance = instance.NewStore(pool, s.box, group)
+	})
+	path := "/api/v1/instance/settings/" + name
+	get := func() instanceSettings {
+		t.Helper()
+		code, body := doAs(t, h, admin, adminEmail, http.MethodGet, path, ``)
+		if code != http.StatusOK {
+			t.Fatalf("get: %d %s", code, body)
+		}
+		var out instanceSettings
+		if err := json.Unmarshal([]byte(body), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	if code, _ := do(t, h, other, http.MethodGet, path, ``); code != http.StatusForbidden {
+		t.Errorf("other user: %d, want 403", code)
+	}
+	if code, _ := doAs(t, h, admin, adminEmail, http.MethodGet, "/api/v1/instance/settings/nope", ``); code != http.StatusNotFound {
+		t.Errorf("unknown group: %d, want 404", code)
+	}
+	if st := get(); st.Locked || st.Stored || st.Values["port"] != float64(25) || st.Secrets["password"] || st.Env["host"] != lock {
+		t.Errorf("defaults = %+v", st)
+	}
+
+	code, body := doAs(t, h, admin, adminEmail, http.MethodPut, path,
+		`{"values":{"host":"smtp.example.com","port":587},"secrets":{"password":"hunter2"}}`)
+	if code != http.StatusOK || strings.Contains(body, "hunter2") {
+		t.Fatalf("save: %d %s", code, body)
+	}
+	if st := get(); !st.Stored || st.Values["host"] != "smtp.example.com" || !st.Secrets["password"] || st.UpdatedAt == nil {
+		t.Errorf("saved = %+v", st)
+	}
+	if code, body := doAs(t, h, admin, adminEmail, http.MethodPut, path, `{"values":{"port":"x"}}`); code != http.StatusBadRequest {
+		t.Errorf("wrong type: %d %s", code, body)
+	}
+
+	// The audit log records the change without the secret.
+	var raw string
+	if err := pool.QueryRow(ctx, `SELECT details::text FROM audit_events WHERE org_id IS NULL AND target_id = $1
+		AND action = 'instance_setting.update'`, name).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(raw, "hunter2") || !strings.Contains(raw, "password") {
+		t.Errorf("audit details = %s", raw)
+	}
+
+	// Environment variables lock the group.
+	t.Setenv(lock, "env.example.com")
+	h = testServer(t, pool, &config.Config{AdminEmail: adminEmail}, func(s *Server) {
+		s.instance = instance.NewStore(pool, s.box, group)
+	})
+	if st := get(); !st.Locked || st.Values["host"] != "env.example.com" || st.Secrets["password"] {
+		t.Errorf("locked = %+v", st)
+	}
+	for _, method := range []string{http.MethodPut, http.MethodDelete} {
+		if code, body := doAs(t, h, admin, adminEmail, method, path, `{"values":{}}`); code != http.StatusConflict ||
+			!strings.Contains(body, "locked") {
+			t.Errorf("%s locked: %d %s", method, code, body)
+		}
+	}
+
+	t.Setenv(lock, "")
+	h = testServer(t, pool, &config.Config{AdminEmail: adminEmail}, func(s *Server) {
+		s.instance = instance.NewStore(pool, s.box, group)
+	})
+	if code, body := doAs(t, h, admin, adminEmail, http.MethodDelete, path, ``); code != http.StatusNoContent {
+		t.Fatalf("reset: %d %s", code, body)
+	}
+	if st := get(); st.Stored || st.Values["host"] != "" {
+		t.Errorf("after reset = %+v", st)
 	}
 }

@@ -23,6 +23,7 @@ import (
 	"github.com/rualens/rualens/core/internal/crypto"
 	"github.com/rualens/rualens/core/internal/dnscheck"
 	"github.com/rualens/rualens/core/internal/ingest"
+	"github.com/rualens/rualens/core/internal/instance"
 	"github.com/rualens/rualens/core/internal/jobs"
 	"github.com/rualens/rualens/core/internal/notify"
 	"github.com/rualens/rualens/core/internal/settings"
@@ -50,6 +51,8 @@ type Server struct {
 	alerts     *alerts.Registry
 	sources    *sources.Registry
 	settings   *settings.Store
+	// instance holds the settings every organization shares.
+	instance *instance.Store
 	// fetch retrieves documents domains publish, such as MTA-STS policies;
 	// tests replace it.
 	fetch *http.Client
@@ -67,7 +70,7 @@ func New(cfg *config.Config, db *pgxpool.Pool, a *auth.Authenticator, box *crypt
 	m *notify.Mailer, wh *notify.WebhookSender, ar *alerts.Registry, reg *sources.Registry) *Server {
 	s := &Server{cfg: cfg, db: db, auth: a, box: box, jobs: jc, ingestor: in, mailer: m,
 		renderer: notify.NewRenderer(cfg.PublicURL, cfg.DefaultLocale), webhooks: wh, alerts: ar, sources: reg, settings: settings.New(db),
-		fetch: dnscheck.HTTPClient()}
+		fetch: dnscheck.HTTPClient(), instance: instance.NewStore(db, box, instance.Groups()...)}
 	if jc != nil {
 		s.emails, s.redactions = jc, jc
 	}
@@ -111,6 +114,9 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.Post("/admins", s.handle(s.addInstanceAdmin))
 				r.Delete("/admins/{userID}", s.handle(s.removeInstanceAdmin))
 				r.Get("/audit-log", s.handle(s.listInstanceAuditLog))
+				r.Get("/settings/{group}", s.handle(s.getInstanceSettings))
+				r.Put("/settings/{group}", s.handle(s.saveInstanceSettings))
+				r.Delete("/settings/{group}", s.handle(s.resetInstanceSettings))
 			})
 
 			r.Route("/orgs/{orgID}", func(r chi.Router) {

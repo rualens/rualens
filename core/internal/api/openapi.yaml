@@ -398,6 +398,76 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
 
+  /api/v1/instance/settings/{group}:
+    parameters:
+      - name: group
+        in: path
+        required: true
+        description: The group of settings.
+        schema: {type: string}
+    get:
+      operationId: getInstanceSettings
+      tags: [Instance administration]
+      summary: Get a group of instance settings
+      description: |
+        The settings every organization shares. When the group's environment
+        variable is set, `locked` is true and the values come from the
+        environment; otherwise they are those saved by an administrator, or
+        the defaults. Secrets are never returned: `secrets` tells which are set.
+      x-rualens-instance-admin: true
+      security:
+        - oidc: []
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstanceSettings'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    put:
+      operationId: saveInstanceSettings
+      tags: [Instance administration]
+      summary: Change a group of instance settings
+      description: |
+        Fields left out keep their value. Secrets left out stay as they are;
+        an empty string clears one. A group set by environment variables
+        answers `409 locked`.
+      x-rualens-instance-admin: true
+      security:
+        - oidc: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/InstanceSettingsUpdate'}
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstanceSettings'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    delete:
+      operationId: resetInstanceSettings
+      tags: [Instance administration]
+      summary: Reset a group of instance settings
+      description: Deletes the saved values; the group goes back to its defaults.
+      x-rualens-instance-admin: true
+      security:
+        - oidc: []
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+
   /api/v1/instance/audit-log:
     get:
       operationId: listInstanceAuditLog
@@ -2390,6 +2460,44 @@ components:
         admins:
           type: array
           items: {$ref: '#/components/schemas/InstanceAdmin'}
+
+    InstanceSettings:
+      type: object
+      required: [group, locked, stored, values, secrets, env, updated_at]
+      properties:
+        group: {type: string}
+        locked: {type: boolean, description: Environment variables set the group; it cannot be changed here.}
+        stored: {type: boolean, description: An administrator saved values.}
+        values:
+          type: object
+          description: The values of the plain fields, by name.
+          additionalProperties: {type: [string, integer, boolean]}
+        secrets:
+          type: object
+          description: Whether each secret field is set, by name.
+          additionalProperties: {type: boolean}
+        env:
+          type: object
+          description: The environment variable of each field, by name.
+          additionalProperties: {type: string}
+        updated_at:
+          oneOf:
+            - {$ref: '#/components/schemas/DateTime'}
+            - {type: 'null'}
+          description: When the saved values last changed; null when none.
+
+    InstanceSettingsUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        values:
+          type: object
+          description: Plain fields to change, by name.
+          additionalProperties: {type: [string, integer, boolean, 'null']}
+        secrets:
+          type: object
+          description: Secret fields to replace, by name; an empty string clears one.
+          additionalProperties: {type: string}
 
     InstanceAdmin:
       type: object

@@ -1,0 +1,162 @@
+package instance
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/rualens/rualens/core/internal/crypto"
+	"github.com/rualens/rualens/core/internal/db"
+)
+
+// testDB connects to RUALENS_TEST_DATABASE_URL and applies migrations. Tests
+// using it are skipped when the variable is not set.
+func testDB(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	url := os.Getenv("RUALENS_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("RUALENS_TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	pool, err := db.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	return pool
+}
+
+// testGroup returns a group with a unique name, a lock variable and a
+// field of each kind.
+func testGroup(t *testing.T, pool *pgxpool.Pool) Group {
+	t.Helper()
+	name := "test-" + uuid.NewString()[:8]
+	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM instance_settings WHERE name = $1`, name) })
+	env := "RUALENS_TEST_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
+	return Group{
+		Name: name,
+		Lock: env + "_HOST",
+		Fields: []Field{
+			{Name: "host", Env: env + "_HOST"},
+			{Name: "port", Env: env + "_PORT", Kind: Int, Default: 587},
+			{Name: "tls", Env: env + "_TLS", Kind: Bool},
+			{Name: "password", Env: env + "_PASSWORD", Secret: true},
+		},
+		Validate: func(v Values) error {
+			if v.Int("port") < 1 || v.Int("port") > 65535 {
+				return Invalid("port must be between 1 and 65535")
+			}
+			return nil
+		},
+	}
+}
+
+func testStore(t *testing.T, pool *pgxpool.Pool, groups ...Group) *Store {
+	t.Helper()
+	box, err := crypto.NewBox(bytes.Repeat([]byte{7}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return NewStore(pool, box, groups...)
+}
+
+func TestStore(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	g := testGroup(t, pool)
+	s := testStore(t, pool, g)
+	var user *uuid.UUID
+
+	// Nothing stored: defaults.
+	st, err := s.Get(ctx, g.Name)
+	if err != nil || st.Locked || st.Stored || st.Values.Int("port") != 587 || st.Values.String("host") != "" || st.Values.Bool("tls") {
+		t.Fatalf("defaults = %+v, %v", st, err)
+	}
+
+	// Saving validates the merged values and keeps what is left out.
+	if _, err := s.Save(ctx, g.Name, Update{Values: map[string]any{"port": float64(0)}}, user); err == nil {
+		t.Error("invalid port saved")
+	} else if ve := (*ValidationError)(nil); !errors.As(err, &ve) {
+		t.Errorf("invalid port error = %v, want a ValidationError", err)
+	}
+	if _, err := s.Save(ctx, g.Name, Update{Values: map[string]any{"nope": "x"}}, user); err == nil {
+		t.Error("unknown field saved")
+	}
+	if _, err := s.Save(ctx, g.Name, Update{Values: map[string]any{"password": "x"}}, user); err == nil {
+		t.Error("secret saved as a plain value")
+	}
+	st, err = s.Save(ctx, g.Name, Update{
+		Values:  map[string]any{"host": "smtp.example.com", "tls": true},
+		Secrets: map[string]string{"password": "hunter2"},
+	}, user)
+	if err != nil || !st.Stored || st.Values.String("host") != "smtp.example.com" || st.Values.Int("port") != 587 ||
+		!st.Values.Bool("tls") || st.Values.String("password") != "hunter2" {
+		t.Fatalf("saved = %+v, %v", st, err)
+	}
+	st, err = s.Save(ctx, g.Name, Update{Values: map[string]any{"port": float64(2525)}}, user)
+	if err != nil || st.Values.String("host") != "smtp.example.com" || st.Values.Int("port") != 2525 ||
+		st.Values.String("password") != "hunter2" {
+		t.Fatalf("partial update = %+v, %v", st, err)
+	}
+
+	// The secret is sealed in the database, and another store reads it.
+	var plain, sealed []byte
+	if err := pool.QueryRow(ctx, `SELECT value, secret FROM instance_settings WHERE name = $1`, g.Name).Scan(&plain, &sealed); err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(plain, []byte("hunter2")) || bytes.Contains(sealed, []byte("hunter2")) {
+		t.Error("the secret is stored in clear")
+	}
+	if st, err := testStore(t, pool, g).Get(ctx, g.Name); err != nil || st.Values.String("password") != "hunter2" {
+		t.Errorf("other store = %+v, %v", st, err)
+	}
+
+	// An empty secret clears it.
+	if st, err := s.Save(ctx, g.Name, Update{Secrets: map[string]string{"password": ""}}, user); err != nil ||
+		st.Values.String("password") != "" {
+		t.Errorf("cleared secret = %+v, %v", st, err)
+	}
+
+	// With the lock variable set, the environment wins and saving is refused.
+	t.Setenv(g.Lock, "env.example.com")
+	t.Setenv(g.Fields[1].Env, "465")
+	s = testStore(t, pool, g)
+	st, err = s.Get(ctx, g.Name)
+	if err != nil || !st.Locked || st.Values.String("host") != "env.example.com" || st.Values.Int("port") != 465 ||
+		st.Values.Bool("tls") {
+		t.Errorf("locked = %+v, %v", st, err)
+	}
+	if _, err := s.Save(ctx, g.Name, Update{Values: map[string]any{"host": "x"}}, user); !errors.Is(err, ErrLocked) {
+		t.Errorf("save locked: %v, want ErrLocked", err)
+	}
+	if _, err := s.Reset(ctx, g.Name); !errors.Is(err, ErrLocked) {
+		t.Errorf("reset locked: %v, want ErrLocked", err)
+	}
+	t.Setenv(g.Fields[1].Env, "many")
+	if _, err := testStore(t, pool, g).Get(ctx, g.Name); err == nil {
+		t.Error("invalid environment value accepted")
+	}
+
+	// Reset goes back to the defaults.
+	t.Setenv(g.Lock, "")
+	t.Setenv(g.Fields[1].Env, "")
+	s = testStore(t, pool, g)
+	if had, err := s.Reset(ctx, g.Name); err != nil || !had {
+		t.Fatalf("reset = %v, %v", had, err)
+	}
+	if st, err := s.Get(ctx, g.Name); err != nil || st.Stored || st.Values.String("host") != "" {
+		t.Errorf("after reset = %+v, %v", st, err)
+	}
+	if _, err := s.Get(ctx, "nope"); !errors.Is(err, ErrUnknownGroup) {
+		t.Errorf("unknown group: %v", err)
+	}
+}

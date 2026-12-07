@@ -6,15 +6,18 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/rualens/rualens/core/internal/audit"
 	"github.com/rualens/rualens/core/internal/auth"
+	"github.com/rualens/rualens/core/internal/instance"
 )
 
 // isInstanceAdmin reports whether a user administers the instance: the user
@@ -172,4 +175,115 @@ func (s *Server) recordInstanceAudit(ctx context.Context, actor audit.Actor, act
 	if err := audit.RecordInstance(ctx, s.db, actor, action, target, details, ip); err != nil {
 		slog.Error("audit: record instance event", "action", action, "request_id", middleware.GetReqID(ctx), "err", err)
 	}
+}
+
+// instanceSettings is a group of instance settings as the API shows it:
+// plain values, and whether each secret is set.
+type instanceSettings struct {
+	Group string `json:"group"`
+	// Locked is set when environment variables set the group.
+	Locked bool `json:"locked"`
+	// Stored is set when an administrator saved values.
+	Stored    bool              `json:"stored"`
+	Values    map[string]any    `json:"values"`
+	Secrets   map[string]bool   `json:"secrets"`
+	UpdatedAt *time.Time        `json:"updated_at"`
+	Env       map[string]string `json:"env"`
+}
+
+func (s *Server) settingsGroup(r *http.Request) (instance.Group, error) {
+	g, ok := s.instance.Group(chi.URLParam(r, "group"))
+	if !ok {
+		return g, errNotFound
+	}
+	return g, nil
+}
+
+func showSettings(g instance.Group, st instance.Settings) instanceSettings {
+	out := instanceSettings{Group: g.Name, Locked: st.Locked, Stored: st.Stored, Values: map[string]any{},
+		Secrets: map[string]bool{}, Env: map[string]string{}}
+	for _, f := range g.Fields {
+		out.Env[f.Name] = f.Env
+		if f.Secret {
+			out.Secrets[f.Name] = st.Values.String(f.Name) != ""
+		} else {
+			out.Values[f.Name] = st.Values[f.Name]
+		}
+	}
+	if !st.UpdatedAt.IsZero() {
+		out.UpdatedAt = &st.UpdatedAt
+	}
+	return out
+}
+
+func (s *Server) getInstanceSettings(w http.ResponseWriter, r *http.Request) error {
+	g, err := s.settingsGroup(r)
+	if err != nil {
+		return err
+	}
+	st, err := s.instance.Get(r.Context(), g.Name)
+	if err != nil {
+		return err
+	}
+	return writeJSON(w, http.StatusOK, showSettings(g, st))
+}
+
+var errSettingsLocked = &apiError{Status: http.StatusConflict, Code: "locked",
+	Message: "these settings are set by environment variables; change them there"}
+
+// saveInstanceSettings changes a group: fields left out keep their value,
+// secrets left out stay as they are and an empty secret clears it.
+func (s *Server) saveInstanceSettings(w http.ResponseWriter, r *http.Request) error {
+	g, err := s.settingsGroup(r)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Values  map[string]any    `json:"values"`
+		Secrets map[string]string `json:"secrets"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	ctx := r.Context()
+	st, err := s.instance.Save(ctx, g.Name, instance.Update{Values: in.Values, Secrets: in.Secrets}, &auth.UserFrom(ctx).ID)
+	if errors.Is(err, instance.ErrLocked) {
+		return errSettingsLocked
+	}
+	var invalid *instance.ValidationError
+	if errors.As(err, &invalid) {
+		return badRequest("%s", invalid.Message)
+	}
+	if err != nil {
+		return err
+	}
+	changed := make([]string, 0, len(in.Secrets))
+	for k := range in.Secrets {
+		changed = append(changed, k)
+	}
+	slices.Sort(changed)
+	s.recordInstanceAudit(ctx, requestActor(ctx), "instance_setting.update", g.Name,
+		map[string]any{"values": in.Values, "replaced": changed}, clientIP(r))
+	return writeJSON(w, http.StatusOK, showSettings(g, st))
+}
+
+// resetInstanceSettings deletes a group's stored values.
+func (s *Server) resetInstanceSettings(w http.ResponseWriter, r *http.Request) error {
+	g, err := s.settingsGroup(r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	had, err := s.instance.Reset(ctx, g.Name)
+	if errors.Is(err, instance.ErrLocked) {
+		return errSettingsLocked
+	}
+	if err != nil {
+		return err
+	}
+	if had {
+		s.recordInstanceAudit(ctx, requestActor(ctx), "instance_setting.reset", g.Name, nil, clientIP(r))
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
 }
