@@ -35,7 +35,7 @@ type Worker struct {
 	box      *crypto.Box
 	ingestor *ingest.Ingestor
 	enricher *enrich.Enricher
-	// mailer is nil when SMTP is not configured.
+	// mailer sends through the SMTP server of the instance settings.
 	mailer   *notify.Mailer
 	webhooks *notify.WebhookSender
 	alerts   *alerts.Engine
@@ -95,11 +95,10 @@ func (w *Worker) handleSendEmail(ctx context.Context, t *asynq.Task) error {
 	if err := json.Unmarshal(t.Payload(), &msg); err != nil {
 		return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
 	}
-	if w.mailer == nil {
-		slog.Warn("email not configured on this worker; dropping message", "subject", msg.Subject)
+	if err := w.mailer.Send(ctx, msg); errors.Is(err, notify.ErrDisabled) {
+		slog.Warn("email is not configured; dropping message", "subject", msg.Subject)
 		return nil
-	}
-	if err := w.mailer.Send(ctx, msg); err != nil {
+	} else if err != nil {
 		if notify.IsPermanent(err) {
 			return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
 		}

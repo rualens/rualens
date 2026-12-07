@@ -455,10 +455,12 @@ func (s *Server) resendInvitation(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return err
 	}
-	if !s.cfg.SMTP.Enabled() {
+	ctx := r.Context()
+	if ok, err := s.emailEnabled(ctx); err != nil {
+		return err
+	} else if !ok {
 		return errEmailDisabled
 	}
-	ctx := r.Context()
 	orgID := orgFrom(ctx).ID
 	sent, err := s.sendInvitationEmail(ctx, orgID, id)
 	if err != nil {
@@ -489,8 +491,8 @@ const invitationEmailInterval = 10 * time.Minute
 // reports whether an email was queued; it must run after the invitation is
 // committed, since the worker may send it right away.
 func (s *Server) sendInvitationEmail(ctx context.Context, orgID, id uuid.UUID) (bool, error) {
-	if !s.cfg.SMTP.Enabled() {
-		return false, nil
+	if ok, err := s.emailEnabled(ctx); err != nil || !ok {
+		return false, err
 	}
 	var email, roleName, orgName string
 	var prev *time.Time

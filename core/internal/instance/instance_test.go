@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -158,5 +159,29 @@ func TestStore(t *testing.T) {
 	}
 	if _, err := s.Get(ctx, "nope"); !errors.Is(err, ErrUnknownGroup) {
 		t.Errorf("unknown group: %v", err)
+	}
+}
+
+func TestSMTPConfig(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		v    Values
+		want string // host:port, or the error
+	}{
+		{"off", Values{}, ":0"},
+		{"default port", Values{"host": "smtp.example.com", "tls": "TLS", "from": "a@example.com"}, "smtp.example.com:465"},
+		{"port", Values{"host": "smtp.example.com", "tls": "starttls", "port": 2525, "from": "a@example.com"}, "smtp.example.com:2525"},
+		{"bad tls", Values{"host": "smtp.example.com", "tls": "ssl", "from": "a@example.com"}, "tls must be"},
+		{"bad port", Values{"host": "smtp.example.com", "tls": "none", "port": 70000, "from": "a@example.com"}, "port must be"},
+		{"no from", Values{"host": "smtp.example.com", "tls": "none"}, "from must be"},
+	} {
+		got, err := smtpConfig(c.v)
+		s := got.Host + ":" + strconv.Itoa(got.Port)
+		if err != nil {
+			s = err.Error()
+		}
+		if !strings.HasPrefix(s, c.want) {
+			t.Errorf("%s: %q, want %q", c.name, s, c.want)
+		}
 	}
 }

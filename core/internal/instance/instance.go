@@ -98,6 +98,8 @@ var (
 	ErrLocked = errors.New("instance: settings set by environment variables")
 )
 
+var errNoKey = errors.New("instance: secrets need RUALENS_ENCRYPTION_KEY")
+
 // ValidationError explains why values were refused.
 type ValidationError struct{ Message string }
 
@@ -260,6 +262,9 @@ func (s *Store) load(ctx context.Context, g Group) (Settings, error) {
 		return Settings{}, fmt.Errorf("instance: decode %s: %w", g.Name, err)
 	}
 	if len(sealed) > 0 {
+		if s.box == nil {
+			return Settings{}, errNoKey
+		}
 		b, err := s.box.Open(sealed, additionalData(g.Name))
 		if err != nil {
 			return Settings{}, fmt.Errorf("instance: open %s secrets: %w", g.Name, err)
@@ -364,6 +369,9 @@ func (s *Store) Save(ctx context.Context, name string, u Update, by *uuid.UUID) 
 	}
 	var sealed []byte
 	if len(secrets) > 0 {
+		if s.box == nil {
+			return Settings{}, errNoKey
+		}
 		sb, err := json.Marshal(secrets)
 		if err != nil {
 			return Settings{}, err
@@ -404,10 +412,3 @@ func (s *Store) forget(name string) {
 	delete(s.cache, name)
 	s.mu.Unlock()
 }
-
-// groups are the groups of settings of the instance, in the order the app
-// shows them.
-var groups []Group
-
-// Groups returns the groups of settings of the instance.
-func Groups() []Group { return groups }

@@ -87,6 +87,8 @@ func testServer(t *testing.T, pool *pgxpool.Pool, cfg *config.Config, opts ...fu
 	}
 	s := New(cfg, pool, nil, box, nil, nil, nil, notify.NewWebhookSender(true), alerts.NewRegistry(),
 		sources.NewRegistry(sources.OAuthOptions{}))
+	// Email follows cfg.SMTP, not the instance settings every test shares.
+	s.mailer = notify.NewMailer(cfg.SMTP)
 	for _, opt := range opts {
 		opt(s)
 	}

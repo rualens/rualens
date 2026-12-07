@@ -403,8 +403,15 @@ paths:
       - name: group
         in: path
         required: true
-        description: The group of settings.
-        schema: {type: string}
+        description: |
+          The group of settings:
+
+          - `smtp`: the server that sends email. Fields `host`, `port`
+            (0 picks the usual port of `tls`: 587, 465 or 25), `tls`
+            (`starttls`, `tls` or `none`), `username` and `from`, required
+            with a host; secret `password`. Locked by `RUALENS_SMTP_HOST`.
+            Without a host, email is off.
+        schema: {type: string, enum: [smtp]}
     get:
       operationId: getInstanceSettings
       tags: [Instance administration]
@@ -467,6 +474,28 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
+
+  /api/v1/instance/settings/smtp/test:
+    post:
+      operationId: testInstanceSMTP
+      tags: [Instance administration]
+      summary: Send a test email
+      description: |
+        Sends a test email to the caller through the SMTP server of the
+        instance settings, as saved or set by the environment. Without a
+        server it answers `400`.
+      x-rualens-instance-admin: true
+      security:
+        - oidc: []
+      responses:
+        '200':
+          description: The outcome; a failed delivery is not an HTTP error.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TestResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
 
   /api/v1/instance/audit-log:
     get:

@@ -39,7 +39,7 @@ type Server struct {
 	box      *crypto.Box
 	jobs     *jobs.Client
 	ingestor *ingest.Ingestor
-	// mailer is nil when SMTP is not configured.
+	// mailer sends through the SMTP server of the instance settings.
 	mailer   *notify.Mailer
 	renderer *notify.Renderer
 	webhooks *notify.WebhookSender
@@ -66,11 +66,16 @@ type redactionQueue interface {
 	EnqueueRedactForensic(ctx context.Context, orgID uuid.UUID) error
 }
 
+// New returns a server. st holds the instance settings; nil makes one, for
+// tests.
 func New(cfg *config.Config, db *pgxpool.Pool, a *auth.Authenticator, box *crypto.Box, jc *jobs.Client, in *ingest.Ingestor,
-	m *notify.Mailer, wh *notify.WebhookSender, ar *alerts.Registry, reg *sources.Registry) *Server {
-	s := &Server{cfg: cfg, db: db, auth: a, box: box, jobs: jc, ingestor: in, mailer: m,
+	st *instance.Store, wh *notify.WebhookSender, ar *alerts.Registry, reg *sources.Registry) *Server {
+	if st == nil {
+		st = instance.NewStore(db, box, instance.Groups()...)
+	}
+	s := &Server{cfg: cfg, db: db, auth: a, box: box, jobs: jc, ingestor: in, mailer: notify.NewMailerFrom(st.SMTPConfig),
 		renderer: notify.NewRenderer(cfg.PublicURL, cfg.DefaultLocale), webhooks: wh, alerts: ar, sources: reg, settings: settings.New(db),
-		fetch: dnscheck.HTTPClient(), instance: instance.NewStore(db, box, instance.Groups()...)}
+		fetch: dnscheck.HTTPClient(), instance: st}
 	if jc != nil {
 		s.emails, s.redactions = jc, jc
 	}
@@ -117,6 +122,7 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.Get("/settings/{group}", s.handle(s.getInstanceSettings))
 				r.Put("/settings/{group}", s.handle(s.saveInstanceSettings))
 				r.Delete("/settings/{group}", s.handle(s.resetInstanceSettings))
+				r.Post("/settings/smtp/test", s.handle(s.testSMTP))
 			})
 
 			r.Route("/orgs/{orgID}", func(r chi.Router) {
@@ -240,6 +246,10 @@ func (s *Server) publicConfig(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	email, err := s.emailEnabled(r.Context())
+	if err != nil {
+		return err
+	}
 	return writeJSON(w, http.StatusOK, map[string]any{
 		"version": version.Version,
 		"oidc": map[string]any{
@@ -249,10 +259,15 @@ func (s *Server) publicConfig(w http.ResponseWriter, r *http.Request) error {
 		},
 		"features": map[string]any{
 			"org_creation": s.cfg.AllowOrgCreation,
-			"email":        s.cfg.SMTP.Enabled(),
+			"email":        email,
 			"source_kinds": s.sources.Kinds(),
 		},
 	})
+}
+
+// emailEnabled reports whether the instance has an SMTP server.
+func (s *Server) emailEnabled(ctx context.Context) (bool, error) {
+	return s.mailer.Enabled(ctx)
 }
 
 // --- errors ---

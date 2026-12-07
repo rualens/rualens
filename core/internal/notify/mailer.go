@@ -26,23 +26,44 @@ import (
 // sendTimeout bounds a whole SMTP session.
 const sendTimeout = time.Minute
 
-// Mailer sends email through the configured SMTP server.
+// Mailer sends email through the SMTP server its source gives at each
+// send, so a change to the settings applies without a restart.
 type Mailer struct {
-	cfg config.SMTPConfig
+	source func(context.Context) (config.SMTPConfig, error)
 	// tlsConfig overrides the TLS settings (tests).
 	tlsConfig *tls.Config
 }
 
-// NewMailer returns a mailer, or nil when SMTP is not configured.
+// ErrDisabled is returned when no SMTP server is configured.
+var ErrDisabled = errors.New("notify: email is not configured")
+
+// NewMailer returns a mailer that always uses cfg.
 func NewMailer(cfg config.SMTPConfig) *Mailer {
-	if !cfg.Enabled() {
-		return nil
-	}
-	return &Mailer{cfg: cfg}
+	return NewMailerFrom(func(context.Context) (config.SMTPConfig, error) { return cfg, nil })
 }
 
-// Send delivers msg in a single SMTP session.
+// NewMailerFrom returns a mailer that asks source for the SMTP settings at
+// each send.
+func NewMailerFrom(source func(context.Context) (config.SMTPConfig, error)) *Mailer {
+	return &Mailer{source: source}
+}
+
+// Enabled reports whether an SMTP server is configured.
+func (m *Mailer) Enabled(ctx context.Context) (bool, error) {
+	cfg, err := m.source(ctx)
+	return cfg.Enabled(), err
+}
+
+// Send delivers msg in a single SMTP session. It returns ErrDisabled when
+// no SMTP server is configured.
 func (m *Mailer) Send(ctx context.Context, msg Message) error {
+	cfg, err := m.source(ctx)
+	if err != nil {
+		return err
+	}
+	if !cfg.Enabled() {
+		return ErrDisabled
+	}
 	if len(msg.To) == 0 {
 		return errors.New("notify: no recipients")
 	}
@@ -54,33 +75,33 @@ func (m *Mailer) Send(ctx context.Context, msg Message) error {
 		}
 		to[i] = a
 	}
-	body, err := m.build(msg, to, time.Now())
+	body, err := build(cfg, msg, to, time.Now())
 	if err != nil {
 		return err
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
-	c, err := m.dial(ctx)
+	c, err := m.dial(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	defer c.Close()
 
-	if m.cfg.TLS == config.SMTPStartTLS {
+	if cfg.TLS == config.SMTPStartTLS {
 		if ok, _ := c.Extension("STARTTLS"); !ok {
 			return errors.New("notify: smtp server does not support STARTTLS (set RUALENS_SMTP_TLS)")
 		}
-		if err := c.StartTLS(m.tls()); err != nil {
+		if err := c.StartTLS(m.tls(cfg)); err != nil {
 			return fmt.Errorf("notify: starttls: %w", err)
 		}
 	}
-	if m.cfg.Username != "" {
-		if err := c.Auth(smtp.PlainAuth("", m.cfg.Username, m.cfg.Password, m.cfg.Host)); err != nil {
+	if cfg.Username != "" {
+		if err := c.Auth(smtp.PlainAuth("", cfg.Username, cfg.Password, cfg.Host)); err != nil {
 			return fmt.Errorf("notify: smtp auth: %w", err)
 		}
 	}
-	if err := c.Mail(m.cfg.From.Address); err != nil {
+	if err := c.Mail(cfg.From.Address); err != nil {
 		return fmt.Errorf("notify: smtp MAIL FROM: %w", err)
 	}
 	for _, a := range to {
@@ -101,12 +122,12 @@ func (m *Mailer) Send(ctx context.Context, msg Message) error {
 	return c.Quit()
 }
 
-func (m *Mailer) dial(ctx context.Context) (*smtp.Client, error) {
-	addr := net.JoinHostPort(m.cfg.Host, strconv.Itoa(m.cfg.Port))
+func (m *Mailer) dial(ctx context.Context, cfg config.SMTPConfig) (*smtp.Client, error) {
+	addr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
 	var conn net.Conn
 	var err error
-	if m.cfg.TLS == config.SMTPTLS {
-		conn, err = (&tls.Dialer{Config: m.tls()}).DialContext(ctx, "tcp", addr)
+	if cfg.TLS == config.SMTPTLS {
+		conn, err = (&tls.Dialer{Config: m.tls(cfg)}).DialContext(ctx, "tcp", addr)
 	} else {
 		conn, err = (&net.Dialer{}).DialContext(ctx, "tcp", addr)
 	}
@@ -118,7 +139,7 @@ func (m *Mailer) dial(ctx context.Context) (*smtp.Client, error) {
 	deadline, _ := ctx.Deadline()
 	_ = conn.SetDeadline(deadline)
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
-	c, err := smtp.NewClient(conn, m.cfg.Host)
+	c, err := smtp.NewClient(conn, cfg.Host)
 	if err != nil {
 		stop()
 		conn.Close()
@@ -127,15 +148,15 @@ func (m *Mailer) dial(ctx context.Context) (*smtp.Client, error) {
 	return c, nil
 }
 
-func (m *Mailer) tls() *tls.Config {
+func (m *Mailer) tls(cfg config.SMTPConfig) *tls.Config {
 	if m.tlsConfig != nil {
 		return m.tlsConfig
 	}
-	return &tls.Config{ServerName: m.cfg.Host, MinVersion: tls.VersionTLS12}
+	return &tls.Config{ServerName: cfg.Host, MinVersion: tls.VersionTLS12}
 }
 
 // build renders msg as a MIME message with CRLF line endings.
-func (m *Mailer) build(msg Message, to []*mail.Address, now time.Time) ([]byte, error) {
+func build(cfg config.SMTPConfig, msg Message, to []*mail.Address, now time.Time) ([]byte, error) {
 	var buf bytes.Buffer
 	header := func(k, v string) { fmt.Fprintf(&buf, "%s: %s\r\n", k, v) }
 
@@ -143,11 +164,11 @@ func (m *Mailer) build(msg Message, to []*mail.Address, now time.Time) ([]byte, 
 	for i, a := range to {
 		recipients[i] = a.String()
 	}
-	header("From", m.cfg.From.String())
+	header("From", cfg.From.String())
 	header("To", strings.Join(recipients, ", "))
 	header("Subject", mime.QEncoding.Encode("utf-8", msg.Subject))
 	header("Date", now.Format(time.RFC1123Z))
-	header("Message-ID", messageID(m.cfg.From.Address))
+	header("Message-ID", messageID(cfg.From.Address))
 	header("MIME-Version", "1.0")
 
 	if msg.HTML == "" {

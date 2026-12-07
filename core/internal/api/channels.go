@@ -112,8 +112,12 @@ func (s *Server) createChannel(w http.ResponseWriter, r *http.Request) error {
 	if in.RotateSecret {
 		return badRequest("rotate_secret is only valid when updating a channel")
 	}
-	if in.Kind == notify.ChannelEmail && !s.cfg.SMTP.Enabled() {
-		return errEmailDisabled
+	if in.Kind == notify.ChannelEmail {
+		if ok, err := s.emailEnabled(r.Context()); err != nil {
+			return err
+		} else if !ok {
+			return errEmailDisabled
+		}
 	}
 	// Without a secret of their own, webhooks get a generated one.
 	var generated string
@@ -283,9 +287,6 @@ func (s *Server) testChannel(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) sendTestEmail(ctx context.Context, ch channel) error {
-	if s.mailer == nil {
-		return errEmailDisabled
-	}
 	var cfg notify.EmailConfig
 	if err := json.Unmarshal(ch.Config, &cfg); err != nil {
 		return err
@@ -294,7 +295,12 @@ func (s *Server) sendTestEmail(ctx context.Context, ch channel) error {
 	if err != nil {
 		return err
 	}
-	return s.mailer.Send(ctx, msg)
+	if err := s.mailer.Send(ctx, msg); errors.Is(err, notify.ErrDisabled) {
+		return errEmailDisabled
+	} else if err != nil {
+		return err
+	}
+	return nil
 }
 
 func (s *Server) sendTestWebhook(ctx context.Context, ch channel) error {

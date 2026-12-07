@@ -67,8 +67,9 @@ type enrichPayload struct {
 
 // Client enqueues tasks.
 type Client struct {
-	c     *asynq.Client
-	email bool
+	c *asynq.Client
+	// email reports whether email is configured; nil when it never is.
+	email func(context.Context) (bool, error)
 }
 
 // RedisOpt parses a redis:// URL into asynq connection options.
@@ -80,9 +81,9 @@ func RedisOpt(url string) (asynq.RedisConnOpt, error) {
 	return opt, nil
 }
 
-// NewClient returns a client. When email is false, EnqueueEmail drops
+// NewClient returns a client. When email reports false, EnqueueEmail drops
 // messages, so callers need not check whether SMTP is configured.
-func NewClient(opt asynq.RedisConnOpt, email bool) *Client {
+func NewClient(opt asynq.RedisConnOpt, email func(context.Context) (bool, error)) *Client {
 	return &Client{c: asynq.NewClient(opt), email: email}
 }
 
@@ -123,7 +124,12 @@ func (c *Client) EnqueueEnrich(ctx context.Context, ips []netip.Addr) error {
 // EnqueueEmail schedules delivery of msg. It is a no-op when email is not
 // configured.
 func (c *Client) EnqueueEmail(ctx context.Context, msg notify.Message) error {
-	if !c.email {
+	if c.email == nil {
+		return nil
+	}
+	if ok, err := c.email(ctx); err != nil {
+		return err
+	} else if !ok {
 		return nil
 	}
 	payload, err := json.Marshal(msg)

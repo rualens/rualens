@@ -26,6 +26,7 @@ import (
 	"github.com/rualens/rualens/core/internal/digest"
 	"github.com/rualens/rualens/core/internal/enrich"
 	"github.com/rualens/rualens/core/internal/ingest"
+	"github.com/rualens/rualens/core/internal/instance"
 	"github.com/rualens/rualens/core/internal/jobs"
 	"github.com/rualens/rualens/core/internal/notify"
 	"github.com/rualens/rualens/core/internal/settings"
@@ -152,7 +153,11 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
-	jobClient := jobs.NewClient(redisOpt, cfg.SMTP.Enabled())
+	// One store, so a change saved by the API applies at once to the email
+	// this process sends.
+	instanceSettings := instance.NewStore(pool, box, instance.Groups()...)
+	mailer := notify.NewMailerFrom(instanceSettings.SMTPConfig)
+	jobClient := jobs.NewClient(redisOpt, mailer.Enabled)
 	defer jobClient.Close()
 	ingestor := ingest.New(pool, jobClient)
 	alertTypes := alerts.Builtin()
@@ -174,7 +179,7 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 		}
 		authn := auth.New(cfg.OIDC.Issuer, cfg.OIDC.ClientID, cfg.OIDC.Audiences, cfg.OIDC.TrustEmail, cfg.OIDC.GroupsClaim,
 			httpClient, pool, settings.New(pool))
-		srv := api.New(cfg, pool, authn, box, jobClient, ingestor, notify.NewMailer(cfg.SMTP), notify.NewWebhookSender(cfg.WebhookAllowPrivate), alertTypes, sourceKinds)
+		srv := api.New(cfg, pool, authn, box, jobClient, ingestor, instanceSettings, notify.NewWebhookSender(cfg.WebhookAllowPrivate), alertTypes, sourceKinds)
 		g.Go(func() error { return srv.ListenAndServe(ctx) })
 	}
 	if runWorker {
@@ -187,7 +192,7 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 			slog.Warn("could not match source IPs to the provider catalog", "err", err)
 		}
 		engine := alerts.NewEngine(pool, alertTypes, jobClient, cfg.PublicURL, cfg.DefaultLocale)
-		w := jobs.NewWorker(pool, box, ingestor, enricher, notify.NewMailer(cfg.SMTP),
+		w := jobs.NewWorker(pool, box, ingestor, enricher, mailer,
 			notify.NewWebhookSender(cfg.WebhookAllowPrivate), engine, digest.NewMailer(pool, jobClient, cfg.PublicURL, cfg.DefaultLocale), sourceKinds)
 		g.Go(func() error { return w.Run(ctx, redisOpt, cfg.WorkerConcurrency) })
 	}
@@ -225,10 +230,10 @@ func sendTestEmail(ctx context.Context, cfg *config.Config, args []string) error
 	if len(args) != 1 {
 		return errors.New("usage: rualens send-test-email <address>")
 	}
-	mailer := notify.NewMailer(cfg.SMTP)
-	if mailer == nil {
+	if !cfg.SMTP.Enabled() {
 		return errors.New("email is not configured: set RUALENS_SMTP_HOST and RUALENS_SMTP_FROM")
 	}
+	mailer := notify.NewMailer(cfg.SMTP)
 	msg, err := notify.NewRenderer(cfg.PublicURL, cfg.DefaultLocale).Render("test", "", args, nil)
 	if err != nil {
 		return err

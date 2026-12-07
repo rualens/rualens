@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/mail"
 	"strings"
 	"testing"
 
@@ -13,6 +15,8 @@ import (
 
 	"github.com/rualens/rualens/core/internal/config"
 	"github.com/rualens/rualens/core/internal/instance"
+	"github.com/rualens/rualens/core/internal/notify"
+	"github.com/rualens/rualens/core/internal/notify/notifytest"
 )
 
 // testUser creates a user with a verified email address.
@@ -250,5 +254,53 @@ func TestInstanceSettings(t *testing.T) {
 	}
 	if st := get(); st.Stored || st.Values["host"] != "" {
 		t.Errorf("after reset = %+v", st)
+	}
+}
+
+func TestInstanceSMTPTest(t *testing.T) {
+	pool := testDB(t)
+	adminEmail := "smtp-" + uuid.NewString()[:8] + "@example.com"
+	admin := testUser(t, pool, adminEmail)
+	other := testUser(t, pool, "nobody-"+uuid.NewString()[:8]+"@example.com")
+
+	// A port nothing listens on, so sending fails at once.
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	smtp := config.SMTPConfig{}
+	h := testServer(t, pool, &config.Config{AdminEmail: adminEmail}, func(s *Server) {
+		s.mailer = notify.NewMailerFrom(func(context.Context) (config.SMTPConfig, error) { return smtp, nil })
+	})
+	const path = "/api/v1/instance/settings/smtp/test"
+
+	if code, _ := do(t, h, other, http.MethodPost, path, ``); code != http.StatusForbidden {
+		t.Errorf("other user: %d, want 403", code)
+	}
+	if code, body := doAs(t, h, admin, adminEmail, http.MethodPost, path, ``); code != http.StatusBadRequest {
+		t.Errorf("no server: %d %s, want 400", code, body)
+	}
+	smtp = config.SMTPConfig{Host: "127.0.0.1", Port: port, TLS: config.SMTPNoTLS,
+		From: &mail.Address{Address: "dmarc@example.com"}}
+	code, body := doAs(t, h, admin, adminEmail, http.MethodPost, path, ``)
+	var out struct {
+		OK    bool   `json:"ok"`
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(body), &out); err != nil || code != http.StatusOK || out.OK || out.Error == "" {
+		t.Errorf("unreachable server: %d %s", code, body)
+	}
+
+	// The test email reaches the caller.
+	port, data := notifytest.SMTP(t, "")
+	smtp.Port = port
+	code, body = doAs(t, h, admin, adminEmail, http.MethodPost, path, ``)
+	if code != http.StatusOK || !strings.Contains(body, `"ok":true`) {
+		t.Fatalf("send: %d %s", code, body)
+	}
+	if msg := <-data; !strings.Contains(msg, "To: <"+adminEmail+">") {
+		t.Errorf("message not sent to the caller:\n%s", msg)
 	}
 }

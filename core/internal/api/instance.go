@@ -18,6 +18,7 @@ import (
 	"github.com/rualens/rualens/core/internal/audit"
 	"github.com/rualens/rualens/core/internal/auth"
 	"github.com/rualens/rualens/core/internal/instance"
+	"github.com/rualens/rualens/core/internal/notify"
 )
 
 // isInstanceAdmin reports whether a user administers the instance: the user
@@ -286,4 +287,32 @@ func (s *Server) resetInstanceSettings(w http.ResponseWriter, r *http.Request) e
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
+}
+
+// testSMTP sends a test email to the caller through the SMTP server of the
+// instance settings. A failure to send is reported in the body, so the
+// administrator sees the server's answer.
+func (s *Server) testSMTP(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	u := auth.UserFrom(ctx)
+	if u.Email == "" {
+		return badRequest("your account has no email address")
+	}
+	var lang string
+	if err := s.db.QueryRow(ctx, `SELECT coalesce(locale, '') FROM users WHERE id = $1`, u.ID).Scan(&lang); err != nil {
+		return err
+	}
+	msg, err := s.renderer.Render("test", lang, []string{u.Email}, nil)
+	if err != nil {
+		return err
+	}
+	err = s.mailer.Send(ctx, msg)
+	if errors.Is(err, notify.ErrDisabled) {
+		return errEmailDisabled
+	}
+	result := map[string]any{"ok": true}
+	if err != nil {
+		result = map[string]any{"ok": false, "error": err.Error()}
+	}
+	return writeJSON(w, http.StatusOK, result)
 }
