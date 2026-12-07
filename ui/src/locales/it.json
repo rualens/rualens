@@ -843,6 +843,23 @@
       "removeConfirm": "Rimuovere {email} dagli amministratori dell’istanza?",
       "removed": "{email} non è più amministratore dell’istanza"
     },
+    "apps": {
+      "clientId": "ID client",
+      "clientSecret": "Segreto client",
+      "docs": "Come creare le app",
+      "google": "Google",
+      "googleHelp": "Il client OAuth (applicazione web) con cui accedono le sorgenti Gmail. Senza, il connettore Gmail è nascosto.",
+      "microsoft": "Microsoft 365",
+      "microsoftHelp": "L'app Entra ID con cui accedono le sorgenti Microsoft 365. Senza, il connettore Microsoft 365 è nascosto.",
+      "redirect": "URI di reindirizzamento",
+      "redirectHelp": "Registra questo URI di reindirizzamento nel client OAuth di Google e nell'app Microsoft Entra ID qui sotto.",
+      "resetConfirm": "Rimuovere l'app {name} salvata? Le sue sorgenti si fermano finché non si imposta di nuovo un'app.",
+      "resetDone": "App {name} rimossa",
+      "saved": "App {name} salvata",
+      "secretSet": "Un segreto è impostato; scrivine uno nuovo per sostituirlo.",
+      "tenant": "Tenant",
+      "tenantHelp": "L'ID della directory (tenant), oppure organizations per un'app multitenant."
+    },
     "description": "Impostazioni comuni a tutte le organizzazioni di questa istanza di RuaLens",
     "lockedHelp": "Queste impostazioni vengono dalle variabili d'ambiente, a partire da {name}, e non si possono modificare qui. Cambiale nell'ambiente e riavvia RuaLens.",
     "sections": "Sezioni dell’istanza",
@@ -870,6 +887,7 @@
     },
     "tabs": {
       "admins": "Amministratori",
+      "apps": "App caselle",
       "email": "Email"
     },
     "updatedOn": "Ultima modifica il {date}"

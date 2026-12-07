@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Lock, Send } from 'lucide-react'
+import { Send } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -9,6 +9,7 @@ import { fmtDate } from '../../lib/format'
 import { useMe } from '../../lib/hooks'
 import type { ChannelTestResult, InstanceSettings, InstanceSettingsUpdate } from '../../lib/types'
 import { Button, Card, CardHeader, ErrorBox, Field, Input, Select, Spinner } from '../ui'
+import { Locked } from './Locked'
 
 const path = '/instance/settings/smtp'
 const key = ['instance-settings', 'smtp']
@@ -105,12 +106,7 @@ function Form({ s }: { s: InstanceSettings }) {
         save.mutate()
       }}
     >
-      {locked && (
-        <p className="flex items-start gap-2 rounded-md bg-surface-2 p-3 text-sm text-ink-2">
-          <Lock className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>{t('instance.lockedHelp', { name: s.env.host })}</span>
-        </p>
-      )}
+      {locked && <Locked name={s.env.host} />}
       <fieldset disabled={locked} className="grid max-w-2xl gap-4 sm:grid-cols-[1fr_8rem_10rem]">
         <Field label={t('instance.smtp.host')} hint={hint('host')}>
           <Input value={v.host} onChange={set('host')} placeholder={'smtp.example.com'} autoComplete="off" />

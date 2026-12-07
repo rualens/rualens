@@ -843,6 +843,23 @@
       "removeConfirm": "Remove {email} from the instance administrators?",
       "removed": "{email} is no longer an instance administrator"
     },
+    "apps": {
+      "clientId": "Client ID",
+      "clientSecret": "Client secret",
+      "docs": "How to create the apps",
+      "google": "Google",
+      "googleHelp": "The OAuth client (web application) Gmail sources sign in with. Without one, the Gmail connector is hidden.",
+      "microsoft": "Microsoft 365",
+      "microsoftHelp": "The Entra ID app Microsoft 365 sources sign in with. Without one, the Microsoft 365 connector is hidden.",
+      "redirect": "Redirect URI",
+      "redirectHelp": "Register this redirect URI with the Google OAuth client and the Microsoft Entra ID app below.",
+      "resetConfirm": "Remove the saved {name} app? Its sources stop until an app is set again.",
+      "resetDone": "{name} app removed",
+      "saved": "{name} app saved",
+      "secretSet": "A secret is set; type a new one to replace it.",
+      "tenant": "Tenant",
+      "tenantHelp": "The Directory (tenant) ID, or organizations for a multitenant app."
+    },
     "description": "Settings shared by every organization of this RuaLens instance",
     "lockedHelp": "These settings come from environment variables, starting with {name}, and cannot be changed here. Change them in the environment and restart RuaLens.",
     "sections": "Instance sections",
@@ -870,6 +887,7 @@
     },
     "tabs": {
       "admins": "Administrators",
+      "apps": "Mailbox apps",
       "email": "Email"
     },
     "updatedOn": "Last changed on {date}"
