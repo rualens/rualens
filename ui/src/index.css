@@ -359,6 +359,11 @@ section:has(> .data-table) {
 /* Detail tables that must stay tabular scroll sideways; an edge shadow shows there is more. */
 .scroll-table {
   overflow-x: auto;
+  /* At the bottom of a card, its square background would hide the card's rounded corners. */
+  &:last-child {
+    border-bottom-left-radius: var(--radius-lg);
+    border-bottom-right-radius: var(--radius-lg);
+  }
   background:
     linear-gradient(to right, var(--surface) 30%, transparent) left / 40px 100% no-repeat local,
     linear-gradient(to left, var(--surface) 30%, transparent) right / 40px 100% no-repeat local,

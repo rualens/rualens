@@ -442,7 +442,7 @@ export function PassFail({ pass, label }: { pass: boolean; label?: string }) {
 export function Table({ children }: { children: ReactNode }) {
   return (
     <div className="scroll-table">
-      <table className="w-full text-left text-sm">{children}</table>
+      <table className="w-full text-left text-sm [&_tbody>tr:last-child>td]:border-b-0">{children}</table>
     </div>
   )
 }
