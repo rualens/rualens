@@ -40,8 +40,8 @@ The Maintainer may assign the rights and obligations under this Agreement to any
 
 ## How to sign
 
-When You open your first pull request, a bot asks You to sign this Agreement by posting the following comment on the pull request:
+When You open your first pull request in a repository of the Project, a bot asks You to sign this Agreement by posting the following comment on the pull request:
 
 > I have read the CLA Document and I hereby sign the CLA
 
-You only need to sign once; the signature covers all Your future Contributions, to the software and to the documentation.
+Each repository of the Project, such as https://github.com/rualens/rualens and https://github.com/rualens/docs, keeps its own record of signatures, so You sign once in each repository You contribute to, even if You already signed in another one. Every signature accepts this whole Agreement, which covers all Your present and future Contributions to the Project, to the software and to the documentation.
