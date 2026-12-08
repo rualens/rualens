@@ -49,6 +49,7 @@
         "other": "New sender {host} failed DMARC for {domains}: {count} messages on {day}"
       },
       "passRateDrop": "DMARC pass rate of {domain} dropped from {from} to {to} on {day}",
+      "firstReportMissing": "No DMARC aggregate report for {domain} since it was added on {date}",
       "missingReports": "No DMARC aggregate reports for {domain} since {date}",
       "sourceFailure": "Source {name} has not fetched reports successfully since {date}: {error}",
       "sourceNever": "Source {name} has never fetched reports successfully: {error}",

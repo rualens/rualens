@@ -177,12 +177,12 @@ func checkReportDestinations(ctx context.Context, r Resolver, domain string, tag
 				continue
 			}
 			seen[host] = true
-			name := domain + "._report._dmarc." + host
-			txts, err := lookup(ctx, r, name, "v=dmarc1")
+			name := DestinationRecord(domain, host)
+			ok, err := DestinationAuthorized(ctx, r, domain, host)
 			switch {
 			case err != nil:
 				findings = append(findings, finding(SeverityWarning, "report_destination_unchecked", "host", host, "error", err.Error()))
-			case len(txts) == 0:
+			case !ok:
 				// The fix belongs to the destination's zone: it applies
 				// when the organization runs that domain too.
 				f := finding(SeverityError, "report_destination_refused", "host", host, "name", name)
@@ -192,6 +192,17 @@ func checkReportDestinations(ctx context.Context, r Resolver, domain string, tag
 		}
 	}
 	return findings
+}
+
+// DestinationRecord returns the name of the record by which host agrees to
+// receive the reports of domain.
+func DestinationRecord(domain, host string) string { return domain + "._report._dmarc." + host }
+
+// DestinationAuthorized reports whether host publishes the record by which
+// it agrees to receive the reports of domain.
+func DestinationAuthorized(ctx context.Context, r Resolver, domain, host string) (bool, error) {
+	txts, err := lookup(ctx, r, DestinationRecord(domain, host), "v=dmarc1")
+	return len(txts) > 0, err
 }
 
 // mailtoHosts returns the hosts of the mailto: URIs in a rua or ruf value,

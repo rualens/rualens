@@ -33,6 +33,11 @@ func LocalSummary(l notify.Lang, typ string, details json.RawMessage, fallback s
 		if decode(&d) {
 			return l.T("alert.summary.missingReports", "domain", d.Domain, "date", l.Date(d.LastReportEnd))
 		}
+	case TypeFirstReportMissing:
+		var d FirstReportDetails
+		if decode(&d) {
+			return l.T("alert.summary.firstReportMissing", "domain", d.Domain, "date", l.Date(d.AddedAt))
+		}
 	case TypeSourceFailure:
 		var d SourceFailureDetails
 		if decode(&d) {

@@ -20,6 +20,8 @@ func TestLocalSummary(t *testing.T) {
 			"DMARC pass rate of example.com dropped from 95.5% to 80.0% on Nov 2, 2026"},
 		{TypeMissingReports, `{"domain": "example.com", "last_report_end": "2026-11-01T00:00:00Z"}`,
 			"No DMARC aggregate reports for example.com since Nov 1, 2026"},
+		{TypeFirstReportMissing, `{"domain": "example.com", "added_at": "2026-11-01T10:00:00Z", "problems": []}`,
+			"No DMARC aggregate report for example.com since it was added on Nov 1, 2026"},
 		{TypeSourceFailure, `{"name": "Inbox", "last_error": "auth failed", "last_success_at": "2026-11-01T08:30:00Z"}`,
 			"Source Inbox has not fetched reports successfully since Nov 1, 2026, 08:30 UTC: auth failed"},
 		{TypeSourceFailure, `{"name": "Inbox", "last_error": "auth failed", "last_success_at": null}`,

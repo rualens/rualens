@@ -49,6 +49,7 @@
         "other": "Il nuovo mittente {host} non supera DMARC per {domains}: {count} messaggi il {day}"
       },
       "passRateDrop": "Il tasso di superamento DMARC di {domain} è sceso da {from} a {to} il {day}",
+      "firstReportMissing": "Nessun report aggregato DMARC per {domain} da quando è stato aggiunto il {date}",
       "missingReports": "Nessun report aggregato DMARC per {domain} dal {date}",
       "sourceFailure": "La sorgente {name} non recupera report dal {date}: {error}",
       "sourceNever": "La sorgente {name} non ha mai recuperato report: {error}",

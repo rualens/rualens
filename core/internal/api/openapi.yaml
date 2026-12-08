@@ -1462,6 +1462,29 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {$ref: '#/components/responses/NotFound'}
 
+  /api/v1/orgs/{orgID}/domains/{domainID}/onboarding:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/DomainID'
+    get:
+      operationId: getDomainOnboarding
+      tags: [Domains]
+      summary: Get the onboarding steps of a domain
+      description: |
+        The steps between adding the domain and receiving its first
+        aggregate report, checked against the published DMARC record, the
+        authorization of external report destinations and the
+        organization's enabled sources.
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The steps.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DomainOnboarding'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
   /api/v1/orgs/{orgID}/domains/{domainID}/rollout:
     parameters:
       - $ref: '#/components/parameters/OrgID'
@@ -3613,6 +3636,50 @@ components:
         name: {type: string}
         value: {type: string}
 
+    DomainOnboarding:
+      type: object
+      required: [complete, domain, added_at, first_report_at, steps, wait_days, overdue]
+      properties:
+        complete: {type: boolean, description: The domain received an aggregate report.}
+        domain: {type: string}
+        added_at: {$ref: '#/components/schemas/DateTime'}
+        first_report_at: {$ref: '#/components/schemas/NullableDateTime'}
+        steps:
+          type: array
+          description: The steps, in order.
+          items: {$ref: '#/components/schemas/OnboardingStep'}
+        wait_days: {type: integer, description: 'Days to wait for the first report before the `first_report_missing` alert fires.'}
+        overdue: {type: boolean, description: No report arrived within `wait_days`.}
+
+    OnboardingStep:
+      type: object
+      required: [step, status]
+      properties:
+        step: {type: string, enum: [dmarc_record, report_address, authorization, source, first_report]}
+        status:
+          type: string
+          enum: [done, pending, problem, unknown]
+          description: '`unknown` when the step could not be checked, such as a failed DNS lookup.'
+        problem:
+          type: string
+          enum: [dmarc_missing, dmarc_multiple, rua_missing, rua_elsewhere, destination_refused, destination_unchecked,
+            no_source, source_failing]
+          description: What is wrong, for the problem and unknown statuses.
+        addresses:
+          type: array
+          description: |
+            The rua addresses of the DMARC record; for `rua_elsewhere`, the
+            addresses the organization's sources read instead.
+          items: {type: string}
+        hosts:
+          type: array
+          description: External report destinations that refuse or could not be checked.
+          items: {type: string}
+        sources:
+          type: array
+          description: The sources expected to receive the reports.
+          items: {type: string}
+
     RolloutStatus:
       type: object
       required: [domain, records, steps, step, since, days_at_step, done, messages, approved_messages,
@@ -4026,7 +4093,8 @@ components:
 
     AlertType:
       type: string
-      enum: [new_failing_sender, pass_rate_drop, missing_reports, source_failure, dns_change, rollout_ready, tls_failures]
+      enum: [new_failing_sender, pass_rate_drop, missing_reports, source_failure, dns_change, rollout_ready, tls_failures,
+        first_report_missing]
 
     AlertState:
       type: string
@@ -4043,7 +4111,8 @@ components:
           description: |
             Thresholds of the type: `new_failing_sender` min_messages and
             lookback_days; `pass_rate_drop` drop_points and min_messages;
-            `missing_reports` days; `source_failure` and `dns_change` hours;
+            `missing_reports` and `first_report_missing` days; `source_failure`
+            and `dns_change` hours;
             `tls_failures` failure_percent and min_sessions; none for
             `rollout_ready`.
         channel_ids:
