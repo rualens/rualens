@@ -17,6 +17,9 @@ RUN pnpm generate && pnpm build
 
 FROM node:24-alpine
 WORKDIR /app
+# The server runs with node alone: npm, npx and corepack, and the packages they bundle, are not needed.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nextjs
 # If /.env-file/.env is mounted into the container, its variables are made available to the server before it starts up.
