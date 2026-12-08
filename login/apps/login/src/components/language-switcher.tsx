@@ -19,7 +19,8 @@ function getLanguageSwitcherRoundness(): string {
 function getLanguageSwitcherCardAppearance(): string {
   const themeConfig = getThemeConfig();
   const appearance = APPEARANCE_STYLES[themeConfig.appearance];
-  return appearance?.card || "bg-black/5 dark:bg-white/5"; // Fallback to current styling
+  void appearance;
+  return "bg-surface-2 hover:text-ink";
 }
 
 export function LanguageSwitcher({ languages }: { languages: Lang[] }) {
@@ -41,23 +42,23 @@ export function LanguageSwitcher({ languages }: { languages: Lang[] }) {
   };
 
   return (
-    <div className="w-32">
+    <div className="w-36">
       <Listbox value={selected} onChange={handleChange}>
         <ListboxButton
           className={clsx(
-            `relative block w-full py-1.5 pr-8 pl-3 text-left text-sm/6 text-black dark:text-white ${switcherRoundness}`,
+            `text-ink-2 relative block h-8 w-full pr-8 pl-3 text-left text-[13px] ${switcherRoundness}`,
             cardAppearance,
-            "focus:outline-none data-[focus]:outline-2 data-[focus]:-outline-offset-2 data-[focus]:outline-white/25",
+            "data-[focus]:outline-accent focus:outline-none data-[focus]:outline-2 data-[focus]:-outline-offset-2",
           )}
         >
           {selected.name}
-          <ChevronDownIcon className="group pointer-events-none absolute top-2.5 right-2.5 size-4" aria-hidden="true" />
+          <ChevronDownIcon className="group pointer-events-none absolute top-2 right-2.5 size-4" aria-hidden="true" />
         </ListboxButton>
         <ListboxOptions
           anchor="bottom"
           transition
           className={clsx(
-            `bg-background-light-500 dark:bg-background-dark-500 w-[var(--button-width)] rounded-md border border-black/5 p-1 [--anchor-gap:var(--spacing-1)] focus:outline-none dark:border-white/5`,
+            `bg-surface z-50 max-h-72 w-44 rounded-md p-1 shadow-[0_12px_32px_-8px_rgb(17_17_16/0.18),0_2px_6px_rgb(17_17_16/0.06)] [--anchor-gap:4px] focus:outline-none`,
             "transition duration-100 ease-in data-[leave]:data-[closed]:opacity-0",
           )}
         >
@@ -65,10 +66,10 @@ export function LanguageSwitcher({ languages }: { languages: Lang[] }) {
             <ListboxOption
               key={lang.code}
               value={lang}
-              className={`group flex cursor-default items-center gap-2 px-3 py-1.5 select-none data-[focus]:bg-black/10 dark:data-[focus]:bg-white/10 ${switcherRoundness}`}
+              className={`group data-[focus]:bg-surface-2 flex cursor-default items-center gap-2 px-3 py-1.5 select-none ${switcherRoundness}`}
             >
               <CheckIcon className="invisible size-4 group-data-[selected]:visible" />
-              <div className="text-sm/6 text-black dark:text-white">{lang.name}</div>
+              <div className="text-ink text-[13px]">{lang.name}</div>
             </ListboxOption>
           ))}
         </ListboxOptions>

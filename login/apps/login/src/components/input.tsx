@@ -21,13 +21,11 @@ export type TextInputProps = DetailedHTMLProps<InputHTMLAttributes<HTMLInputElem
 const styles = (error: boolean, disabled: boolean, roundnessClasses: string = "rounded-md") =>
   clsx(
     {
-      "h-[40px] mb-[2px] p-[7px] bg-input-light-background dark:bg-input-dark-background transition-colors duration-300 grow": true,
-      "border border-input-light-border dark:border-input-dark-border hover:border-black hover:dark:border-white focus:border-primary-light-500 focus:dark:border-primary-dark-500": true,
-      "focus:outline-none focus:ring-0 text-base text-black dark:text-white placeholder:italic placeholder-gray-700 dark:placeholder-gray-700": true,
-      "border border-warn-light-500 dark:border-warn-dark-500 hover:border-warn-light-500 hover:dark:border-warn-dark-500 focus:border-warn-light-500 focus:dark:border-warn-dark-500":
-        error,
-      "pointer-events-none text-gray-500 dark:text-gray-800 border border-input-light-border dark:border-input-dark-border hover:border-light-hoverborder hover:dark:border-hoverborder cursor-default":
-        disabled,
+      "h-10 mb-[2px] px-3 bg-surface transition-colors duration-200 grow": true,
+      "border border-line-strong hover:border-ink-3 focus:border-ink": !error,
+      "focus:outline-none focus:ring-0 text-sm text-ink placeholder:text-ink-3": true,
+      "border border-critical hover:border-critical focus:border-critical": error,
+      "pointer-events-none text-ink-3 bg-surface-2 cursor-default": disabled,
     },
     roundnessClasses, // Apply the full roundness classes directly
   );
@@ -59,8 +57,8 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(
     const actualRoundness = roundness || getDefaultInputRoundness();
 
     return (
-      <label className="text-12px text-input-light-label dark:text-input-dark-label relative flex flex-col">
-        <span className={`mb-1 leading-3 ${error ? "text-warn-light-500 dark:text-warn-dark-500" : ""}`}>
+      <label className="text-ink-2 relative flex flex-col text-[13px]">
+        <span className={`mb-1.5 font-medium ${error ? "text-critical-ink" : ""}`}>
           {label} {required && "*"}
         </span>
         <input
@@ -80,7 +78,7 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(
         {suffix && (
           <span
             className={clsx(
-              "bg-background-light-500 dark:bg-background-dark-500 absolute right-[3px] bottom-[22px] z-30 translate-y-1/2 transform p-2",
+              "bg-surface-2 text-ink-2 absolute right-[3px] bottom-[22px] z-30 translate-y-1/2 transform px-2 py-1.5",
               // Extract just the roundness part for the suffix (no padding)
               actualRoundness.split(" ")[0], // Take only the first part (rounded-full, rounded-md, etc.)
             )}
@@ -89,12 +87,12 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(
           </span>
         )}
 
-        <div className="leading-14.5px h-14.5px text-12px text-warn-light-500 dark:text-warn-dark-500 flex flex-row items-center">
+        <div className="text-critical-ink flex min-h-[18px] flex-row items-center text-xs">
           <span>{error ? error : " "}</span>
         </div>
 
         {success && (
-          <div className="text-md mt-1 flex flex-row items-center text-green-500">
+          <div className="text-good-ink mt-1 flex flex-row items-center text-sm">
             <CheckCircleIcon className="h-4 w-4" />
             <span className="ml-1">{success}</span>
           </div>

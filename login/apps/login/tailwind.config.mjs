@@ -51,8 +51,40 @@ export default {
         "12px": "12px",
         "14px": "14px",
       },
+      borderRadius: {
+        // Controls 10px, panels 16px, as in the app; the sign-in card 28px.
+        md: "10px",
+        lg: "16px",
+        card: "28px",
+      },
+      fontFamily: {
+        sans: ["var(--font-geist)", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "sans-serif"],
+      },
       colors: {
         gray: colors.zinc,
+        // RuaLens tokens (src/styles/globals.scss).
+        bg: "var(--bg)",
+        surface: "var(--surface)",
+        "surface-2": "var(--surface-2)",
+        line: "var(--border)",
+        "line-strong": "var(--border-strong)",
+        ink: "var(--ink)",
+        "ink-2": "var(--ink-2)",
+        "ink-3": "var(--ink-3)",
+        accent: "var(--accent)",
+        "accent-ink": "var(--accent-ink)",
+        good: "var(--good)",
+        "good-soft": "var(--good-soft)",
+        "good-ink": "var(--good-ink)",
+        warning: "var(--warning)",
+        "warning-soft": "var(--warning-soft)",
+        "warning-ink": "var(--warning-ink)",
+        critical: "var(--critical)",
+        "critical-soft": "var(--critical-soft)",
+        "critical-ink": "var(--critical-ink)",
+        "series-1": "var(--series-1)",
+        "series-2": "var(--series-2)",
+        "series-3": "var(--series-3)",
         // Dynamic theme colors
         ...themeColors,
         // State colors
@@ -99,29 +131,29 @@ export default {
           },
         },
         divider: {
-          dark: "rgba(135,149,161,.2)",
-          light: "rgba(135,149,161,.2)",
+          dark: "var(--border)",
+          light: "var(--border)",
         },
         input: {
           light: {
-            label: "#000000c7",
-            background: "#00000004",
-            border: "#1a191954",
-            hoverborder: "1a1b1b",
+            label: "var(--ink-2)",
+            background: "var(--surface)",
+            border: "var(--border-strong)",
+            hoverborder: "var(--ink-3)",
           },
           dark: {
-            label: "#ffffffc7",
-            background: "#00000020",
-            border: "#f9f7f775",
-            hoverborder: "#e0e0e0",
+            label: "var(--ink-2)",
+            background: "var(--surface)",
+            border: "var(--border-strong)",
+            hoverborder: "var(--ink-3)",
           },
         },
         button: {
           light: {
-            border: "#0000001f",
+            border: "var(--border-strong)",
           },
           dark: {
-            border: "#ffffff1f",
+            border: "var(--border-strong)",
           },
         },
       },

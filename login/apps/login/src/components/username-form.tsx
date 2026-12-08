@@ -116,7 +116,7 @@ export function UsernameForm({
           />
           {allowRegister && (
             <button
-              className="hover:text-primary-light-500 dark:hover:text-primary-dark-500 text-sm transition-all"
+              className="text-ink decoration-line-strong cursor-pointer text-[13px] font-medium underline underline-offset-2 transition-colors hover:decoration-current"
               onClick={() => {
                 const registerParams = new URLSearchParams();
                 if (organization) {

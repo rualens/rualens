@@ -123,7 +123,7 @@ export function PasswordForm({ loginSettings, loginName, organization, defaultOr
           />
           {!loginSettings?.hidePasswordReset && (
             <button
-              className="hover:text-primary-light-500 dark:hover:text-primary-dark-500 text-sm transition-all"
+              className="text-ink decoration-line-strong cursor-pointer text-[13px] font-medium underline underline-offset-2 transition-colors hover:decoration-current"
               onClick={() => resetPasswordAndContinue()}
               type="button"
               disabled={loading}

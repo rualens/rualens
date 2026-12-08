@@ -1,8 +1,10 @@
 import "@/styles/globals.scss";
+import "@fontsource-variable/geist";
 
-import { BackgroundWrapper } from "@/components/background-wrapper";
 import { LanguageProvider } from "@/components/language-provider";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { RuaLensBrandPanel } from "@/components/rualens-brand-panel";
+import { RuaLensShell } from "@/components/rualens-shell";
 import { Skeleton } from "@/components/skeleton";
 import { ThemeProvider } from "@/components/theme-provider";
 import ThemeSwitch from "@/components/theme-switch";
@@ -12,18 +14,22 @@ import { getAllowedLanguages } from "@/lib/zitadel";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { Lato } from "next/font/google";
 import { headers } from "next/headers";
 import React, { Suspense } from "react";
 
-const lato = Lato({
-  weight: ["400", "700", "900"],
-  subsets: ["latin"],
-});
-
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("common");
-  return { title: t("title") };
+  const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+  return {
+    title: t("title"),
+    icons: {
+      icon: [
+        { url: `${base}/favicon/favicon.svg`, type: "image/svg+xml" },
+        { url: `${base}/favicon/favicon.ico`, sizes: "32x32" },
+      ],
+      apple: `${base}/favicon/apple-touch-icon.png`,
+    },
+  };
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -43,39 +49,32 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   }
 
   return (
-    <html className={`${lato.className}`} suppressHydrationWarning>
+    <html suppressHydrationWarning>
       <head />
       <body>
         <ThemeProvider>
           <Tooltip.Provider>
             <Suspense
               fallback={
-                <BackgroundWrapper
-                  className={`bg-background-light-600 dark:bg-background-dark-600 relative flex min-h-screen flex-col justify-center`}
-                >
-                  <div className="relative mx-auto w-full max-w-[440px] py-8">
-                    <Skeleton>
-                      <div className="h-40"></div>
-                    </Skeleton>
-                    <div className="flex flex-row items-center justify-end space-x-4 py-4">
-                      <ThemeSwitch />
-                    </div>
-                  </div>
-                </BackgroundWrapper>
+                <RuaLensShell>
+                  <Skeleton>
+                    <div className="h-40"></div>
+                  </Skeleton>
+                </RuaLensShell>
               }
             >
               <LanguageProvider>
-                <BackgroundWrapper
-                  className={`bg-background-light-600 dark:bg-background-dark-600 relative flex min-h-screen flex-col justify-center`}
-                >
-                  <div className="relative mx-auto w-full max-w-[1100px] py-8">
-                    <div>{children}</div>
-                    <div className="mx-auto flex max-w-[440px] flex-row items-center justify-end space-x-4 px-4 py-4 md:max-w-full md:px-8">
+                <RuaLensShell
+                  aside={<RuaLensBrandPanel />}
+                  footer={
+                    <>
                       <LanguageSwitcher languages={languages} />
                       <ThemeSwitch />
-                    </div>
-                  </div>
-                </BackgroundWrapper>
+                    </>
+                  }
+                >
+                  {children}
+                </RuaLensShell>
               </LanguageProvider>
             </Suspense>
           </Tooltip.Provider>
