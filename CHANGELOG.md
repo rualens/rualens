@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- The alert evaluation of an organization deleted after it was queued no longer fails and retries until it shows among the failed tasks of the Status tab.
+
 ## [0.8.0] - 2026-12-08
 
 ### Added

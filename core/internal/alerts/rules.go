@@ -79,7 +79,7 @@ func (r *Registry) Get(typ string) (Evaluator, bool) {
 
 // EnsureRules creates the default rule of every alert type the organization
 // has no rule for yet: new organizations, and existing ones when a release
-// adds an alert type.
+// adds an alert type. An organization that no longer exists gets no rules.
 func (r *Registry) EnsureRules(ctx context.Context, db DB, orgID uuid.UUID) error {
 	if len(r.evaluators) == 0 {
 		return nil
@@ -92,6 +92,7 @@ func (r *Registry) EnsureRules(ctx context.Context, db DB, orgID uuid.UUID) erro
 	_, err := db.Exec(ctx, `
 		INSERT INTO alert_rules (org_id, type, params)
 		SELECT $1, t, p::jsonb FROM unnest($2::text[], $3::text[]) AS x (t, p)
+		WHERE EXISTS (SELECT 1 FROM organizations WHERE id = $1)
 		ON CONFLICT DO NOTHING`, orgID, types, params)
 	return err
 }

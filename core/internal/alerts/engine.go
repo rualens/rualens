@@ -74,7 +74,8 @@ func NewEngine(db *pgxpool.Pool, registry *Registry, notifier Notifier, publicUR
 // in an earlier run.
 //
 // A failing evaluator leaves its alerts untouched; the other rules still run
-// and the errors are returned together.
+// and the errors are returned together. An organization deleted after its
+// evaluation was queued has no rules, so there is nothing to do.
 func (e *Engine) Evaluate(ctx context.Context, orgID uuid.UUID) error {
 	if err := e.registry.EnsureRules(ctx, e.db, orgID); err != nil {
 		return err

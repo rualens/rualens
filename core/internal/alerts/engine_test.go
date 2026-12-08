@@ -363,6 +363,15 @@ func TestEngineConcurrentRuns(t *testing.T) {
 	}
 }
 
+func TestEngineDeletedOrganization(t *testing.T) {
+	pool := testDB(t)
+	engine := NewEngine(pool, NewRegistry(&fakeEvaluator{}), &fakeNotifier{}, "https://dmarc.example.com",
+		func() string { return "en" })
+	if err := engine.Evaluate(context.Background(), uuid.New()); err != nil {
+		t.Errorf("Evaluate of a deleted organization = %v, want nil", err)
+	}
+}
+
 func TestRules(t *testing.T) {
 	pool := testDB(t)
 	ctx := context.Background()
