@@ -1,0 +1,26 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Only for transitive dependencies whose parent pins a vulnerable version and
+# has no fixed release yet; name the pinning parent so the entry can go once it
+# is updated.
+overrides:
+  # tsup (via @zitadel/client) allows esbuild ^0.27 only
+  "esbuild@>=0.27.3 <0.28.1": "^0.28.1"
+  # @opentelemetry/sdk-node 0.218 and auto-instrumentations-node 0.76 pin older versions
+  "@opentelemetry/core@<2.8.0": "^2.8.0"
+  "@opentelemetry/propagator-jaeger@<2.9.0": "^2.9.0"
+
+# Dependencies whose install scripts may run; the others ship prebuilt
+# binaries or only need their scripts for features the login does not use.
+allowBuilds:
+  "@bufbuild/buf": true
+  esbuild: true
+  "@parcel/watcher": false
+  "@swc/core": false
+  "@vercel/git-hooks": false
+  cpu-features: false
+  grpc-tools: false
+  protobufjs: false
+  ssh2: false

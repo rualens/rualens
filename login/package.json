@@ -1,0 +1,16 @@
+{
+  "name": "rualens-login",
+  "private": true,
+  "packageManager": "pnpm@12.18.0",
+  "scripts": {
+    "proto": "./scripts/fetch-proto.sh",
+    "generate": "pnpm run proto && pnpm --filter @zitadel/proto generate && pnpm --filter @zitadel/client build",
+    "build": "pnpm --filter @zitadel/login build",
+    "dev": "pnpm --filter @zitadel/login dev",
+    "lint": "pnpm --filter @zitadel/login lint-check-next && pnpm --filter @zitadel/login lint-check-prettier",
+    "test": "pnpm --filter @zitadel/login test-unit"
+  },
+  "devDependencies": {
+    "@bufbuild/buf": "^1.69.0"
+  }
+}

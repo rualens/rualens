@@ -1,0 +1,8 @@
+node_modules
+**/node_modules
+**/.next
+proto
+packages/zitadel-proto/cjs
+packages/zitadel-proto/es
+packages/zitadel-proto/types
+packages/zitadel-client/dist
