@@ -5,6 +5,7 @@ import {
   Inbox,
   LayoutDashboard,
   LockKeyhole,
+  Network,
   ScrollText,
   Send,
   ServerCog,
@@ -50,6 +51,7 @@ export const nav: NavItem[] = [
   { to: 'domains', label: msg('nav.domains'), icon: Globe, group: 'inventory' },
   { to: 'senders', filtered: true, label: msg('nav.senders'), icon: Send, group: 'inventory' },
   { to: 'sources', label: msg('nav.sources'), icon: Inbox, group: 'setup' },
+  { to: 'dns', label: msg('nav.dnsProviders'), icon: Network, group: 'setup' },
   { to: 'settings', label: msg('nav.settings'), icon: Settings, group: 'setup' },
   { to: 'instance', label: msg('nav.instance'), icon: ServerCog, group: 'setup', instanceAdmin: true },
 ]

@@ -225,6 +225,61 @@ export interface Domain {
   daily: DomainDay[]
   /** The sources that receive the domain's reports; empty when none does. */
   sources: SourceLink[]
+  /** The DNS provider connection serving the domain's zone; null when none does. */
+  dns: DomainDNS | null
+}
+
+export interface DomainDNS {
+  connection_id: string
+  connection_name: string
+  kind: string
+  /** The zone holding the domain's records. */
+  zone: string
+}
+
+export type DNSProviderGroup = 'cloud' | 'managed' | 'hosting' | 'registrar' | 'self_hosted'
+
+/** A DNS provider RuaLens can connect to, with the fields of its credentials. */
+export interface DNSProvider {
+  id: string
+  name: string
+  group: DNSProviderGroup
+  fields: DNSProviderField[]
+  /** False for providers that cannot list the zones of an account, which are then given by hand. */
+  lists_zones: boolean
+}
+
+export interface DNSProviderField {
+  /** The name of the value in config or secret. */
+  key: string
+  label: string
+  type: 'text' | 'password' | 'textarea' | 'select'
+  /** Secret values go in secret and are never returned. */
+  secret: boolean
+  optional: boolean
+  options?: string[]
+  default?: string
+  placeholder?: string
+  /** Where to find the value, in English. */
+  help?: string
+}
+
+/** An account at a DNS provider, without its secrets. */
+export interface DNSConnection {
+  id: string
+  name: string
+  kind: string
+  /** The values of the fields that are not secret. */
+  config: Record<string, string>
+  /** The zones the account serves, lowercase, without the final dot. */
+  zones: string[]
+  manual_zones: boolean
+  checked_at: string | null
+  /** The error of the last check; empty when it succeeded. */
+  last_error: string
+  created_at: string
+  /** The organization's domains whose zone the connection serves. */
+  domains: { id: string; name: string; zone: string }[]
 }
 
 export interface DomainDay {

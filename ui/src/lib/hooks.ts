@@ -4,7 +4,7 @@ import { useParams, useSearchParams } from 'react-router'
 
 import { api, fetchConfig } from './api'
 import { defaultPeriod as fallbackPeriod, parsePeriod } from './filters'
-import type { Domain, Me, PublicConfig, Role } from './types'
+import type { DNSProvider, Domain, Me, PublicConfig, Role } from './types'
 
 export const ConfigContext = createContext<PublicConfig | null>(null)
 
@@ -81,6 +81,12 @@ export function useFilters() {
     reset,
     query: { from: period.from, to: period.to, domain_id: domainIds },
   }
+}
+
+/** useDNSProviders returns the DNS providers RuaLens can connect to, which change only with a release. */
+export function useDNSProviders() {
+  const { orgId, base } = useOrg()
+  return useQuery({ queryKey: ['dns-providers', orgId], queryFn: () => api.get<DNSProvider[]>(`${base}/dns-providers`), staleTime: Infinity })
 }
 
 export function useDomains() {

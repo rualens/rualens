@@ -9,6 +9,7 @@ import { useMe } from './lib/hooks'
 import { matchLanguage, setLanguage } from './lib/i18n'
 import AlertsPage from './pages/Alerts'
 import DashboardPage from './pages/Dashboard'
+import DNSProvidersPage from './pages/DNSProviders'
 import DomainDetailPage from './pages/DomainDetail'
 import DomainsPage from './pages/Domains'
 import ForensicPage from './pages/Forensic'
@@ -68,6 +69,7 @@ export default function App() {
           <Route path="domains/:domainId" element={<DomainDetailPage />} />
           <Route path="senders" element={<SendersPage />} />
           <Route path="sources" element={<SourcesPage />} />
+          <Route path="dns" element={<DNSProvidersPage />} />
           <Route path="upload" element={<Navigate to="../reports?import=1" relative="path" replace />} />
           <Route path="settings/audit-log" element={<AuditLogRedirect />} />
           <Route path="settings/:section?" element={<SettingsPage />} />
