@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CircleCheck, Wand2 } from 'lucide-react'
+import { CircleCheck, TriangleAlert, Wand2 } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
@@ -38,6 +38,7 @@ export function DNSFixProvider({ domainId, children }: { domainId: string; child
  */
 export function ApplyFix({ name, old, value }: { name: string; old: string; value: string }) {
   const { t } = useTranslation()
+  const { base } = useOrg()
   const ctx = useDNSFix()
   const [open, setOpen] = useState(false)
   const target = ctx && connectionFor(ctx.connections, name)
@@ -61,7 +62,41 @@ export function ApplyFix({ name, old, value }: { name: string; old: string; valu
           value={value}
           connection={target.conn.name}
           zone={target.zone}
+          submit={() => api.post<AppliedFix>(`${base}/domains/${ctx.domainId}/dns/apply`, { name, old, new: value })}
           onDone={() => ctx.markApplied(key)}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </>
+  )
+}
+
+/**
+ * ApplyStep offers to publish the DMARC record of the next rollout step through the DNS provider serving it. A step
+ * that is not ready yet needs a second confirmation.
+ */
+export function ApplyStep({ name, old, value, blockers }: { name: string; old: string; value: string; blockers: number }) {
+  const { t } = useTranslation()
+  const { base } = useOrg()
+  const ctx = useDNSFix()
+  const [open, setOpen] = useState(false)
+  const target = ctx && connectionFor(ctx.connections, name)
+  if (!ctx || !target) return null
+  return (
+    <>
+      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
+        <Wand2 className="size-4" aria-hidden /> {t('dnsFix.apply')}
+      </Button>
+      {open && (
+        <ApplyDialog
+          name={name}
+          old={old}
+          value={value}
+          connection={target.conn.name}
+          zone={target.zone}
+          blockers={blockers}
+          submit={(force) => api.post<AppliedFix>(`${base}/domains/${ctx.domainId}/rollout/apply`, { record: value, force })}
+          onDone={() => {}}
           onClose={() => setOpen(false)}
         />
       )}
@@ -75,6 +110,8 @@ function ApplyDialog({
   value,
   connection,
   zone,
+  blockers = 0,
+  submit,
   onDone,
   onClose,
 }: {
@@ -83,20 +120,23 @@ function ApplyDialog({
   value: string
   connection: string
   zone: string
+  /** The reasons the change is not advised yet; a second confirmation is needed when there are any. */
+  blockers?: number
+  submit: (force: boolean) => Promise<AppliedFix>
   onDone: () => void
   onClose: () => void
 }) {
   const { t } = useTranslation()
-  const { orgId, base } = useOrg()
+  const { orgId } = useOrg()
   const ctx = useDNSFix()!
   const qc = useQueryClient()
+  const [force, setForce] = useState(false)
   const apply = useMutation({
-    mutationFn: () => api.post<AppliedFix>(`${base}/domains/${ctx.domainId}/dns/apply`, { name, old, new: value }),
+    mutationFn: () => submit(force),
     onSuccess: (r) => {
       toast.success(t('dnsFix.done', { connection: r.connection_name }))
       onDone()
-      void qc.invalidateQueries({ queryKey: ['dns', orgId, ctx.domainId] })
-      void qc.invalidateQueries({ queryKey: ['spf', orgId, ctx.domainId] })
+      for (const key of ['dns', 'spf', 'rollout', 'dns-history']) void qc.invalidateQueries({ queryKey: [key, orgId, ctx.domainId] })
       onClose()
     },
   })
@@ -112,7 +152,7 @@ function ApplyDialog({
           <Button variant="ghost" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" loading={apply.isPending} onClick={() => apply.mutate()}>
+          <Button variant="primary" loading={apply.isPending} disabled={blockers > 0 && !force} onClick={() => apply.mutate()}>
             {t('dnsFix.confirm')}
           </Button>
         </>
@@ -136,6 +176,18 @@ function ApplyDialog({
             <span className="break-all whitespace-pre-wrap">{value}</span>
           </div>
         </div>
+        {blockers > 0 && (
+          <div className="space-y-2 rounded-md bg-warning-soft p-3 text-sm text-warning-ink">
+            <p className="flex items-start gap-2">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+              {t('dnsFix.notReady', { count: blockers })}
+            </p>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />
+              {t('dnsFix.applyAnyway')}
+            </label>
+          </div>
+        )}
         <p className="text-xs text-ink-2">{t('dnsFix.others')}</p>
         <p className="text-xs text-ink-2">{t('dnsFix.propagation')}</p>
         {apply.error && <ErrorBox error={apply.error} />}

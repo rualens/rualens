@@ -11,6 +11,7 @@ import { useOrg } from '../lib/hooks'
 import i18n from '../lib/i18n'
 import type { RolloutStatus, RolloutStep } from '../lib/types'
 import { SuggestedRecord } from './CopyButton'
+import { ApplyStep } from './DNSFix'
 import { Badge, Card, CardHeader, ErrorBox, Spinner } from './ui'
 
 /** stepLabel names a rollout step; inline, it is the form used within a sentence. */
@@ -79,6 +80,8 @@ function RolloutBody({ st, domainId, liveRecords }: { st: RolloutStatus; domainI
   const { t } = useTranslation()
   const { orgId } = useOrg()
   const published = !!st.next_record && liveRecords?.length === 1 && liveRecords[0] === st.next_record.value
+  // The record the next step replaces: the only one published, as the rollout last saw it.
+  const current = st.records.length === 1 ? st.records[0] : ''
   return (
     <div className="space-y-5 p-4">
       <ol className="grid sm:grid-cols-5" aria-label={t('rollout.steps')}>
@@ -196,7 +199,12 @@ function RolloutBody({ st, domainId, liveRecords }: { st: RolloutStatus; domainI
           {!st.ready && st.step >= 0 && (
             <p className="text-xs text-ink-3">{t('rollout.publishWhenResolved')}</p>
           )}
-          <SuggestedRecord type={st.next_record.type} name={st.next_record.name} value={st.next_record.value} />
+          <SuggestedRecord
+            type={st.next_record.type}
+            name={st.next_record.name}
+            value={st.next_record.value}
+            actions={!published && <ApplyStep name={st.next_record.name} old={current} value={st.next_record.value} blockers={st.ready ? 0 : st.blockers.length} />}
+          />
           {published && (
             <p className="flex items-start gap-2 text-sm text-ink-2">
               <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-good" aria-hidden />
@@ -206,7 +214,12 @@ function RolloutBody({ st, domainId, liveRecords }: { st: RolloutStatus; domainI
         </section>
       )}
       {!st.next && st.next_record && (
-        <SuggestedRecord type={st.next_record.type} name={st.next_record.name} value={st.next_record.value} />
+        <SuggestedRecord
+          type={st.next_record.type}
+          name={st.next_record.name}
+          value={st.next_record.value}
+          actions={<ApplyStep name={st.next_record.name} old={current} value={st.next_record.value} blockers={0} />}
+        />
       )}
     </div>
   )
