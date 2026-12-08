@@ -54,11 +54,46 @@ The simplest loop runs the dependencies and Zitadel in Docker, and the core and 
 
    Open <http://localhost:5173>. Add `http://localhost:5173/auth/callback` as a redirect URI of the "RuaLens Web" application in the Zitadel console, or set `RUALENS_PUBLIC_URL=http://localhost:5173` and re-run `go run ./cmd/rualens bootstrap-zitadel` with `RUALENS_ZITADEL_PAT_FILE` pointing to a copy of the token.
 
+6. To work on the sign-in pages, run the login on the host as well. It needs the token of Zitadel's login client,
+   which the stack keeps in its bootstrap volume:
+
+   ```sh
+   cd login && pnpm install && pnpm generate
+   docker compose -f ../deploy/compose.yml exec zitadel-login cat /zitadel/bootstrap/login-client.pat
+   ```
+
+   Create `login/apps/login/.env.local`:
+
+   ```sh
+   ZITADEL_API_URL=http://127.0.0.1:8080
+   ZITADEL_SERVICE_USER_TOKEN=...               # the token above
+   ZITADEL_SESSION_COOKIE_SECRET=...            # LOGIN_SESSION_COOKIE_SECRET from .env
+   CUSTOM_REQUEST_HEADERS=Host:auth.localhost,X-Forwarded-Proto:http
+   ```
+
+   Run `PORT=3100 pnpm dev` in `login/apps/login`, and make the stack's `zitadel-login` forward to it with a
+   `deploy/compose.override.yml`:
+
+   ```yaml
+   services:
+     zitadel-login:
+       image: alpine/socat
+       entrypoint: [socat]
+       command: tcp-listen:3000,fork,reuseaddr tcp:host.docker.internal:3100
+       healthcheck:
+         test: [CMD, "true"]
+       extra_hosts: ["host.docker.internal:host-gateway"]
+   ```
+
+   Sign in from the app as usual. [`login/README.md`](../login/README.md) explains the fork and how to update it to a
+   new Zitadel release.
+
 ## Tests and checks
 
 ```sh
 cd core && make lint test
 cd ui && pnpm lint && pnpm i18n:check && pnpm build
+cd login && pnpm lint && pnpm test && pnpm build
 ```
 
 UI text lives in translation catalogs; see [translations.md](translations.md).
@@ -86,5 +121,6 @@ ui/
   src/pages/            one file per screen
   src/components/       shared UI
   src/lib/              API client, hooks, types, formatting
+login/                  sign-in pages, a fork of Zitadel's login (MIT)
 deploy/                 Docker Compose stack
 ```

@@ -72,4 +72,5 @@ and how to run it from source. To report a vulnerability, follow [SECURITY.md](S
 
 RuaLens is licensed under the [AGPL-3.0](LICENSE). Its OpenAPI specification
 ([`openapi.yaml`](core/internal/api/openapi.yaml)) is licensed under [MIT-0](LICENSE-OPENAPI), so you can generate
-API clients and integrations from it freely.
+API clients and integrations from it freely. The sign-in pages in [`login/`](login), a fork of Zitadel's login, are
+licensed under the [MIT License](login/LICENSE) like the code they come from.

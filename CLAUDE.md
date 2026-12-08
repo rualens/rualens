@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-RuaLens is a self-hosted DMARC report analyzer (AGPL-3.0, open source with a planned SaaS edition). Monorepo: `core/` (Go engine and API), `ui/` (React SPA), `deploy/` (Docker Compose stack). Everything in the repo — code, comments, docs, commit messages — is written in English.
+RuaLens is a self-hosted DMARC report analyzer (AGPL-3.0, open source with a planned SaaS edition). Monorepo: `core/` (Go engine and API), `ui/` (React SPA), `login/` (sign-in pages, a fork of Zitadel's login), `deploy/` (Docker Compose stack). Everything in the repo — code, comments, docs, commit messages — is written in English.
 
 ## Commands
 
@@ -26,6 +26,8 @@ pnpm dev          # Vite on :5173, proxies /api to $RUALENS_API_URL or localhost
 pnpm lint         # oxlint
 pnpm build        # tsc -b && vite build
 ```
+
+Login (run in `login/`, same Node and pnpm): `pnpm install`, `pnpm generate` (fetches Zitadel's API definitions for `ZITADEL_VERSION` and builds the client libraries), `pnpm dev`, `pnpm lint`, `pnpm test`, `pnpm build`.
 
 Full stack (run in `deploy/`): `./setup.sh` once to generate `.env`, then `docker compose up -d --build`. App on http://localhost:8080, Zitadel on http://auth.localhost:8080. See `docs/development.md` for running core/UI from source against the containerized dependencies.
 
@@ -73,6 +75,11 @@ Full stack (run in `deploy/`): `./setup.sh` once to generate `.env`, then `docke
 - Colors are CSS tokens in `index.css` (light/dark); chart colors come from `lib/chartTheme.ts`. Status colors are always paired with an icon.
 - oxlint enforces only-export-components, so non-component helpers belong in `lib/`.
 
+**Login** (`login/`):
+- A fork of Zitadel's login app (Next.js), MIT-licensed unlike the rest of the repository, built as `ghcr.io/rualens/login`. `login/ZITADEL_VERSION` names the Zitadel release it comes from; the `zitadel-api` image in `deploy/compose.yml` must match it.
+- RuaLens changes stay in a few places so upstream releases can be ported: tokens in `src/styles/globals.scss` and `tailwind.config.mjs`, `src/components/rualens-*.tsx`, the restyled shared components, `src/i18n/request.ts` and `locales/`. `login/README.md` describes the update procedure.
+- Colours and texts ignore Zitadel's branding settings; the label policy set by `bootstrap` only brands Zitadel's emails and console.
+
 **Deploy.**
 - Caddy (`deploy/Caddyfile`) serves two sites built from `RUALENS_PUBLIC_URL` and `AUTH_PUBLIC_URL`:
   - the app site routes `/api` to `api:8000` and everything else to `ui:8080`;
@@ -114,6 +121,6 @@ Issues are grouped into milestones that match the `ROADMAP.md` sections (v0.2, v
 
 ## Commits
 
-Small atomic commits in strict Conventional Commits format. Scopes are `core`, `ui` and `deploy`; docs and CI use the bare type (`docs: …`, `ci: …`). No `Co-Authored-By` or other AI attribution trailers. Commits are GPG signed.
+Small atomic commits in strict Conventional Commits format. Scopes are `core`, `ui`, `login` and `deploy`; docs and CI use the bare type (`docs: …`, `ci: …`). No `Co-Authored-By` or other AI attribution trailers. Commits are GPG signed.
 
 User-visible changes get a line under `## [Unreleased]` in `CHANGELOG.md`. `ROADMAP.md` holds only high-level milestones; individual tasks belong in GitHub issues.

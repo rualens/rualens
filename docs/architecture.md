@@ -6,6 +6,7 @@
 |---|---|---|
 | `core` | Go | API, background worker, scheduler, migrations, Zitadel bootstrap |
 | `web` | React, TypeScript, Vite | Single-page web UI |
+| `login` | Next.js | Sign-in pages, a fork of Zitadel's login restyled like the web UI |
 | PostgreSQL | 17 | All application data |
 | Valkey | Redis-compatible | Job queue ([asynq](https://github.com/hibiken/asynq)) |
 | Zitadel | OIDC provider | Users, login, MFA, SSO |
