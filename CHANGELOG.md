@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-08
+
 ### Added
 
 - Instance administrators manage the settings shared by every organization, in the new Instance page. The user whose verified email is `RUALENS_ADMIN_EMAIL` is always one, and can add others among the users who have signed in. Their changes are in the instance's own audit log.
@@ -217,7 +219,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Docker Compose stack with Caddy, PostgreSQL, Valkey and Zitadel.
 - Fixed top bar with organization breadcrumb switcher, search (Cmd/Ctrl+K) over pages, domains and reporters, and a user menu with theme (system, light, dark), language and sign out.
 
-[Unreleased]: https://github.com/rualens/rualens/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/rualens/rualens/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/rualens/rualens/releases/tag/v0.8.0
 [0.7.0]: https://github.com/rualens/rualens/releases/tag/v0.7.0
 [0.6.1]: https://github.com/rualens/rualens/releases/tag/v0.6.1
 [0.6.0]: https://github.com/rualens/rualens/releases/tag/v0.6.0
