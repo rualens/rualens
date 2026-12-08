@@ -41,6 +41,9 @@ type source struct {
 	Domains []links.Link `json:"domains"`
 	// ManualDomainIDs are the domains linked to the source by hand.
 	ManualDomainIDs []uuid.UUID `json:"manual_domain_ids"`
+	// MailboxAddress is the address of the mailbox the source reads, where
+	// reports are sent; empty when unknown.
+	MailboxAddress string `json:"mailbox_address"`
 }
 
 // defaultPollInterval is how often a new source is checked, in seconds,
@@ -51,13 +54,17 @@ const sourceColumns = `id, name, kind, config, secret IS NOT NULL, enabled, poll
 	next_poll_at, running_since IS NOT NULL, last_run_at, last_success_at, last_status, last_error, needs_reconnect, created_at,
 	account, (SELECT count(*) FROM aggregate_reports WHERE source_id = sources.id)
 		+ (SELECT count(*) FROM forensic_reports WHERE source_id = sources.id)
-		+ (SELECT count(*) FROM tls_reports WHERE source_id = sources.id)`
+		+ (SELECT count(*) FROM tls_reports WHERE source_id = sources.id),
+	mailbox_address`
 
 func scanSource(row pgx.Row) (source, error) {
 	var src source
 	err := row.Scan(&src.ID, &src.Name, &src.Kind, &src.Config, &src.HasSecret, &src.Enabled,
 		&src.PollIntervalSeconds, &src.NextPollAt, &src.Running, &src.LastRunAt, &src.LastSuccessAt, &src.LastStatus,
-		&src.LastError, &src.NeedsReconnect, &src.CreatedAt, &src.Account, &src.ReportsImported)
+		&src.LastError, &src.NeedsReconnect, &src.CreatedAt, &src.Account, &src.ReportsImported, &src.MailboxAddress)
+	if src.MailboxAddress == "" {
+		src.MailboxAddress = sources.ConfigAddress(src.Kind, src.Config)
+	}
 	return src, err
 }
 

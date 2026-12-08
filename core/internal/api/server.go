@@ -171,6 +171,7 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 
 				r.Get("/domains", s.handle(s.listDomains))
 				r.With(requireRole(roleAdmin)).Post("/domains", s.handle(s.createDomain))
+				r.With(requireRole(roleAdmin)).Post("/domains/bulk", s.handle(s.addDomainsBulk))
 				r.With(requireRole(roleAdmin)).Delete("/domains/{domainID}", s.handle(s.deleteDomain))
 				r.Get("/domains/{domainID}/dns", s.handle(s.checkDomainDNS))
 				r.Get("/domains/{domainID}/dns/history", s.handle(s.dnsHistory))

@@ -41,6 +41,7 @@ var auditActions = map[string]string{
 	"POST /api/v1/orgs/{orgID}/api-tokens":                                     "api_token.create",
 	"DELETE /api/v1/orgs/{orgID}/api-tokens/{tokenID}":                         "api_token.revoke",
 	"POST /api/v1/orgs/{orgID}/domains":                                        "domain.create",
+	"POST /api/v1/orgs/{orgID}/domains/bulk":                                   "domain.bulk_add",
 	"DELETE /api/v1/orgs/{orgID}/domains/{domainID}":                           "domain.delete",
 	"POST /api/v1/orgs/{orgID}/domains/{domainID}/dns/apply":                   "dns_record.apply",
 	"POST /api/v1/orgs/{orgID}/domains/{domainID}/rollout/apply":               "rollout.apply",

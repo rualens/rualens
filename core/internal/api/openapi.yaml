@@ -1268,6 +1268,55 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
 
+  /api/v1/orgs/{orgID}/domains/bulk:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    post:
+      operationId: addDomainsBulk
+      tags: [Domains]
+      summary: Add domains in bulk
+      description: |
+        Adds up to 1000 domains, each line validated on its own; the valid
+        ones are added together. With `rua`, each domain gets the DMARC
+        record to publish, `v=DMARC1; p=none; rua=mailto:<rua>`, and, when
+        the address is outside the domain's organizational domain, the
+        authorization record the destination must publish. With `publish`,
+        RuaLens creates or updates those records through the DNS provider
+        connections serving their zones: a DMARC record already published
+        keeps its policy and gets the address added to its `rua` tag.
+      x-rualens-min-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [domains]
+              additionalProperties: false
+              properties:
+                domains:
+                  type: array
+                  minItems: 1
+                  maxItems: 1000
+                  items: {type: string}
+                rua: {type: string, description: 'The address aggregate reports go to, with or without mailto:.'}
+                publish: {type: boolean, default: false, description: Publish the records through the DNS provider connections; needs rua.}
+      responses:
+        '200':
+          description: The outcome of each line; no domain was added.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BulkDomainsResult'}
+        '201':
+          description: The outcome of each line; at least one domain was added.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BulkDomainsResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
   /api/v1/orgs/{orgID}/domains/{domainID}:
     parameters:
       - $ref: '#/components/parameters/OrgID'
@@ -3300,6 +3349,56 @@ components:
           maxItems: 1000
           items: {type: string}
 
+    BulkDomainsResult:
+      type: object
+      required: [summary, results]
+      properties:
+        summary:
+          type: object
+          required: [added, exists, duplicate, invalid, published, failed]
+          properties:
+            added: {type: integer}
+            exists: {type: integer}
+            duplicate: {type: integer}
+            invalid: {type: integer}
+            published: {type: integer, description: Records created or updated through a DNS provider.}
+            failed: {type: integer, description: Records a DNS provider failed to change.}
+        results:
+          type: array
+          items:
+            type: object
+            required: [line, input, name, status, domain_id, dmarc, authorization]
+            properties:
+              line: {type: integer, description: 'The index of the domain in the request, from 0.'}
+              input: {type: string}
+              name: {type: string, description: The domain name as stored.}
+              status: {type: string, enum: [added, exists, duplicate, invalid]}
+              error: {type: string}
+              domain_id: {type: [string, 'null'], format: uuid}
+              dmarc:
+                description: The DMARC record with the rua address; null without rua or for invalid lines.
+                oneOf:
+                  - $ref: '#/components/schemas/BulkRecord'
+                  - type: 'null'
+              authorization:
+                description: The authorization record of an external report destination; null when none is needed.
+                oneOf:
+                  - $ref: '#/components/schemas/BulkRecord'
+                  - type: 'null'
+
+    BulkRecord:
+      type: object
+      required: [name, record, status]
+      properties:
+        name: {type: string}
+        record: {type: string}
+        status:
+          type: string
+          enum: [manual, created, updated, unchanged, failed]
+          description: '`manual`: publish the record by hand, as no connection serves its zone or publish was not set.'
+        connection: {type: string, description: The DNS provider connection the record was published through.}
+        error: {type: string}
+
     DomainDay:
       type: object
       required: [day, messages, compliant]
@@ -3743,7 +3842,7 @@ components:
       type: object
       required: [id, name, kind, config, has_secret, enabled, poll_interval_seconds, next_poll_at, running,
         last_run_at, last_success_at, last_status, last_error, needs_reconnect, created_at, account,
-        reports_imported, domains, manual_domain_ids]
+        reports_imported, domains, manual_domain_ids, mailbox_address]
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
@@ -3775,6 +3874,7 @@ components:
           type: array
           description: The domains linked by hand.
           items: {type: string, format: uuid}
+        mailbox_address: {type: string, description: 'The address of the mailbox the source reads, where reports are sent; empty when unknown.'}
 
     SourceCreate:
       type: object
