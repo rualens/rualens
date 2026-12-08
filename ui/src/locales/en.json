@@ -870,6 +870,29 @@
       "problems": "{count, plural, one {One problem needs attention} other {# problems need attention}}",
       "warnings": "{count, plural, one {One warning} other {# warnings}}"
     },
+    "console": {
+      "adminOnly": "Only you see this button: you are the administrator of Zitadel, set with RUALENS_ADMIN_EMAIL.",
+      "avoid": {
+        "admin": "Your own account: with another email you are no longer an instance administrator of RuaLens, and deleting it can leave Zitadel without an administrator.",
+        "domain": "The instance’s domains: Zitadel then answers “Instance not found”.",
+        "loginClient": "The “Login client” service user and its token: without them, nobody can sign in.",
+        "managed": "The sign-in providers, actions and branding RuaLens sets up: RuaLens overwrites changes to them.",
+        "project": "The RuaLens project and its application: RuaLens recreates them at the next start, and users must sign in again."
+      },
+      "avoidTitle": "What must not be touched",
+      "confirm": "Open the console",
+      "description": "Create accounts, unlock users and reset their passwords or MFA in the console of the bundled Zitadel.",
+      "open": "Open the Zitadel console",
+      "safe": {
+        "passwords": "Reset a user’s password or MFA, and end their sessions.",
+        "policies": "Change the password, lockout and MFA policies, for example to require MFA for everyone.",
+        "users": "Create, lock, unlock and delete user accounts, for example when sign-up is closed."
+      },
+      "safeTitle": "What you can do there",
+      "title": "Accounts in Zitadel",
+      "warning": "The console gives full control over sign-in to RuaLens. A wrong change can stop RuaLens from working, for you and for every user. Open it only if you know what you are doing, or if RuaLens support has asked you to.",
+      "warningTitle": "Before you open the Zitadel console"
+    },
     "description": "Settings shared by every organization of this RuaLens instance",
     "general": {
       "admins": "Instance administrators only",

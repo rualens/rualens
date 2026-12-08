@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Zitadel's own emails, such as email verification and password reset, and its console use the RuaLens colours and symbol, without "Powered by ZITADEL": `bootstrap` sets and activates the instance label policy, once per version of the branding.
 - The sign-in, sign-up, password reset and MFA pages are the RuaLens login (`ghcr.io/rualens/rualens-login`), a fork of Zitadel's login restyled like the app, in light and dark mode and in every language Zitadel offers. Authenticator apps list new one-time passwords under "RuaLens".
 - Instance administrators choose who can sign up on the login page, in Instance > General: anyone (as before), only invited email addresses and members of mapped identity provider groups, or nobody, when accounts are created in the Zitadel console. Zitadel asks RuaLens before it creates an account, so the choice also covers the first sign-in with Google, Microsoft or another provider. `RUALENS_REGISTRATION` sets it from the environment.
+- The administrator of the bundled Zitadel, the `RUALENS_ADMIN_EMAIL` user, can open the Zitadel console from Instance > General, to create accounts and reset passwords or MFA. A warning first lists what can be changed there safely and what must not be touched.
 
 ### Changed
 

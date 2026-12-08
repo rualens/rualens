@@ -870,6 +870,29 @@
       "problems": "{count, plural, one {Un problema da risolvere} other {# problemi da risolvere}}",
       "warnings": "{count, plural, one {Un avviso} other {# avvisi}}"
     },
+    "console": {
+      "adminOnly": "Solo tu vedi questo pulsante: sei l’amministratore di Zitadel, impostato con RUALENS_ADMIN_EMAIL.",
+      "avoid": {
+        "admin": "Il tuo account: con un’altra email non sei più amministratore dell’istanza di RuaLens, ed eliminarlo può lasciare Zitadel senza amministratori.",
+        "domain": "I domini dell’istanza: Zitadel risponde poi “Instance not found”.",
+        "loginClient": "L’utente di servizio “Login client” e il suo token: senza, nessuno può accedere.",
+        "managed": "I provider di accesso, le action e lo stile che RuaLens configura: RuaLens sovrascrive le modifiche.",
+        "project": "Il progetto RuaLens e la sua applicazione: RuaLens li ricrea al riavvio successivo e gli utenti devono accedere di nuovo."
+      },
+      "avoidTitle": "Cosa non devi toccare",
+      "confirm": "Apri la console",
+      "description": "Crea account, sblocca utenti e reimposta password o MFA dalla console dello Zitadel incluso.",
+      "open": "Apri la console di Zitadel",
+      "safe": {
+        "passwords": "Reimpostare la password o l’MFA di un utente e chiuderne le sessioni.",
+        "policies": "Cambiare le regole su password, blocco e MFA, ad esempio per richiedere l’MFA a tutti.",
+        "users": "Creare, bloccare, sbloccare ed eliminare account, ad esempio quando la registrazione è chiusa."
+      },
+      "safeTitle": "Cosa puoi fare",
+      "title": "Account in Zitadel",
+      "warning": "La console dà il controllo completo sull’accesso a RuaLens. Una modifica sbagliata può compromettere il funzionamento di RuaLens, per te e per tutti gli utenti. Aprila solo se sai cosa stai facendo o se te l’ha indicato il supporto di RuaLens.",
+      "warningTitle": "Prima di aprire la console di Zitadel"
+    },
     "description": "Impostazioni comuni a tutte le organizzazioni di questa istanza di RuaLens",
     "general": {
       "admins": "Solo gli amministratori dell'istanza",

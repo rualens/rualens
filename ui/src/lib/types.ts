@@ -61,6 +61,8 @@ export interface Me {
   org_creation: boolean
   /** The user administers the instance. */
   instance_admin: boolean
+  /** The console of the bundled Zitadel, for its administrator only. */
+  zitadel_console_url?: string
 }
 
 /** GET /instance/admins */

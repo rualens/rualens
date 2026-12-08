@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { languages, msg, type MessageKey } from '../../lib/i18n'
 import { Field, Input, Select } from '../ui'
 import { SettingsCard } from './SettingsCard'
+import { ZitadelConsole } from './ZitadelConsole'
 
 const retentionFields: { name: string; label: MessageKey; help: MessageKey }[] = [
   { name: 'aggregate_days', label: msg('retention.kind.aggregate'), help: msg('retention.help.aggregate') },
@@ -63,6 +64,7 @@ export function General() {
           </div>
         )}
       </SettingsCard>
+      <ZitadelConsole />
       <SettingsCard
         group="language"
         title={t('instance.general.language')}
