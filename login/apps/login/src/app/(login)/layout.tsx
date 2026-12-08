@@ -21,7 +21,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("common");
   const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
   return {
-    title: t("title"),
+    // Every page title ends with the product name, like the tabs of the app.
+    title: { default: t("title"), template: "%s · RuaLens" },
     icons: {
       icon: [
         { url: `${base}/favicon/favicon.svg`, type: "image/svg+xml" },

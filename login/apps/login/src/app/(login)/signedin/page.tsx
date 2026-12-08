@@ -14,7 +14,8 @@ import Link from "next/link";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("signedin");
-  return { title: t("title", { user: "" }) };
+  // "Welcome {user}!" without the user reads "Welcome !": use the description instead, as a title.
+  return { title: t("description").replace(/\.$/, "") };
 }
 
 export default async function Page(props: { searchParams: Promise<any> }) {
