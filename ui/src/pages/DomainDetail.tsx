@@ -10,6 +10,7 @@ import {
   Inbox,
   LayoutDashboard,
   Minus,
+  Network,
   Plus,
   RefreshCw,
   ScrollText,
@@ -23,6 +24,7 @@ import { useTranslation } from 'react-i18next'
 import { BIMICard, DKIMCard, MTASTSCard, RecordValue } from '../components/DNSCards'
 import { DataTable } from '../components/DataTable'
 import { Filters } from '../components/Filters'
+import { DNSFixProvider } from '../components/DNSFix'
 import { Findings } from '../components/Findings'
 import { PolicyTag } from '../components/PolicyTag'
 import { RatesPanel, TextLink } from '../components/RatesPanel'
@@ -86,7 +88,9 @@ export default function DomainDetailPage() {
   const d = domains.data.find((x) => x.id === domainId)
 
   return d ? (
-    <DomainView domain={d} />
+    <DNSFixProvider domainId={d.id}>
+      <DomainView domain={d} />
+    </DNSFixProvider>
   ) : (
     <Card>
       <EmptyState
@@ -524,12 +528,24 @@ function FindingsCard({ dns, spf }: { dns?: DNSCheck; spf?: SPFAnalysis }) {
 
 function DNSTab({ domain: d, data }: { domain: Domain; data: DomainQueries }) {
   const { t } = useTranslation()
+  const { orgId } = useOrg()
   const dns = data.dns
   if (dns.isPending) return <Spinner label={t('domain.lookingUp')} />
   if (dns.error) return <ErrorBox error={dns.error} />
   const c = dns.data
   return (
     <div className="space-y-4">
+      {d.dns && (
+        <p className="flex items-center gap-2 text-sm text-ink-2">
+          <Network className="size-4 shrink-0" aria-hidden />
+          <span>
+            {t('domain.managedBy', { connection: d.dns.connection_name, zone: d.dns.zone })}{' '}
+            <Link to={`/o/${orgId}/dns`} className="underline decoration-line-strong underline-offset-2 hover:decoration-current">
+              {t('domain.manageConnection')}
+            </Link>
+          </span>
+        </p>
+      )}
       <DMARCRecord check={c.dmarc} name={`_dmarc.${c.domain}`} />
       <SPFCard domainId={d.id} record={<RecordSection name={c.domain} rec={c.spf} />} />
       <DKIMCard domainId={d.id} domain={c.domain} keys={c.dkim} />

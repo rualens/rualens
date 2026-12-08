@@ -6,6 +6,7 @@ import { severityTone } from '../lib/format'
 import { msg } from '../lib/i18n'
 import type { DNSFinding } from '../lib/types'
 import { SuggestedRecord } from './CopyButton'
+import { ApplyFix } from './DNSFix'
 import { Badge } from './ui'
 
 const severityLabel = {
@@ -21,7 +22,12 @@ const severityLabel = {
 export function Findings({ findings, name, className }: { findings: DNSFinding[]; name?: string; className?: string }) {
   const { t } = useTranslation()
   if (findings.length === 0) return null
-  const fixes = [...new Set(findings.flatMap((f) => (f.fix ? [f.fix] : [])))]
+  // One suggestion per change: findings fixed by the same record share it.
+  const fixes = [
+    ...new Map(
+      findings.flatMap((f) => (f.fix ? [[`${f.fix_name ?? name}\n${f.fix_old ?? ''}\n${f.fix}`, f] as const] : [])),
+    ).values(),
+  ]
   return (
     <div className={clsx('space-y-2', className)}>
       <ul className="space-y-1.5">
@@ -32,8 +38,13 @@ export function Findings({ findings, name, className }: { findings: DNSFinding[]
           </li>
         ))}
       </ul>
-      {fixes.map((fix) => (
-        <SuggestedRecord key={fix} name={name} value={fix} />
+      {fixes.map((f) => (
+        <SuggestedRecord
+          key={`${f.fix_name}\n${f.fix_old}\n${f.fix}`}
+          name={f.fix_name ?? name}
+          value={f.fix!}
+          actions={f.fix_name && <ApplyFix name={f.fix_name} old={f.fix_old ?? ''} value={f.fix!} />}
+        />
       ))}
     </div>
   )

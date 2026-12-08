@@ -409,6 +409,19 @@
     "unknownType": "Unknown type",
     "warningCount": "{count, plural, one {# warning} other {# warnings}}"
   },
+  "dnsFix": {
+    "added": "Added",
+    "apply": "Apply",
+    "applied": "Applied",
+    "confirm": "Apply the change",
+    "description": "RuaLens changes this record through {connection}, in the zone {zone}.",
+    "done": "Change applied through {connection}",
+    "newRecord": "New record",
+    "others": "Other TXT records at this name are left as they are.",
+    "propagation": "DNS resolvers may keep returning the old record until its TTL expires, so the checks can show it for a while.",
+    "removed": "Removed",
+    "title": "Apply the suggested record"
+  },
   "dnsPage": {
     "add": "Connect provider",
     "added": "{count, plural, one {Connected; # zone found} other {Connected; # zones found}}",
@@ -479,6 +492,8 @@
     "linkSource": "Add to an existing source",
     "linkTitle": "Link {domain} to a source",
     "lookingUp": "Looking up records…",
+    "manageConnection": "DNS providers",
+    "managedBy": "The records of this domain are in the zone {zone}, connected through {connection}.",
     "markersHelp": "Dashed vertical lines mark DNS changes.",
     "neverReported": "no report yet",
     "noChecks": "No checks yet",

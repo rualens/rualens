@@ -409,6 +409,19 @@
     "unknownType": "Tipo sconosciuto",
     "warningCount": "{count, plural, one {# avviso} other {# avvisi}}"
   },
+  "dnsFix": {
+    "added": "Aggiunto",
+    "apply": "Applica",
+    "applied": "Applicato",
+    "confirm": "Applica la modifica",
+    "description": "RuaLens modifica questo record tramite {connection}, nella zona {zone}.",
+    "done": "Modifica applicata tramite {connection}",
+    "newRecord": "Nuovo record",
+    "others": "Gli altri record TXT con questo nome restano come sono.",
+    "propagation": "I resolver DNS possono restituire il vecchio record finché non scade il suo TTL, quindi i controlli possono mostrarlo ancora per un po'.",
+    "removed": "Rimosso",
+    "title": "Applica il record suggerito"
+  },
   "dnsPage": {
     "add": "Collega provider",
     "added": "{count, plural, one {Collegato; trovata # zona} other {Collegato; trovate # zone}}",
@@ -479,6 +492,8 @@
     "linkSource": "Aggiungi a una sorgente esistente",
     "linkTitle": "Collega {domain} a una sorgente",
     "lookingUp": "Lettura dei record…",
+    "manageConnection": "Provider DNS",
+    "managedBy": "I record di questo dominio sono nella zona {zone}, collegata tramite {connection}.",
     "markersHelp": "Le linee verticali tratteggiate indicano le modifiche DNS.",
     "neverReported": "ancora nessun report",
     "noChecks": "Ancora nessun controllo",

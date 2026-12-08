@@ -1,5 +1,5 @@
 import { Check, Copy } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from './ui'
@@ -26,8 +26,8 @@ export function CopyButton({ text, label }: { text: string; label?: string }) {
   )
 }
 
-/** SuggestedRecord shows a DNS record to publish with a copy button. */
-export function SuggestedRecord({ name, value, type = 'TXT' }: { name?: string; value: string; type?: string }) {
+/** SuggestedRecord shows a DNS record to publish with a copy button, and the actions given. */
+export function SuggestedRecord({ name, value, type = 'TXT', actions }: { name?: string; value: string; type?: string; actions?: ReactNode }) {
   const { t } = useTranslation()
   return (
     <div className="rounded-md border border-line bg-surface-2">
@@ -36,7 +36,10 @@ export function SuggestedRecord({ name, value, type = 'TXT' }: { name?: string; 
           {t('copy.suggestedRecord')}
           {name && ` · ${type} ${name}`}
         </span>
-        <CopyButton text={value} />
+        <span className="flex shrink-0 items-center">
+          {actions}
+          <CopyButton text={value} />
+        </span>
       </div>
       <pre className="overflow-x-auto p-2 font-mono text-xs break-all whitespace-pre-wrap">{value}</pre>
     </div>

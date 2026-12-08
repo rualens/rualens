@@ -317,6 +317,20 @@ export interface DNSFinding {
   term?: string
   // The corrected record, when the fix is mechanical.
   fix?: string
+  /** The full name of the record the fix changes. */
+  fix_name?: string
+  /** The record the fix replaces; absent when it adds one. */
+  fix_old?: string
+}
+
+/** A suggested fix applied at a DNS provider. */
+export interface AppliedFix {
+  name: string
+  old: string
+  new: string
+  connection_id: string
+  connection_name: string
+  zone: string
 }
 
 // An SPF record and the records it includes, from /spf.
