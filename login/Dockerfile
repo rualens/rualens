@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 
-# The build clones the API definitions of the pinned Zitadel release, so it needs git and network access.
-FROM --platform=$BUILDPLATFORM node:24-alpine AS build
+# The build clones the API definitions of the pinned Zitadel release, so it needs git and network access. It runs on
+# the target platform: the server bundles native modules (sharp).
+FROM node:24-alpine AS build
 RUN apk add --no-cache git && npm install -g pnpm@12.18.0
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
