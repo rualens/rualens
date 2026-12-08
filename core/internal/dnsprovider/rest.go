@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -370,4 +371,20 @@ func absName(zone, rel string) string {
 		return rel
 	}
 	return rel + "." + zone
+}
+
+// rawInto decodes one JSON value into several targets, the nil ones
+// skipped.
+type rawInto []any
+
+func (r *rawInto) UnmarshalJSON(b []byte) error {
+	for _, v := range *r {
+		if v == nil || reflect.ValueOf(v).IsNil() {
+			continue
+		}
+		if err := json.Unmarshal(b, v); err != nil {
+			return err
+		}
+	}
+	return nil
 }

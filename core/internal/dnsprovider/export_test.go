@@ -22,6 +22,8 @@ var endpoints = map[string]*string{
 	"dreamhost":        &dreamhostURL,
 	"leaseweb":         &leasewebURL,
 	"hostinger":        &hostingerURL,
+	"porkbun":          &porkbunURL,
+	"domeneshop":       &domeneshopURL,
 }
 
 // SetURL replaces a base URL of a provider and returns a function restoring

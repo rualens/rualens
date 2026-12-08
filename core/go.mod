@@ -24,17 +24,26 @@ require (
 	github.com/libdns/dnsimple v0.5.0
 	github.com/libdns/dnsmadeeasy v1.2.1
 	github.com/libdns/easydns v1.1.1
+	github.com/libdns/gandi v1.2.1
 	github.com/libdns/gcore v0.0.0-20250427050847-9964da923833
+	github.com/libdns/godaddy v1.1.0
 	github.com/libdns/huaweicloud v1.0.1
 	github.com/libdns/infomaniak v0.2.0
+	github.com/libdns/inwx v0.3.1
 	github.com/libdns/ionos v1.3.0
 	github.com/libdns/libdns v1.1.1
+	github.com/libdns/loopia v1.0.1
 	github.com/libdns/luadns v0.2.0
+	github.com/libdns/mythicbeasts v1.0.6
+	github.com/libdns/namecheap v1.0.0
+	github.com/libdns/namedotcom v0.9.0
+	github.com/libdns/namesilo v1.1.1
 	github.com/libdns/netcup v1.0.0
 	github.com/libdns/oraclecloud v1.1.2
 	github.com/libdns/ovh v1.1.0
 	github.com/libdns/route53 v1.6.3
 	github.com/libdns/scaleway v0.3.1
+	github.com/libdns/spaceship v1.0.0
 	github.com/libdns/tencentcloud v1.4.3
 	github.com/libdns/transip v1.1.2
 	github.com/libdns/vercel v0.1.0
@@ -65,6 +74,7 @@ require (
 	github.com/aws/smithy-go v1.29.0 // indirect
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
 	github.com/basgys/goxml2json v1.1.1-0.20231018121955-e66ee54ceaad // indirect
+	github.com/boombuler/barcode v1.0.2 // indirect
 	github.com/buger/jsonparser v1.6.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/dgryski/go-rendezvous v0.0.0-20200823014737-9f7001d12a5f // indirect
@@ -82,6 +92,7 @@ require (
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
 	github.com/john-k/dnsmadeeasy v1.1.0 // indirect
+	github.com/kolo/xmlrpc v0.0.0-20201022064351-38db28db192b // indirect
 	github.com/luadns/luadns-go v0.3.0 // indirect
 	github.com/mfridman/interpolate v0.0.2 // indirect
 	github.com/oracle/oci-go-sdk/v65 v65.109.2 // indirect
@@ -91,6 +102,7 @@ require (
 	github.com/pb33f/jsonpath v0.8.5 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.2 // indirect
 	github.com/pbergman/provider v1.1.1 // indirect
+	github.com/pquerna/otp v1.5.0 // indirect
 	github.com/redis/go-redis/v9 v9.14.1 // indirect
 	github.com/robfig/cron/v3 v3.0.1 // indirect
 	github.com/scaleway/scaleway-sdk-go v1.0.0-beta.36 // indirect
