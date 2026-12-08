@@ -78,6 +78,8 @@ tags:
     description: Servers sending mail as the organization's domains, and the approved ones.
   - name: Sources
     description: Mailboxes reports are fetched from.
+  - name: DNS providers
+    description: Accounts at DNS providers through which RuaLens changes the records of the organization's domains.
   - name: Alerts
     description: Notification channels, alert rules and alerts.
   - name: Reports
@@ -1424,6 +1426,128 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
 
+  /api/v1/orgs/{orgID}/dns-providers:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: listDNSProviders
+      tags: [DNS providers]
+      summary: List the DNS providers
+      description: The providers RuaLens can connect to, by name, with the fields of their credentials.
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The providers.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/DNSProvider'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/dns-connections:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: listDNSConnections
+      tags: [DNS providers]
+      summary: List DNS provider connections
+      x-rualens-min-role: viewer
+      responses:
+        '200':
+          description: The connections, oldest first, without their secrets.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/DNSConnection'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      operationId: createDNSConnection
+      tags: [DNS providers]
+      summary: Connect a DNS provider account
+      description: |
+        Connects with the credentials and lists the zones of the account, or
+        reads each zone given for providers that cannot list them. Nothing
+        is saved when that fails.
+      x-rualens-min-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DNSConnectionCreate'}
+      responses:
+        '201':
+          description: The connection.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DNSConnection'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/dns-connections/{connectionID}:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/DNSConnectionID'
+    patch:
+      operationId: updateDNSConnection
+      tags: [DNS providers]
+      summary: Update a DNS provider connection
+      description: Connects again with the resulting credentials before saving, like a new connection.
+      x-rualens-min-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DNSConnectionUpdate'}
+      responses:
+        '200':
+          description: The connection.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DNSConnection'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      operationId: deleteDNSConnection
+      tags: [DNS providers]
+      summary: Remove a DNS provider connection
+      description: Removes the credentials from RuaLens; nothing changes at the provider.
+      x-rualens-min-role: admin
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /api/v1/orgs/{orgID}/dns-connections/{connectionID}/check:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/DNSConnectionID'
+    post:
+      operationId: checkDNSConnection
+      tags: [DNS providers]
+      summary: Check a DNS provider connection
+      description: |
+        Connects with the stored credentials and refreshes the zones. A
+        failure is recorded in `last_error`, and the zones are kept.
+      x-rualens-min-role: admin
+      responses:
+        '200':
+          description: The connection after the check.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DNSConnection'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
   /api/v1/orgs/{orgID}/senders:
     parameters:
       - $ref: '#/components/parameters/OrgID'
@@ -2323,6 +2447,11 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    DNSConnectionID:
+      name: connectionID
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     SourceID:
       name: sourceID
       in: path
@@ -2913,7 +3042,7 @@ components:
 
     Domain:
       type: object
-      required: [id, name, created_at, messages_30d, compliant_30d, last_report_at, policy, dns_checked_at, daily, sources]
+      required: [id, name, created_at, messages_30d, compliant_30d, last_report_at, policy, dns_checked_at, daily, sources, dns]
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
@@ -2935,6 +3064,124 @@ components:
           type: array
           description: The sources that receive the domain's reports.
           items: {$ref: '#/components/schemas/SourceLink'}
+        dns:
+          description: The DNS provider connection serving the domain's zone; null when none does.
+          oneOf:
+            - $ref: '#/components/schemas/DomainDNS'
+            - type: 'null'
+
+    DomainDNS:
+      type: object
+      required: [connection_id, connection_name, kind, zone]
+      properties:
+        connection_id: {type: string, format: uuid}
+        connection_name: {type: string}
+        kind: {type: string, description: The provider, e.g. cloudflare.}
+        zone: {type: string, description: The zone holding the domain's records.}
+
+    DNSProvider:
+      type: object
+      required: [id, name, group, fields, lists_zones]
+      properties:
+        id: {type: string, examples: [cloudflare]}
+        name: {type: string}
+        group: {type: string, enum: [cloud, managed, hosting, registrar, self_hosted]}
+        fields:
+          type: array
+          items: {$ref: '#/components/schemas/DNSProviderField'}
+        lists_zones:
+          type: boolean
+          description: False for providers that cannot list the zones of an account, which are then given by hand.
+
+    DNSProviderField:
+      type: object
+      required: [key, label, type, secret, optional]
+      properties:
+        key: {type: string, description: The name of the value in `config` or `secret`.}
+        label: {type: string}
+        type: {type: string, enum: [text, password, textarea, select]}
+        secret: {type: boolean, description: Secret values go in `secret` and are never returned.}
+        optional: {type: boolean}
+        options:
+          type: array
+          description: The values of a select field.
+          items: {type: string}
+        default: {type: string, description: The value used when an optional field is left empty.}
+        placeholder: {type: string}
+        help: {type: string}
+
+    DNSConnection:
+      type: object
+      required: [id, name, kind, config, zones, manual_zones, checked_at, last_error, created_at, domains]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        kind: {type: string}
+        config:
+          type: object
+          description: The values of the fields that are not secret.
+          additionalProperties: {type: string}
+        zones:
+          type: array
+          description: The zones the account serves, lowercase, without the final dot.
+          items: {type: string}
+        manual_zones: {type: boolean, description: The zones were given by hand.}
+        checked_at: {$ref: '#/components/schemas/NullableDateTime'}
+        last_error: {type: string, description: The error of the last check; empty when it succeeded.}
+        created_at: {$ref: '#/components/schemas/DateTime'}
+        domains:
+          type: array
+          description: The organization's domains whose zone the connection serves.
+          items:
+            type: object
+            required: [id, name, zone]
+            properties:
+              id: {type: string, format: uuid}
+              name: {type: string}
+              zone: {type: string}
+
+    DNSConnectionCreate:
+      type: object
+      required: [kind, secret]
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100, description: Defaults to the provider's name.}
+        kind: {type: string}
+        config:
+          type: object
+          description: The values of the fields that are not secret.
+          additionalProperties: {type: string}
+        secret:
+          type: object
+          description: The values of the secret fields.
+          additionalProperties: {type: string}
+        zones:
+          type: array
+          description: The zones, for providers that cannot list them.
+          maxItems: 1000
+          items: {type: string}
+
+    DNSConnectionUpdate:
+      type: object
+      additionalProperties: false
+      description: Fields left out keep their value.
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        kind: {type: string, description: Must be the connection's provider if set.}
+        config:
+          type: object
+          description: Replaces the values of the fields that are not secret.
+          additionalProperties: {type: string}
+        secret:
+          type: object
+          description: Secret values to replace; the others are kept.
+          additionalProperties: {type: string}
+        zones:
+          type: array
+          description: Replaces the zones, for providers that cannot list them.
+          minItems: 1
+          maxItems: 1000
+          items: {type: string}
 
     DomainDay:
       type: object

@@ -39,6 +39,8 @@ type domain struct {
 	Daily []dayCounts `json:"daily"`
 	// Sources are the sources that receive the domain's reports, and why.
 	Sources []links.Link `json:"sources"`
+	// DNS is the DNS provider connection serving the domain's zone, if any.
+	DNS *domainDNS `json:"dns"`
 }
 
 // dayCounts are a domain's messages on one day.
@@ -106,13 +108,22 @@ func (s *Server) listDomains(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	names := make([]string, len(domains))
 	for i := range domains {
+		names[i] = domains[i].Name
 		domains[i].Sources = []links.Link{}
 		for _, l := range all {
 			if l.DomainID == domains[i].ID {
 				domains[i].Sources = append(domains[i].Sources, l)
 			}
 		}
+	}
+	dns, err := s.domainConnections(ctx, orgFrom(ctx).ID, names)
+	if err != nil {
+		return err
+	}
+	for i := range domains {
+		domains[i].DNS = dns[domains[i].Name]
 	}
 	return writeJSON(w, http.StatusOK, domains)
 }
@@ -151,6 +162,11 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) error {
 	// A new domain has received no reports yet; a rua match shows on the
 	// next listing, once its DMARC record is checked.
 	d.Sources = []links.Link{}
+	dns, err := s.domainConnections(r.Context(), orgFrom(r.Context()).ID, []string{d.Name})
+	if err != nil {
+		return err
+	}
+	d.DNS = dns[d.Name]
 	return writeJSON(w, http.StatusCreated, d)
 }
 

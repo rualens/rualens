@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Organization admins connect the accounts of their DNS providers, starting with Cloudflare and Amazon Route 53, in the new DNS providers page. RuaLens checks the credentials by listing the zones of the account before saving them, encrypted, and shows which domains each connection serves; the domain list carries the connection of each domain.
+
 ### Fixed
 
 - The alert evaluation of an organization deleted after it was queued no longer fails and retries until it shows among the failed tasks of the Status tab.

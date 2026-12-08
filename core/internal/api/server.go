@@ -22,6 +22,7 @@ import (
 	"github.com/rualens/rualens/core/internal/config"
 	"github.com/rualens/rualens/core/internal/crypto"
 	"github.com/rualens/rualens/core/internal/dnscheck"
+	"github.com/rualens/rualens/core/internal/dnsprovider"
 	"github.com/rualens/rualens/core/internal/ingest"
 	"github.com/rualens/rualens/core/internal/instance"
 	"github.com/rualens/rualens/core/internal/jobs"
@@ -58,6 +59,8 @@ type Server struct {
 	// fetch retrieves documents domains publish, such as MTA-STS policies;
 	// tests replace it.
 	fetch *http.Client
+	// dnsClient sends the requests to DNS provider APIs.
+	dnsClient *http.Client
 }
 
 type emailQueue interface {
@@ -81,7 +84,7 @@ func New(cfg *config.Config, db *pgxpool.Pool, a *auth.Authenticator, box *crypt
 	}
 	s := &Server{cfg: cfg, db: db, auth: a, box: box, jobs: jc, ingestor: in, mailer: notify.NewMailerFrom(st.SMTPConfig),
 		renderer: notify.NewRendererFrom(cfg.PublicURL, st.LocaleFunc()), webhooks: wh, alerts: ar, sources: reg, settings: settings.New(db),
-		fetch: dnscheck.HTTPClient(), instance: st}
+		fetch: dnscheck.HTTPClient(), dnsClient: dnsprovider.HTTPClient(), instance: st}
 	if jc != nil {
 		s.emails, s.redactions, s.queues = jc, jc, jc
 	}
@@ -172,6 +175,13 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.Get("/domains/{domainID}/rollout", s.handle(s.domainRollout))
 				r.With(requireRole(roleAdmin)).Post("/domains/{domainID}/dkim-selectors", s.handle(s.addDKIMSelector))
 				r.With(requireRole(roleAdmin)).Delete("/domains/{domainID}/dkim-selectors/{selector}", s.handle(s.deleteDKIMSelector))
+
+				r.Get("/dns-providers", s.handle(s.listDNSProviders))
+				r.Get("/dns-connections", s.handle(s.listDNSConnections))
+				r.With(requireRole(roleAdmin)).Post("/dns-connections", s.handle(s.createDNSConnection))
+				r.With(requireRole(roleAdmin)).Patch("/dns-connections/{connectionID}", s.handle(s.updateDNSConnection))
+				r.With(requireRole(roleAdmin)).Delete("/dns-connections/{connectionID}", s.handle(s.deleteDNSConnection))
+				r.With(requireRole(roleAdmin)).Post("/dns-connections/{connectionID}/check", s.handle(s.checkDNSConnection))
 
 				r.Get("/senders", s.handle(s.listSenders))
 				r.Get("/senders/{senderKey}", s.handle(s.getSender))
