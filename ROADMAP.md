@@ -61,11 +61,11 @@ This is the high-level direction of RuaLens. Individual tasks and bugs are track
 
 ## v0.8 — Instance administration
 
-- [ ] Instance administrator role
-- [ ] Instance settings in the app (SMTP, mailbox connector apps, organization creation and defaults), with environment variables taking precedence
-- [ ] Version display and notification of new releases
-- [ ] System status page
-- [ ] Sign-in pages and Zitadel emails in the RuaLens style
+- [x] Instance administrator role
+- [x] Instance settings in the app (SMTP, mailbox connector apps, organization creation and defaults), with environment variables taking precedence
+- [x] Version display and notification of new releases
+- [x] System status page
+- [x] Sign-in pages and Zitadel emails in the RuaLens style
 
 ## v0.9 — DNS automation
 
