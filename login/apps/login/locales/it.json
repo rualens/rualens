@@ -1,7 +1,7 @@
 {
   "common": {
     "back": "Indietro",
-    "title": "Accedi con Zitadel"
+    "title": "Accedi a RuaLens"
   },
   "accounts": {
     "title": "Account",
@@ -28,7 +28,7 @@
     "register": "Registrati come nuovo utente",
     "submit": "Continua",
     "labels": {
-      "loginname": "Nome di accesso",
+      "loginname": "Email",
       "username": "Nome utente",
       "usernameOrPhoneNumber": "Nome utente o numero di telefono",
       "usernameOrEmail": "Nome utente o e-mail"
@@ -324,7 +324,7 @@
       "description": "Inserisci i tuoi dati per registrarti."
     },
     "title": "Registrati",
-    "description": "Crea il tuo account Zitadel.",
+    "description": "Crea il tuo account RuaLens.",
     "noMethodAvailableWarning": "Nessun metodo di autenticazione disponibile. Contatta l'amministratore di sistema per assistenza.",
     "selectMethod": "Seleziona il metodo con cui desideri autenticarti",
     "agreeTo": "Per registrarti devi accettare i termini e le condizioni",
@@ -452,7 +452,7 @@
     "request": {
       "title": "{appName} desidera connettersi:",
       "description": "{appName} avrà accesso a:",
-      "disclaimer": "Cliccando su Consenti, autorizzi {appName} e Zitadel a utilizzare le tue informazioni in conformità con i rispettivi termini di servizio e politiche sulla privacy. Puoi revocare questo accesso in qualsiasi momento.",
+      "disclaimer": "Cliccando su Consenti, autorizzi {appName} e RuaLens a utilizzare le tue informazioni in conformità con i rispettivi termini di servizio e politiche sulla privacy. Puoi revocare questo accesso in qualsiasi momento.",
       "submit": "Consenti",
       "deny": "Nega"
     },
@@ -472,5 +472,9 @@
     "tryagain": "Riprova",
     "couldNotContinueSession": "Impossibile continuare con la sessione - informazioni utente mancanti",
     "couldNotClearSession": "Impossibile terminare la sessione. Riprova."
+  },
+  "rualens": {
+    "headline": "Scopri chi invia email a nome del tuo dominio",
+    "tagline": "RuaLens legge i tuoi report DMARC e mostra quali mittenti superano i controlli, quali no e cosa correggere prima di applicare la tua policy."
   }
 }

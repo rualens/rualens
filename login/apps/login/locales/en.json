@@ -1,7 +1,7 @@
 {
   "common": {
     "back": "Back",
-    "title": "Login with Zitadel"
+    "title": "Sign in to RuaLens"
   },
   "accounts": {
     "title": "Accounts",
@@ -28,7 +28,7 @@
     "register": "Register new user",
     "submit": "Continue",
     "labels": {
-      "loginname": "Loginname",
+      "loginname": "Email",
       "username": "Username",
       "usernameOrPhoneNumber": "Username or phone number",
       "usernameOrEmail": "Username or email"
@@ -324,7 +324,7 @@
       "description": "Provide email, first and last name to register."
     },
     "title": "Register",
-    "description": "Create your Zitadel account.",
+    "description": "Create your RuaLens account.",
     "noMethodAvailableWarning": "No authentication method available. Please contact your administrator.",
     "selectMethod": "Select the method you would like to authenticate",
     "agreeTo": "To register you must agree to the terms and conditions",
@@ -452,7 +452,7 @@
     "request": {
       "title": "{appName} would like to connect",
       "description": "{appName} will have access to:",
-      "disclaimer": "By clicking Allow, you allow {appName} and Zitadel to use your information in accordance with their respective terms of service and privacy policies. You can revoke this access at any time.",
+      "disclaimer": "By clicking Allow, you allow {appName} and RuaLens to use your information in accordance with their respective terms of service and privacy policies. You can revoke this access at any time.",
       "usercode": "Code displayed on your device:",
       "submit": "Allow",
       "deny": "Deny"
@@ -473,5 +473,9 @@
     "tryagain": "Try Again",
     "couldNotContinueSession": "Could not continue with session - missing user information",
     "couldNotClearSession": "Could not end the session. Please try again."
+  },
+  "rualens": {
+    "headline": "See who sends email as your domain",
+    "tagline": "RuaLens reads your DMARC reports and shows which senders pass, which fail and what to fix before you enforce your policy."
   }
 }

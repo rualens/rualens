@@ -1,7 +1,7 @@
 {
   "common": {
     "back": "Atrás",
-    "title": "Iniciar sesión con Zitadel"
+    "title": "Inicia sesión en RuaLens"
   },
   "accounts": {
     "title": "Cuentas",
@@ -324,7 +324,7 @@
       "description": "No se proporcionaron datos suficientes para el registro."
     },
     "title": "Registrarse",
-    "description": "Crea tu cuenta Zitadel.",
+    "description": "Crea tu cuenta RuaLens.",
     "noMethodAvailableWarning": "No hay métodos de autenticación disponibles. Por favor, contacta a tu administrador.",
     "selectMethod": "Selecciona el método con el que deseas autenticarte",
     "agreeTo": "Para registrarte debes aceptar los términos y condiciones",
@@ -452,7 +452,7 @@
     "request": {
       "title": "{appName} desea conectarse:",
       "description": "{appName} tendrá acceso a:",
-      "disclaimer": "Al hacer clic en Permitir, autorizas a {appName} y a Zitadel a usar tu información de acuerdo con sus respectivos términos de servicio y políticas de privacidad. Puedes revocar este acceso en cualquier momento.",
+      "disclaimer": "Al hacer clic en Permitir, autorizas a {appName} y a RuaLens a usar tu información de acuerdo con sus respectivos términos de servicio y políticas de privacidad. Puedes revocar este acceso en cualquier momento.",
       "submit": "Permitir",
       "deny": "Denegar"
     },
@@ -472,5 +472,9 @@
     "tryagain": "Intentar de nuevo",
     "couldNotContinueSession": "No se pudo continuar con la sesión - falta información del usuario",
     "couldNotClearSession": "No se pudo cerrar la sesión. Inténtelo de nuevo."
+  },
+  "rualens": {
+    "headline": "Descubre quién envía correo en nombre de tu dominio",
+    "tagline": "RuaLens lee tus informes DMARC y muestra qué remitentes superan las comprobaciones, cuáles fallan y qué corregir antes de aplicar tu política."
   }
 }

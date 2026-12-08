@@ -83,8 +83,38 @@ export default getRequestConfig(async () => {
 
   const fallbackMessages = (await import(`../../locales/${fallback}.json`)).default;
 
-  return {
-    locale,
-    messages: deepmerge.all([fallbackMessages, localeMessages, customMessages]) as Record<string, string>,
-  };
+  const messages = deepmerge.all([fallbackMessages, localeMessages, customMessages]) as Record<string, any>;
+  // Zitadel's default texts name Zitadel; the ones RuaLens rewrites always come from its own files.
+  for (const path of RUALENS_TEXTS) {
+    const value = pick(localeMessages, path) ?? pick(fallbackMessages, path);
+    if (value !== undefined) {
+      put(messages, path, value);
+    }
+  }
+
+  return { locale, messages };
 });
+
+/** RUALENS_TEXTS are the messages RuaLens rewrites, which the texts customized in Zitadel do not override. */
+const RUALENS_TEXTS = [
+  "common.title",
+  "register.description",
+  "device.request.disclaimer",
+  "loginname.labels.loginname",
+  "rualens",
+];
+
+function pick(obj: Record<string, any>, path: string): unknown {
+  return path.split(".").reduce<any>((o, k) => (o == null ? undefined : o[k]), obj);
+}
+
+function put(obj: Record<string, any>, path: string, value: unknown) {
+  const keys = path.split(".");
+  const last = keys.pop()!;
+  let o = obj;
+  for (const k of keys) {
+    o[k] = typeof o[k] === "object" && o[k] !== null ? { ...o[k] } : {};
+    o = o[k];
+  }
+  o[last] = value;
+}
