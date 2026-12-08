@@ -29,6 +29,7 @@ x-core: &core
     RUALENS_OIDC_GROUPS_CLAIM: ${RUALENS_OIDC_GROUPS_CLAIM:-groups}
     RUALENS_IDP_GROUPS_CLAIM: ${RUALENS_IDP_GROUPS_CLAIM:-groups}
     RUALENS_ALLOW_ORG_CREATION: ${RUALENS_ALLOW_ORG_CREATION:-}
+    RUALENS_REGISTRATION: ${RUALENS_REGISTRATION:-}
     RUALENS_ADMIN_EMAIL: ${RUALENS_ADMIN_EMAIL:-}
     RUALENS_LOG_LEVEL: ${RUALENS_LOG_LEVEL:-info}
     RUALENS_UPDATE_CHECK: ${RUALENS_UPDATE_CHECK:-true}
@@ -253,6 +254,8 @@ services:
       ZITADEL_SERVICE_USER_TOKEN_FILE: /zitadel/bootstrap/login-client.pat
       ZITADEL_SESSION_COOKIE_SECRET: ${LOGIN_SESSION_COOKIE_SECRET}
       CUSTOM_REQUEST_HEADERS: Host:${ZITADEL_DOMAIN},X-Forwarded-Proto:${ZITADEL_PUBLIC_SCHEME:-http}
+      # Where the login reads who may sign up.
+      RUALENS_API_URL: http://api:8000
     volumes:
       - zitadel-bootstrap:/zitadel/bootstrap:ro
     healthcheck:
