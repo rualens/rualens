@@ -1,0 +1,76 @@
+name: Bug report
+description: Something in RuaLens does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a problem. Please do not report security vulnerabilities here: use [Report a vulnerability](https://github.com/rualens/rualens/security/advisories/new) instead.
+
+        Remove personal data from what you paste: replace real domains with `example.com` and real addresses with documentation ranges such as `192.0.2.0/24`.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown in the Status tab of the instance settings, or by `docker compose exec api rualens version`.
+      placeholder: v0.8.0
+    validations:
+      required: true
+  - type: dropdown
+    id: installation
+    attributes:
+      label: Installation
+      options:
+        - Docker Compose stack from deploy/
+        - Published images in another setup (Kubernetes, Podman, …)
+        - Built from source
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Area
+      description: Where the problem shows up, if you know.
+      options:
+        - Web app
+        - Sign-in pages
+        - Report ingestion (upload or mailbox)
+        - API
+        - Deployment or upgrade
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to …
+        2. Click …
+        3. See …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: Include screenshots if they help.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant output of `docker compose logs api worker scheduler`, or the browser console for problems in the web app.
+      render: text
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else
+      description: Browser, operating system, reverse proxy in front of the stack, or a sample report that triggers the problem (anonymized).
