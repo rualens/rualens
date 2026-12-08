@@ -40,6 +40,9 @@ type Config struct {
 	// WebhookAllowPrivate allows webhook deliveries to private, loopback and
 	// link-local addresses.
 	WebhookAllowPrivate bool
+	// DNSAllowPrivate allows DNS provider connections to private, loopback
+	// and link-local addresses, for DNS servers run in house.
+	DNSAllowPrivate bool
 
 	// GeoIP databases in MaxMind DB format (optional).
 	GeoIPCountryDB string
@@ -135,6 +138,7 @@ func Load() (*Config, error) {
 		AdminEmail:          strings.TrimSpace(os.Getenv("RUALENS_ADMIN_EMAIL")),
 		UpdateCheck:         envBool("RUALENS_UPDATE_CHECK", true),
 		WebhookAllowPrivate: envBool("RUALENS_WEBHOOK_ALLOW_PRIVATE", false),
+		DNSAllowPrivate:     envBool("RUALENS_DNS_ALLOW_PRIVATE", false),
 		GeoIPCountryDB:      os.Getenv("RUALENS_GEOIP_COUNTRY_DB"),
 		GeoIPASNDB:          os.Getenv("RUALENS_GEOIP_ASN_DB"),
 		WorkerConcurrency:   envInt("RUALENS_WORKER_CONCURRENCY", 10),

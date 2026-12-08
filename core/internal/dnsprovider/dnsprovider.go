@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/libdns/libdns"
+
+	"github.com/rualens/rualens/core/internal/safehttp"
 )
 
 // Provider reads and changes the records of the zones of one account.
@@ -66,6 +68,9 @@ type Field struct {
 	Placeholder string `json:"placeholder,omitempty"`
 	// Help says where to find the value, in English.
 	Help string `json:"help,omitempty"`
+	// Validate checks a value that is not empty, such as a region name
+	// that becomes part of a URL.
+	Validate func(string) error `json:"-"`
 }
 
 // Kind is a DNS provider RuaLens can connect to.
@@ -153,6 +158,11 @@ func (k Kind) Split(v Values, partial bool) (config, secret Values, err error) {
 		case !ok:
 			continue
 		}
+		if s != "" && f.Validate != nil {
+			if err := f.Validate(s); err != nil {
+				return nil, nil, fmt.Errorf("%s: %w", f.Label, err)
+			}
+		}
 		if f.Secret {
 			secret[f.Key] = s
 		} else {
@@ -170,13 +180,54 @@ func (k Kind) New(v Values, client *http.Client) (Provider, error) {
 			return nil, fmt.Errorf("%s is required", f.Label)
 		}
 	}
-	return k.Connect(v, client)
+	p, err := k.Connect(v, client)
+	if err != nil {
+		return nil, err
+	}
+	return timeoutProvider{p}, nil
 }
 
 // HTTPClient returns the client providers use: requests time out, as a
-// provider API that hangs must not hold a request or a task.
-func HTTPClient() *http.Client {
-	return &http.Client{Timeout: 30 * time.Second}
+// provider API that hangs must not hold a request or a task. Unless
+// allowPrivate is set, it refuses connections to private, loopback and
+// link-local addresses, as some providers connect to a URL the user gives.
+func HTTPClient(allowPrivate bool) *http.Client {
+	return &http.Client{Timeout: 30 * time.Second, Transport: safehttp.Transport(allowPrivate, 30*time.Second)}
+}
+
+// callTimeout bounds each call to a provider, whose client may not time out
+// on its own.
+const callTimeout = time.Minute
+
+// timeoutProvider bounds the calls to a provider with callTimeout.
+type timeoutProvider struct{ p Provider }
+
+func (t timeoutProvider) GetRecords(ctx context.Context, zone string) ([]libdns.Record, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	return t.p.GetRecords(ctx, zone)
+}
+
+func (t timeoutProvider) AppendRecords(ctx context.Context, zone string, recs []libdns.Record) ([]libdns.Record, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	return t.p.AppendRecords(ctx, zone, recs)
+}
+
+func (t timeoutProvider) DeleteRecords(ctx context.Context, zone string, recs []libdns.Record) ([]libdns.Record, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	return t.p.DeleteRecords(ctx, zone, recs)
+}
+
+func (t timeoutProvider) ListZones(ctx context.Context) ([]libdns.Zone, error) {
+	l, ok := t.p.(libdns.ZoneLister)
+	if !ok {
+		return nil, ErrNoZoneList
+	}
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	return l.ListZones(ctx)
 }
 
 // ErrNoZoneList is returned by Zones for providers that cannot list zones.

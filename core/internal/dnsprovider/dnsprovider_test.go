@@ -36,7 +36,7 @@ func TestContractLive(t *testing.T) {
 	if err := json.Unmarshal([]byte(os.Getenv("RUALENS_TEST_DNS_VALUES")), &v); err != nil {
 		t.Fatalf("RUALENS_TEST_DNS_VALUES: %v", err)
 	}
-	p, err := k.New(v, dnsprovider.HTTPClient())
+	p, err := k.New(v, dnsprovider.HTTPClient(true))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,11 +141,18 @@ func TestKinds(t *testing.T) {
 		v := dnsprovider.Values{}
 		for _, f := range k.Fields {
 			v[f.Key] = "x"
+			if f.Placeholder != "" {
+				v[f.Key] = f.Placeholder
+			}
 			if len(f.Options) > 0 {
 				v[f.Key] = f.Options[0]
 			}
 		}
-		if _, err := k.New(v, dnsprovider.HTTPClient()); err != nil {
+		// Kinds that validate their values are built by their own tests.
+		if _, _, err := k.Split(v, false); err != nil {
+			continue
+		}
+		if _, err := k.New(v, dnsprovider.HTTPClient(false)); err != nil {
 			t.Errorf("%s: New = %v", k.ID, err)
 		}
 	}

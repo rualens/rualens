@@ -87,7 +87,7 @@ func New(cfg *config.Config, db *pgxpool.Pool, a *auth.Authenticator, box *crypt
 	}
 	s := &Server{cfg: cfg, db: db, auth: a, box: box, jobs: jc, ingestor: in, mailer: notify.NewMailerFrom(st.SMTPConfig),
 		renderer: notify.NewRendererFrom(cfg.PublicURL, st.LocaleFunc()), webhooks: wh, alerts: ar, sources: reg, settings: settings.New(db),
-		fetch: dnscheck.HTTPClient(), dnsClient: dnsprovider.HTTPClient(), resolver: net.DefaultResolver, instance: st}
+		fetch: dnscheck.HTTPClient(), dnsClient: dnsprovider.HTTPClient(cfg.DNSAllowPrivate), resolver: net.DefaultResolver, instance: st}
 	if jc != nil {
 		s.emails, s.redactions, s.queues = jc, jc, jc
 	}
