@@ -16,11 +16,13 @@ require (
 	github.com/hibiken/asynq v0.26.0
 	github.com/jackc/pgx/v5 v5.12.0
 	github.com/libdns/alidns v1.0.7
+	github.com/libdns/bluecat v0.1.8
 	github.com/libdns/bunny v1.6.1
 	github.com/libdns/cloudflare v0.2.2
 	github.com/libdns/cloudns v1.2.0
 	github.com/libdns/desec v1.1.1
 	github.com/libdns/digitalocean v0.0.0-20250606071607-dfa7af5c2e31
+	github.com/libdns/directadmin v0.4.2
 	github.com/libdns/dnsimple v0.5.0
 	github.com/libdns/dnsmadeeasy v1.2.1
 	github.com/libdns/easydns v1.1.1
@@ -41,6 +43,7 @@ require (
 	github.com/libdns/netcup v1.0.0
 	github.com/libdns/oraclecloud v1.1.2
 	github.com/libdns/ovh v1.1.0
+	github.com/libdns/rfc2136 v1.0.1
 	github.com/libdns/route53 v1.6.3
 	github.com/libdns/scaleway v0.3.1
 	github.com/libdns/spaceship v1.0.0
@@ -52,6 +55,7 @@ require (
 	github.com/pb33f/libopenapi v0.43.2
 	github.com/pb33f/libopenapi-validator v0.16.5
 	github.com/pressly/goose/v3 v3.29.0
+	go.uber.org/zap v1.27.0
 	golang.org/x/net v0.62.0
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
@@ -95,6 +99,7 @@ require (
 	github.com/kolo/xmlrpc v0.0.0-20201022064351-38db28db192b // indirect
 	github.com/luadns/luadns-go v0.3.0 // indirect
 	github.com/mfridman/interpolate v0.0.2 // indirect
+	github.com/miekg/dns v1.1.64 // indirect
 	github.com/oracle/oci-go-sdk/v65 v65.109.2 // indirect
 	github.com/oschwald/maxminddb-golang v1.13.0 // indirect
 	github.com/ovh/go-ovh v1.7.0 // indirect
@@ -113,8 +118,10 @@ require (
 	github.com/youmark/pkcs8 v0.0.0-20240726163527-a2c0da244d78 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	golang.org/x/crypto v0.58.0 // indirect
+	golang.org/x/mod v0.42.0 // indirect
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/time v0.14.0 // indirect
+	golang.org/x/tools v0.52.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/ini.v1 v1.67.0 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect

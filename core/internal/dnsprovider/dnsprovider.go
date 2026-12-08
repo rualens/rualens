@@ -11,7 +11,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
@@ -192,7 +194,46 @@ func (k Kind) New(v Values, client *http.Client) (Provider, error) {
 // allowPrivate is set, it refuses connections to private, loopback and
 // link-local addresses, as some providers connect to a URL the user gives.
 func HTTPClient(allowPrivate bool) *http.Client {
-	return &http.Client{Timeout: 30 * time.Second, Transport: safehttp.Transport(allowPrivate, 30*time.Second)}
+	return &http.Client{Timeout: 30 * time.Second,
+		Transport: guardedTransport{safehttp.Transport(allowPrivate, 30*time.Second), allowPrivate}}
+}
+
+// guardedTransport is the transport of HTTPClient, which remembers whether
+// private addresses are allowed for providers that do not connect through
+// it, such as DNS servers updated over the DNS protocol.
+type guardedTransport struct {
+	http.RoundTripper
+	allowPrivate bool
+}
+
+// allowsPrivate reports whether a provider given client may connect to
+// private addresses: false for HTTPClient(false), true for other clients,
+// such as those of tests.
+func allowsPrivate(client *http.Client) bool {
+	t, ok := client.Transport.(guardedTransport)
+	return !ok || t.allowPrivate
+}
+
+// lookupHost resolves host names for checkHost; tests replace it.
+var lookupHost = net.DefaultResolver.LookupNetIP
+
+// checkHost resolves a host and returns its addresses, refusing private,
+// loopback and link-local ones unless allowPrivate is set.
+func checkHost(ctx context.Context, host string, allowPrivate bool) ([]netip.Addr, error) {
+	var addrs []netip.Addr
+	if a, err := netip.ParseAddr(host); err == nil {
+		addrs = []netip.Addr{a}
+	} else if addrs, err = lookupHost(ctx, "ip", host); err != nil {
+		return nil, err
+	}
+	if !allowPrivate {
+		for _, a := range addrs {
+			if !safehttp.IsPublic(a) {
+				return nil, fmt.Errorf("%w: %s", safehttp.ErrBlockedAddress, a)
+			}
+		}
+	}
+	return addrs, nil
 }
 
 // callTimeout bounds each call to a provider, whose client may not time out
