@@ -176,6 +176,10 @@
         "add": "Instance administrator added",
         "remove": "Instance administrator removed"
       },
+      "instance_setting": {
+        "reset": "Instance settings reset",
+        "update": "Instance settings changed"
+      },
       "invitation": {
         "create": "Invitation sent",
         "decline": "Invitation declined",
@@ -224,6 +228,7 @@
       "domain": "All domains",
       "group_mapping": "All group mappings",
       "instance_admin": "All instance administrators",
+      "instance_setting": "All instance settings",
       "invitation": "All invitations",
       "member": "All members",
       "org": "All organization actions",
@@ -235,7 +240,7 @@
     "clearFilters": "Clear filters",
     "empty": "No events yet",
     "emptyHelp": "Changes to domains, sources, members and settings will show here.",
-    "emptyHelpInstance": "Changes to the instance administrators will show here.",
+    "emptyHelpInstance": "Changes to the instance administrators and settings will show here.",
     "events": "{count, plural, one {# event} other {# events}}",
     "everyone": "Everyone",
     "files": "{count, plural, one {# file} other {# files}}",
@@ -249,6 +254,7 @@
       "domain": "Domains",
       "group_mapping": "Group mappings",
       "instance_admin": "Instance administrators",
+      "instance_setting": "Instance settings",
       "invitation": "Invitations",
       "member": "Members",
       "org": "Organization",

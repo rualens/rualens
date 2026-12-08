@@ -22,7 +22,19 @@ export const auditGroups: { type: string; actions: string[] }[] = [
 /** instanceAuditGroups are the target types and actions of the instance's audit log. */
 export const instanceAuditGroups: { type: string; actions: string[] }[] = [
   { type: 'instance_admin', actions: ['instance_admin.add', 'instance_admin.remove'] },
+  { type: 'instance_setting', actions: ['instance_setting.update', 'instance_setting.reset'] },
 ]
+
+/** instanceSections names the sections of the Instance page, the targets of instance_setting actions. */
+const instanceSections: Record<string, string> = {
+  smtp: 'instance.smtp.title',
+  organizations: 'instance.general.creation',
+  language: 'instance.general.language',
+  retention: 'instance.general.retention',
+  uploads: 'instance.general.uploads',
+  google: 'instance.apps.google',
+  microsoft: 'instance.apps.microsoft',
+}
 
 // Types and actions are snake_case, which the key types read as i18next contexts.
 const tr = i18n.t as (key: string, params?: Record<string, unknown>) => string
@@ -52,6 +64,7 @@ export function auditTarget(e: AuditEvent): string {
   }
   // Removals name what they removed outside the request.
   if (typeof e.details.email === 'string' && e.details.email) return e.details.email
+  if (e.action.startsWith('instance_setting.') && instanceSections[e.target_id]) return tr(instanceSections[e.target_id])
   if (e.action === 'report.upload' && Array.isArray(e.details.files)) {
     const n = e.details.files.length
     return n === 1 ? String((e.details.files[0] as { file?: string }).file ?? i18n.t('audit.oneFile')) : i18n.t('audit.files', { count: n })

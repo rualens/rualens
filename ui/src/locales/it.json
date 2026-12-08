@@ -176,6 +176,10 @@
         "add": "Amministratore dell’istanza aggiunto",
         "remove": "Amministratore dell’istanza rimosso"
       },
+      "instance_setting": {
+        "reset": "Impostazioni dell’istanza ripristinate",
+        "update": "Impostazioni dell’istanza modificate"
+      },
       "invitation": {
         "create": "Invito inviato",
         "decline": "Invito rifiutato",
@@ -224,6 +228,7 @@
       "domain": "Tutti i domini",
       "group_mapping": "Tutte le mappature di gruppo",
       "instance_admin": "Tutti gli amministratori dell’istanza",
+      "instance_setting": "Tutte le impostazioni dell’istanza",
       "invitation": "Tutti gli inviti",
       "member": "Tutti i membri",
       "org": "Tutte le azioni sull’organizzazione",
@@ -235,7 +240,7 @@
     "clearFilters": "Azzera filtri",
     "empty": "Ancora nessun evento",
     "emptyHelp": "Qui compariranno le modifiche a domini, sorgenti, membri e impostazioni.",
-    "emptyHelpInstance": "Qui compariranno le modifiche agli amministratori dell’istanza.",
+    "emptyHelpInstance": "Qui compariranno le modifiche agli amministratori e alle impostazioni dell’istanza.",
     "events": "{count, plural, one {# evento} other {# eventi}}",
     "everyone": "Tutti",
     "files": "{count, plural, one {# file} other {# file}}",
@@ -249,6 +254,7 @@
       "domain": "Domini",
       "group_mapping": "Mappature di gruppo",
       "instance_admin": "Amministratori dell’istanza",
+      "instance_setting": "Impostazioni dell’istanza",
       "invitation": "Inviti",
       "member": "Membri",
       "org": "Organizzazione",
