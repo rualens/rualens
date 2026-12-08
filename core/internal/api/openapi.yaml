@@ -2590,6 +2590,14 @@ components:
           items: {$ref: '#/components/schemas/PendingInvitation'}
         org_creation: {type: boolean, description: The user may create organizations.}
         instance_admin: {type: boolean, description: The user administers the instance.}
+        zitadel_console_url:
+          type: string
+          format: uri
+          description: |
+            The console of the bundled Zitadel. Only for the user whose
+            verified email is `RUALENS_ADMIN_EMAIL`, the administrator of
+            Zitadel, and only when RuaLens signs in through the bundled
+            Zitadel.
 
     InstanceAdmins:
       type: object

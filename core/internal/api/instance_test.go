@@ -18,6 +18,7 @@ import (
 	"github.com/rualens/rualens/core/internal/instance"
 	"github.com/rualens/rualens/core/internal/notify"
 	"github.com/rualens/rualens/core/internal/notify/notifytest"
+	"github.com/rualens/rualens/core/internal/settings"
 	"github.com/rualens/rualens/core/internal/sources"
 	"github.com/rualens/rualens/core/internal/version"
 )
@@ -453,5 +454,49 @@ func TestInstanceUpdate(t *testing.T) {
 	code, body = doAs(t, h, admin, adminEmail, http.MethodGet, path, ``)
 	if code != http.StatusOK || !strings.Contains(body, `"latest":null`) || !strings.Contains(body, `"check":false`) {
 		t.Errorf("checks off: %d %s", code, body)
+	}
+}
+
+// TestZitadelConsoleURL checks that only the administrator of the bundled
+// Zitadel gets the address of its console.
+func TestZitadelConsoleURL(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	st := settings.New(pool)
+	prev, err := st.Get(ctx, settings.KeyOIDCClientID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Set(ctx, settings.KeyOIDCClientID, "client-from-bootstrap"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Set(context.Background(), settings.KeyOIDCClientID, prev) })
+	suffix := uuid.NewString()[:8]
+	rootEmail, otherEmail := "root-"+suffix+"@example.com", "other-"+suffix+"@example.com"
+	root, other := testUser(t, pool, rootEmail), testUser(t, pool, otherEmail)
+	if _, err := pool.Exec(ctx, `INSERT INTO instance_admins (user_id) VALUES ($1)`, other); err != nil {
+		t.Fatal(err)
+	}
+	console := func(cfg *config.Config, id uuid.UUID, email string) string {
+		t.Helper()
+		var me struct {
+			Console string `json:"zitadel_console_url"`
+		}
+		code, body := doAs(t, testServer(t, pool, cfg), id, email, http.MethodGet, "/api/v1/me", ``)
+		if code != http.StatusOK || json.Unmarshal([]byte(body), &me) != nil {
+			t.Fatalf("me: %d %s", code, body)
+		}
+		return me.Console
+	}
+	bundled := &config.Config{AdminEmail: rootEmail, OIDC: config.OIDCConfig{Issuer: "https://auth.example.com/"}}
+	if got := console(bundled, root, rootEmail); got != "https://auth.example.com/ui/console" {
+		t.Errorf("administrator: %q", got)
+	}
+	if got := console(bundled, other, otherEmail); got != "" {
+		t.Errorf("other instance administrator: %q", got)
+	}
+	external := &config.Config{AdminEmail: rootEmail, OIDC: config.OIDCConfig{Issuer: "https://idp.example.com", ClientID: "rualens"}}
+	if got := console(external, root, rootEmail); got != "" {
+		t.Errorf("another OIDC provider: %q", got)
 	}
 }

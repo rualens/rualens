@@ -24,6 +24,7 @@ import (
 	"github.com/rualens/rualens/core/internal/instance"
 	"github.com/rualens/rualens/core/internal/locale"
 	"github.com/rualens/rualens/core/internal/membership"
+	"github.com/rualens/rualens/core/internal/settings"
 )
 
 type orgSummary struct {
@@ -132,13 +133,38 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return writeJSON(w, http.StatusOK, map[string]any{
+	body := map[string]any{
 		"user":           me,
 		"orgs":           orgs,
 		"invitations":    invitations,
 		"org_creation":   canCreate,
 		"instance_admin": instanceAdmin,
-	})
+	}
+	if s.cfg.AdminEmail != "" && u.EmailVerified && strings.EqualFold(u.Email, s.cfg.AdminEmail) {
+		console, err := s.zitadelConsoleURL(ctx)
+		if err != nil {
+			return err
+		}
+		if console != "" {
+			body["zitadel_console_url"] = console
+		}
+	}
+	return writeJSON(w, http.StatusOK, body)
+}
+
+// zitadelConsoleURL returns the address of the bundled Zitadel's console, or
+// an empty string when RuaLens signs in through another provider: with the
+// bundled Zitadel, the client ID comes from bootstrap, not from the
+// environment.
+func (s *Server) zitadelConsoleURL(ctx context.Context) (string, error) {
+	if s.cfg.OIDC.ClientID != "" || s.cfg.OIDC.Issuer == "" {
+		return "", nil
+	}
+	id, err := s.settings.Get(ctx, settings.KeyOIDCClientID)
+	if err != nil || id == "" {
+		return "", err
+	}
+	return strings.TrimRight(s.cfg.OIDC.Issuer, "/") + "/ui/console", nil
 }
 
 // updateMe sets the caller's preferences: locale, a supported language or
