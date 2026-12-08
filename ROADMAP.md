@@ -69,7 +69,7 @@ This is the high-level direction of RuaLens. Individual tasks and bugs are track
 
 ## v0.9 — DNS automation
 
-- [ ] DNS provider connections (Cloudflare, Route 53)
+- [ ] DNS provider connections: Cloudflare, Route 53, the major clouds, managed DNS services, hosting providers, registrars and self-hosted DNS servers
 - [ ] Suggested fixes and policy rollout steps applied through the DNS provider
 - [ ] Bulk domain onboarding with report arrival checks
 
