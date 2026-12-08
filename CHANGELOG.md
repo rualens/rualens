@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Organization admins connect the accounts of their DNS providers, starting with Cloudflare and Amazon Route 53, in the new DNS providers page. RuaLens checks the credentials by listing the zones of the account before saving them, encrypted, and shows which domains each connection serves; the domain list carries the connection of each domain.
 - When a connected DNS provider serves a record's zone, the suggested fixes of the DNS checks offer Apply: RuaLens shows the old and the new record, checks the domain again, and changes only that record at the provider after confirmation, refusing when the record changed there in the meantime. Each change is in the audit log. The checks now also suggest a TLS-RPT record sending reports to the DMARC report address, a valid MTA-STS id, and the authorization record of an external report destination.
+- The guided policy rollout publishes its next DMARC record through the connected DNS provider after confirmation; a step that is not safe yet needs a second confirmation. Changes made through a DNS provider show at once in the DNS history of the domain, and the time at the new rollout step counts from them.
 
 ### Fixed
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/rualens/rualens/core/internal/alerts"
 	"github.com/rualens/rualens/core/internal/dnscheck"
 	"github.com/rualens/rualens/core/internal/dnsconn"
 	"github.com/rualens/rualens/core/internal/dnsprovider"
@@ -452,29 +454,45 @@ func (s *Server) applyDNSFix(w http.ResponseWriter, r *http.Request) error {
 		return &apiError{Status: http.StatusConflict, Code: "fix_not_suggested",
 			Message: "the DNS check no longer suggests this change: check the domain again"}
 	}
-	conns, err := dnsconn.List(ctx, s.db, orgID)
+	applied, err := s.applyChange(ctx, orgID, id, name, in)
 	if err != nil {
 		return err
 	}
+	return writeJSON(w, http.StatusOK, applied)
+}
+
+// applyChange makes a change through the connection serving the record's
+// zone, then records the records now published there in the DNS history of
+// the domain.
+func (s *Server) applyChange(ctx context.Context, orgID, domainID uuid.UUID, domain string, in dnsFixInput) (appliedFix, error) {
+	conns, err := dnsconn.List(ctx, s.db, orgID)
+	if err != nil {
+		return appliedFix{}, err
+	}
 	m := dnsconn.ForDomain(conns, in.Name)
 	if m.Connection == nil {
-		return &apiError{Status: http.StatusConflict, Code: "no_dns_connection",
+		return appliedFix{}, &apiError{Status: http.StatusConflict, Code: "no_dns_connection",
 			Message: "no connected DNS provider serves the zone of " + in.Name}
 	}
 	p, err := dnsconn.Open(ctx, s.db, s.box, s.dnsClient, orgID, *m.Connection)
 	if err != nil {
-		return err
+		return appliedFix{}, err
 	}
 	actx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	err = dnsprovider.ApplyTXT(actx, p, m.Zone, dnsprovider.Change{Name: in.Name, Old: in.Old, New: in.New})
 	switch {
 	case errors.Is(err, dnsprovider.ErrConflict):
-		return &apiError{Status: http.StatusConflict, Code: "record_changed", Message: err.Error()}
+		return appliedFix{}, &apiError{Status: http.StatusConflict, Code: "record_changed", Message: err.Error()}
 	case err != nil:
-		return &apiError{Status: http.StatusBadGateway, Code: "dns_provider_error",
+		return appliedFix{}, &apiError{Status: http.StatusBadGateway, Code: "dns_provider_error",
 			Message: m.Connection.Name + ": " + err.Error()}
 	}
-	return writeJSON(w, http.StatusOK, appliedFix{dnsFixInput: in, ConnectionID: m.Connection.ID,
-		ConnectionName: m.Connection.Name, Zone: m.Zone})
+	// The change is made: failing to record it must not report a failure.
+	if txts, err := dnsprovider.TXT(actx, p, m.Zone, in.Name); err != nil {
+		slog.Warn("read the records after a DNS change", "name", in.Name, "err", err)
+	} else if err := alerts.RecordPublished(ctx, s.db, domainID, domain, in.Name, txts); err != nil {
+		slog.Error("record a DNS change in the history", "name", in.Name, "err", err)
+	}
+	return appliedFix{dnsFixInput: in, ConnectionID: m.Connection.ID, ConnectionName: m.Connection.Name, Zone: m.Zone}, nil
 }

@@ -1432,6 +1432,66 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {$ref: '#/components/responses/NotFound'}
 
+  /api/v1/orgs/{orgID}/domains/{domainID}/rollout/apply:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/DomainID'
+    post:
+      operationId: applyRolloutStep
+      tags: [Domains]
+      summary: Apply the next policy rollout step
+      description: |
+        Publishes the DMARC record of the next rollout step (`next_record`
+        of the status) through the DNS provider connection serving the
+        domain's zone, and records it in the DNS history, where the time at
+        the new step starts. The change is refused when the rollout now
+        suggests another record (`step_changed`), when the step is not ready
+        and `force` is not set (`not_ready`), when no connection serves the
+        zone (`no_dns_connection`) or when the DMARC record changed at the
+        provider (`record_changed`).
+      x-rualens-min-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [record]
+              additionalProperties: false
+              properties:
+                record: {type: string, description: The value of next_record.}
+                force: {type: boolean, default: false, description: Apply the step although it is not ready.}
+      responses:
+        '200':
+          description: The change made, and where.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, old, new, connection_id, connection_name, zone, step]
+                properties:
+                  name: {type: string}
+                  old: {type: string}
+                  new: {type: string}
+                  connection_id: {type: string, format: uuid}
+                  connection_name: {type: string}
+                  zone: {type: string}
+                  step:
+                    description: The step applied; null when the record fixes an invalid policy.
+                    oneOf:
+                      - $ref: '#/components/schemas/RolloutStep'
+                      - type: 'null'
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '502':
+          description: The DNS provider refused or failed the change (`dns_provider_error`).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+
   /api/v1/orgs/{orgID}/domains/{domainID}/dkim-selectors:
     parameters:
       - $ref: '#/components/parameters/OrgID'

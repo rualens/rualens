@@ -177,6 +177,7 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.With(requireRole(roleAdmin)).Post("/domains/{domainID}/dns/apply", s.handle(s.applyDNSFix))
 				r.Get("/domains/{domainID}/spf", s.handle(s.analyzeDomainSPF))
 				r.Get("/domains/{domainID}/rollout", s.handle(s.domainRollout))
+				r.With(requireRole(roleAdmin)).Post("/domains/{domainID}/rollout/apply", s.handle(s.applyRolloutStep))
 				r.With(requireRole(roleAdmin)).Post("/domains/{domainID}/dkim-selectors", s.handle(s.addDKIMSelector))
 				r.With(requireRole(roleAdmin)).Delete("/domains/{domainID}/dkim-selectors/{selector}", s.handle(s.deleteDKIMSelector))
 
