@@ -30,9 +30,16 @@ type Finding struct {
 	// Term is the include or redirect of the SPF record a finding comes
 	// from, when it is not the domain's own record.
 	Term string `json:"term,omitempty"`
-	// Fix is the corrected record, when the fix is mechanical.
-	Fix string `json:"fix,omitempty"`
+	// Fix is the corrected record, when the fix is mechanical. FixName is
+	// the full name of the record and FixOld the record it replaces, empty
+	// when the fix adds a record.
+	Fix     string `json:"fix,omitempty"`
+	FixName string `json:"fix_name,omitempty"`
+	FixOld  string `json:"fix_old,omitempty"`
 }
+
+// Change returns the change a finding's fix makes.
+func (f Finding) Change() (name, old, record string) { return f.FixName, f.FixOld, f.Fix }
 
 type Record struct {
 	// Records lists all matching TXT records (more than one is an error).
@@ -112,7 +119,7 @@ func checkDMARC(ctx context.Context, r Resolver, domain string) Record {
 	switch {
 	case len(txts) == 0:
 		f := finding(SeverityError, "dmarc_missing", "domain", domain)
-		f.Fix = FixDMARC("")
+		f.Fix, f.FixName = FixDMARC(""), "_dmarc."+domain
 		rec.Findings = append(rec.Findings, f)
 		return rec
 	case len(txts) > 1:
@@ -124,7 +131,7 @@ func checkDMARC(ctx context.Context, r Resolver, domain string) Record {
 	fix := FixDMARC(txts[0])
 	addFix := func(s Severity, code string, params ...string) {
 		f := finding(s, code, params...)
-		f.Fix = fix
+		f.Fix, f.FixName, f.FixOld = fix, "_dmarc."+domain, txts[0]
 		rec.Findings = append(rec.Findings, f)
 	}
 	switch p := rec.Tags["p"]; p {
@@ -176,7 +183,11 @@ func checkReportDestinations(ctx context.Context, r Resolver, domain string, tag
 			case err != nil:
 				findings = append(findings, finding(SeverityWarning, "report_destination_unchecked", "host", host, "error", err.Error()))
 			case len(txts) == 0:
-				findings = append(findings, finding(SeverityError, "report_destination_refused", "host", host, "name", name))
+				// The fix belongs to the destination's zone: it applies
+				// when the organization runs that domain too.
+				f := finding(SeverityError, "report_destination_refused", "host", host, "name", name)
+				f.Fix, f.FixName = "v=DMARC1", name
+				findings = append(findings, f)
 			}
 		}
 	}
@@ -270,7 +281,9 @@ func checkSPF(ctx context.Context, r SPFResolver, domain string) Record {
 	fix := spfFix(txts[0])
 	addFix := func(s Severity, code string, params ...string) {
 		f := finding(s, code, params...)
-		f.Fix = fix
+		if fix != "" {
+			f.Fix, f.FixName, f.FixOld = fix, domain, txts[0]
+		}
 		rec.Findings = append(rec.Findings, f)
 	}
 	switch all {

@@ -94,7 +94,9 @@ func CheckMTASTS(ctx context.Context, r SPFResolver, client *http.Client, domain
 		m.Records = txts
 		m.ID = ParseTags(txts[0])["id"]
 		if !stsIDRe.MatchString(m.ID) {
-			add(SeverityError, "mtasts_id_invalid")
+			f := finding(SeverityError, "mtasts_id_invalid")
+			f.Fix, f.FixName, f.FixOld = FixSTSID(txts[0], time.Now()), "_mta-sts."+domain, txts[0]
+			m.Findings = append(m.Findings, f)
 		}
 		m.PolicyURL = "https://mta-sts." + domain + "/.well-known/mta-sts.txt"
 		m.Policy = fetchSTSPolicy(ctx, client, m.PolicyURL, add)
@@ -256,6 +258,54 @@ func checkTLSRPT(ctx context.Context, r Resolver, domain string, m *MTASTS, add 
 		l := strings.ToLower(u)
 		if !strings.HasPrefix(l, "mailto:") && !strings.HasPrefix(l, "https://") {
 			add(SeverityError, "tlsrpt_rua_invalid", "uri", u)
+		}
+	}
+}
+
+// FixSTSID returns the MTA-STS record with a valid id: the date, which is
+// unique enough for an id that only has to change with the policy. The
+// other tags are kept.
+func FixSTSID(record string, now time.Time) string {
+	id := now.UTC().Format("20060102")
+	parts := []string{}
+	hasID := false
+	for _, part := range strings.Split(record, ";") {
+		k, _, ok := strings.Cut(part, "=")
+		k = strings.TrimSpace(k)
+		switch {
+		case !ok || k == "":
+			continue
+		case strings.EqualFold(k, "id"):
+			if hasID {
+				continue
+			}
+			hasID = true
+			part = "id=" + id
+		}
+		parts = append(parts, strings.TrimSpace(part))
+	}
+	if !hasID {
+		parts = append(parts, "id="+id)
+	}
+	return strings.Join(parts, "; ")
+}
+
+// SuggestTLSRPT adds a TLS-RPT record to the tlsrpt_missing finding of a
+// result, sending TLS reports where the DMARC record sends aggregate
+// reports, which RuaLens reads too. It does nothing when the DMARC record
+// has no mailto: address.
+func SuggestTLSRPT(res *Result) {
+	if res.MTASTS == nil || len(res.DMARC.Records) != 1 {
+		return
+	}
+	addrs := MailtoAddresses(ParseTags(res.DMARC.Records[0])["rua"])
+	if len(addrs) == 0 {
+		return
+	}
+	for i, f := range res.MTASTS.Findings {
+		if f.Code == "tlsrpt_missing" {
+			res.MTASTS.Findings[i].Fix = "v=TLSRPTv1; rua=mailto:" + addrs[0]
+			res.MTASTS.Findings[i].FixName = "_smtp._tls." + res.Domain
 		}
 	}
 }

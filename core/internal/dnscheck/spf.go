@@ -113,7 +113,9 @@ func (w *spfWalker) walk(ctx context.Context, domain, term, record string, path 
 	}
 	addFix := func(s Severity, code string, params ...string) {
 		f := finding(s, code, params...)
-		f.Fix = fix
+		if fix != "" {
+			f.Fix, f.FixName, f.FixOld = fix, domain, record
+		}
 		n.Findings = append(n.Findings, f)
 	}
 

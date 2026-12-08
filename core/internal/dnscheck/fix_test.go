@@ -3,6 +3,7 @@ package dnscheck
 import (
 	"context"
 	"testing"
+	"time"
 )
 
 func TestFixSPF(t *testing.T) {
@@ -94,5 +95,75 @@ func TestAddSPFInclude(t *testing.T) {
 		if got := AddSPFInclude(tc.in, "sendgrid.net"); got != tc.want {
 			t.Errorf("AddSPFInclude(%q) = %q, want %q", tc.in, got, tc.want)
 		}
+	}
+}
+
+func TestFixChanges(t *testing.T) {
+	r := wildcardResolver{
+		"_dmarc.weak.example": {"v=DMARC1; p=bogus; rua=mailto:d@vendor.example"},
+		"weak.example":        {"v=spf1 +all"},
+	}
+	res := Check(context.Background(), r, "weak.example")
+	changes := map[string][2]string{}
+	for _, f := range append(res.DMARC.Findings, res.SPF.Findings...) {
+		if f.Fix == "" {
+			continue
+		}
+		name, old, record := f.Change()
+		if c, ok := changes[name]; ok && c != [2]string{old, record} {
+			t.Errorf("%s: two fixes, %v and %v", name, c, [2]string{old, record})
+		}
+		changes[name] = [2]string{old, record}
+	}
+	want := map[string][2]string{
+		"_dmarc.weak.example": {"v=DMARC1; p=bogus; rua=mailto:d@vendor.example", "v=DMARC1; p=none; rua=mailto:d@vendor.example"},
+		"weak.example":        {"v=spf1 +all", "v=spf1 ~all"},
+		"weak.example._report._dmarc.vendor.example": {"", "v=DMARC1"},
+	}
+	if len(changes) != len(want) {
+		t.Errorf("changes = %v, want %v", changes, want)
+	}
+	for name, c := range want {
+		if changes[name] != c {
+			t.Errorf("%s: change = %q, want %q", name, changes[name], c)
+		}
+	}
+
+	missing := Check(context.Background(), r, "missing.example")
+	f := missing.DMARC.Findings[0]
+	if f.FixName != "_dmarc.missing.example" || f.FixOld != "" || f.Fix != "v=DMARC1; p=none" {
+		t.Errorf("missing DMARC fix = %+v", f)
+	}
+}
+
+func TestFixSTSID(t *testing.T) {
+	now := time.Date(2026, 12, 8, 23, 0, 0, 0, time.UTC)
+	for in, want := range map[string]string{
+		"v=STSv1; id=bad-id!":          "v=STSv1; id=20261208",
+		"v=STSv1;":                     "v=STSv1; id=20261208",
+		"v=STSv1; ID=x_y; id=z; ext=1": "v=STSv1; id=20261208; ext=1",
+	} {
+		if got := FixSTSID(in, now); got != want {
+			t.Errorf("FixSTSID(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestSuggestTLSRPT(t *testing.T) {
+	res := Result{Domain: "example.com",
+		DMARC:  Record{Records: []string{"v=DMARC1; p=none; rua=mailto:DMARC@reports.example!10m,mailto:b@example.com"}},
+		MTASTS: &MTASTS{Findings: []Finding{{Code: "tlsrpt_missing"}, {Code: "mtasts_testing"}}}}
+	SuggestTLSRPT(&res)
+	f := res.MTASTS.Findings[0]
+	if f.Fix != "v=TLSRPTv1; rua=mailto:dmarc@reports.example" || f.FixName != "_smtp._tls.example.com" || f.FixOld != "" {
+		t.Errorf("TLS-RPT fix = %+v", f)
+	}
+	if res.MTASTS.Findings[1].Fix != "" {
+		t.Errorf("other finding got a fix: %+v", res.MTASTS.Findings[1])
+	}
+	res.DMARC.Records = []string{"v=DMARC1; p=none"}
+	res.MTASTS.Findings[0] = Finding{Code: "tlsrpt_missing"}
+	if SuggestTLSRPT(&res); res.MTASTS.Findings[0].Fix != "" {
+		t.Errorf("fix without a rua address: %+v", res.MTASTS.Findings[0])
 	}
 }
