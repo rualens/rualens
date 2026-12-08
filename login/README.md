@@ -12,7 +12,7 @@ Zitadel server, which stays unmodified.
 | `apps/login/` | The Next.js app. RuaLens changes: `src/styles/globals.scss` and `tailwind.config.mjs` (tokens), `src/components/rualens-*.tsx` (frame, logo, brand panel), the restyled components, `src/i18n/request.ts` (texts RuaLens rewrites) and `locales/`. |
 | `packages/zitadel-client/`, `packages/zitadel-proto/` | Zitadel's client libraries, unchanged. |
 | `scripts/fetch-proto.sh` | Fetches the API definitions (`proto/`, Apache License 2.0) of `ZITADEL_VERSION`; they are not kept here. |
-| `Dockerfile` | Builds `ghcr.io/rualens/login`. |
+| `Dockerfile` | Builds `ghcr.io/rualens/rualens-login`. |
 
 ## Developing
 

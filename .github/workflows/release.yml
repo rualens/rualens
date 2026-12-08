@@ -22,14 +22,15 @@ env:
 jobs:
   images:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # The login builds for arm64 under emulation, as its server has native modules.
+    timeout-minutes: 75
     permissions:
       contents: read
       packages: write
     strategy:
       fail-fast: false
       matrix:
-        image: [core, ui]
+        image: [core, ui, login]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
