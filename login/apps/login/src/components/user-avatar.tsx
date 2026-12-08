@@ -2,6 +2,7 @@ import { Avatar } from "@/components/avatar";
 import { getComponentRoundness } from "@/lib/theme";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
+import { Translated } from "./translated";
 
 // Helper function to get user avatar container roundness from theme
 function getUserAvatarRoundness(): string {
@@ -47,7 +48,10 @@ export function UserAvatar({ loginName, displayName, showDropdown, searchParams 
           href={"/accounts?" + params}
           className={`hover:bg-surface-2 mr-1 ml-4 flex items-center justify-center p-1 transition-all ${userAvatarRoundness}`}
         >
-          <ChevronDownIcon className="h-4 w-4" />
+          <ChevronDownIcon className="h-4 w-4" aria-hidden />
+          <span className="sr-only">
+            <Translated i18nKey="title" namespace="accounts" />
+          </span>
         </Link>
       )}
     </div>

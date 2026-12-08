@@ -121,7 +121,7 @@ export function RegisterForm({
           <div className="">
             <TextInput
               type="firstname"
-              autoComplete="firstname"
+              autoComplete="given-name"
               autoFocus
               required
               {...register("firstname", { required: t("required.firstname") })}
@@ -133,7 +133,7 @@ export function RegisterForm({
           <div className="">
             <TextInput
               type="lastname"
-              autoComplete="lastname"
+              autoComplete="family-name"
               required
               {...register("lastname", { required: t("required.lastname") })}
               label={t("labels.lastname")}
