@@ -2,8 +2,29 @@ package dnsprovider
 
 // SetCloudflareAPI points the Cloudflare client at url and returns a function
 // restoring it.
-func SetCloudflareAPI(url string) func() {
-	old := cloudflareAPI
-	cloudflareAPI = url
-	return func() { cloudflareAPI = old }
+func SetCloudflareAPI(url string) func() { return SetURL("cloudflare", url) }
+
+// endpoints are the base URLs tests replace, by name.
+var endpoints = map[string]*string{
+	"cloudflare":       &cloudflareAPI,
+	"google":           &googleDNSAPI,
+	"google_token":     &googleTokenURL,
+	"azure_login":      &azureLogin,
+	"azure_management": &azureManagement,
+	"exoscale":         &exoscaleURL,
 }
+
+// SetURL replaces a base URL of a provider and returns a function restoring
+// it.
+func SetURL(name, url string) func() {
+	p := endpoints[name]
+	old := *p
+	*p = url
+	return func() { *p = old }
+}
+
+// QuoteTXT and UnquoteTXT expose the TXT value helpers.
+var (
+	QuoteTXT   = quoteTXT
+	UnquoteTXT = unquoteTXT
+)
