@@ -12,6 +12,9 @@ var endpoints = map[string]*string{
 	"azure_login":      &azureLogin,
 	"azure_management": &azureManagement,
 	"exoscale":         &exoscaleURL,
+	"ns1":              &ns1URL,
+	"constellix":       &constellixURL,
+	"akamai":           &akamaiBase,
 }
 
 // SetURL replaces a base URL of a provider and returns a function restoring

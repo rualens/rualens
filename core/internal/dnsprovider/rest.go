@@ -313,3 +313,6 @@ func jsonMessage(paths ...string) func([]byte) string {
 		return ""
 	}
 }
+
+// errRequired is the error of a missing value.
+func errRequired(what string) error { return fmt.Errorf("%s is required", what) }
