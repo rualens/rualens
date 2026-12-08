@@ -12,6 +12,12 @@ const retentionFields: { name: string; label: MessageKey; help: MessageKey }[] =
   { name: 'audit_days', label: msg('settings.tabs.audit'), help: msg('instance.general.auditHelp') },
 ]
 
+const registrationHelp: Record<string, MessageKey> = {
+  open: msg('instance.general.registrationOpenHelp'),
+  invited: msg('instance.general.registrationInvitedHelp'),
+  closed: msg('instance.general.registrationClosedHelp'),
+}
+
 const int = (s: string) => (s.trim() === '' ? 0 : Number(s))
 
 /** General holds the instance settings about organizations: who creates them, their defaults and limits. */
@@ -33,6 +39,25 @@ export function General() {
                 <option value="everyone">{t('instance.general.everyone')}</option>
                 <option value="admins">{t('instance.general.admins')}</option>
                 <option value="nobody">{t('instance.general.nobody')}</option>
+              </Select>
+            </Field>
+          </div>
+        )}
+      </SettingsCard>
+      <SettingsCard
+        group="registration"
+        title={t('instance.general.registration')}
+        description={t('instance.general.registrationHelp')}
+        saved={t('instance.general.saved')}
+        toValues={(v) => ({ mode: v.mode })}
+      >
+        {(v, set, hint) => (
+          <div className="max-w-md">
+            <Field label={t('instance.general.registrationWho')} hint={hint('mode') ?? t(registrationHelp[v.mode as string] ?? 'instance.general.registrationOpenHelp')}>
+              <Select value={v.mode} onChange={(e) => set('mode', e.target.value)} className="w-full">
+                <option value="open">{t('instance.general.registrationOpen')}</option>
+                <option value="invited">{t('instance.general.registrationInvited')}</option>
+                <option value="closed">{t('instance.general.registrationClosed')}</option>
               </Select>
             </Field>
           </div>

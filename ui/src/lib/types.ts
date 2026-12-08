@@ -5,7 +5,7 @@ export type Role = 'owner' | 'admin' | 'viewer'
 export interface PublicConfig {
   version: string
   oidc: { issuer: string; client_id: string; scopes: string }
-  features: { org_creation: boolean; email: boolean; source_kinds: string[] }
+  features: { org_creation: boolean; email: boolean; source_kinds: string[]; registration: 'open' | 'invited' | 'closed' }
 }
 
 export interface User {

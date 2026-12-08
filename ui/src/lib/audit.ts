@@ -29,6 +29,7 @@ export const instanceAuditGroups: { type: string; actions: string[] }[] = [
 const instanceSections: Record<string, string> = {
   smtp: 'instance.smtp.title',
   organizations: 'instance.general.creation',
+  registration: 'instance.general.registration',
   language: 'instance.general.language',
   retention: 'instance.general.retention',
   uploads: 'instance.general.uploads',
