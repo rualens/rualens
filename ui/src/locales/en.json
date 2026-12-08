@@ -279,6 +279,43 @@
     "signInAgain": "Sign in again",
     "signingIn": "Signing in…"
   },
+  "bulkDomains": {
+    "add": "{count, plural, =0 {Add domains} one {Add # domain} other {Add # domains}}",
+    "description": "Paste domain names, one per line, or choose a CSV file: the first column is read. Up to {max, number} at once.",
+    "domains": "Domains",
+    "domainsHint": "{count, plural, =0 {No domains yet.} one {# domain to add.} other {# domains to add.}}",
+    "file": "Read a CSV or text file",
+    "manualHelp": "Records marked to publish by hand are not served by a connected DNS provider: copy them to your DNS.",
+    "open": "Add in bulk",
+    "problems": "{count, plural, one {# line needs attention: it is listed first.} other {# lines need attention: they are listed first.}}",
+    "publish": "Publish the DMARC records through the connected DNS providers",
+    "publishHint": "New domains get p=none with this address; published records keep their policy and get the address added to rua. Destinations outside a domain get their authorization record when a connection serves them.",
+    "record": {
+      "created": "Created",
+      "failed": "Failed",
+      "manual": "Publish by hand",
+      "unchanged": "Already published",
+      "updated": "Updated"
+    },
+    "records": "Records",
+    "rua": "Report address (rua)",
+    "ruaHint": "Where aggregate reports are sent: the address of a mailbox RuaLens reads. Leave it empty to only add the domains.",
+    "status": {
+      "added": "Added",
+      "duplicate": "Repeated",
+      "exists": "Already there",
+      "invalid": "Invalid"
+    },
+    "summary": {
+      "added": "{count, plural, one {# domain added} other {# domains added}}",
+      "exists": "{count, plural, other {# already there}}",
+      "failed": "{count, plural, one {# record failed} other {# records failed}}",
+      "invalid": "{count, plural, other {# invalid}}",
+      "published": "{count, plural, one {# record published} other {# records published}}"
+    },
+    "title": "Add domains in bulk",
+    "tooMany": "{count, number} domains: at most {max, number} can be added at once."
+  },
   "charts": {
     "dkimAligned": "DKIM aligned",
     "dmarc": "DMARC",

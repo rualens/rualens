@@ -279,6 +279,43 @@
     "signInAgain": "Accedi di nuovo",
     "signingIn": "Accesso in corso…"
   },
+  "bulkDomains": {
+    "add": "{count, plural, =0 {Aggiungi domini} one {Aggiungi # dominio} other {Aggiungi # domini}}",
+    "description": "Incolla i nomi di dominio, uno per riga, oppure scegli un file CSV: viene letta la prima colonna. Fino a {max, number} alla volta.",
+    "domains": "Domini",
+    "domainsHint": "{count, plural, =0 {Ancora nessun dominio.} one {# dominio da aggiungere.} other {# domini da aggiungere.}}",
+    "file": "Leggi un file CSV o di testo",
+    "manualHelp": "I record da pubblicare a mano non sono serviti da un provider DNS collegato: copiali nel tuo DNS.",
+    "open": "Aggiungi in blocco",
+    "problems": "{count, plural, one {# riga richiede attenzione: è in cima all'elenco.} other {# righe richiedono attenzione: sono in cima all'elenco.}}",
+    "publish": "Pubblica i record DMARC tramite i provider DNS collegati",
+    "publishHint": "I nuovi domini ricevono p=none con questo indirizzo; i record già pubblicati mantengono la loro policy e aggiungono l'indirizzo a rua. Le destinazioni esterne a un dominio ricevono il record di autorizzazione quando una connessione le serve.",
+    "record": {
+      "created": "Creato",
+      "failed": "Non riuscito",
+      "manual": "Da pubblicare a mano",
+      "unchanged": "Già pubblicato",
+      "updated": "Aggiornato"
+    },
+    "records": "Record",
+    "rua": "Indirizzo dei report (rua)",
+    "ruaHint": "Dove vengono inviati i report aggregati: l'indirizzo di una casella che RuaLens legge. Lascialo vuoto per aggiungere solo i domini.",
+    "status": {
+      "added": "Aggiunto",
+      "duplicate": "Ripetuto",
+      "exists": "Già presente",
+      "invalid": "Non valido"
+    },
+    "summary": {
+      "added": "{count, plural, one {# dominio aggiunto} other {# domini aggiunti}}",
+      "exists": "{count, plural, one {# già presente} other {# già presenti}}",
+      "failed": "{count, plural, one {# record non riuscito} other {# record non riusciti}}",
+      "invalid": "{count, plural, one {# non valido} other {# non validi}}",
+      "published": "{count, plural, one {# record pubblicato} other {# record pubblicati}}"
+    },
+    "title": "Aggiungi domini in blocco",
+    "tooMany": "{count, number} domini: se ne possono aggiungere al massimo {max, number} alla volta."
+  },
   "charts": {
     "dkimAligned": "DKIM allineato",
     "dmarc": "DMARC",

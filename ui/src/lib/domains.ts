@@ -202,3 +202,16 @@ const dmarcTags: Record<string, MessageKey> = {
 
 /** dmarcTagInfo says what a DMARC tag means, if it is a known one. */
 export const dmarcTagInfo = (tag: string): string | undefined => (dmarcTags[tag] ? i18n.t(dmarcTags[tag]) : undefined)
+
+/**
+ * parseDomainList reads domain names from pasted text or a CSV file: the first field of each line, skipping blank
+ * lines, comments and a header line whose first field is not a domain name.
+ */
+export function parseDomainList(text: string): string[] {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.split(/[,;\t]/)[0].trim().replace(/^"|"$/g, ''))
+    .filter((l) => l && !l.startsWith('#'))
+  if (lines.length > 0 && !lines[0].includes('.')) lines.shift()
+  return lines
+}

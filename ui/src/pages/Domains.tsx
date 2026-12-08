@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Globe, MoreHorizontal, Plus, Send, Trash2 } from 'lucide-react'
+import { ArrowRight, Globe, ListPlus, MoreHorizontal, Plus, Send, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 
+import { BulkDomainsModal } from '../components/BulkDomains'
 import { DataTable, ListToolbar, SearchInput } from '../components/DataTable'
 import { PolicyTag } from '../components/PolicyTag'
 import { Sparkline } from '../components/Sparkline'
@@ -34,6 +35,7 @@ export default function DomainsPage() {
   const { orgId, canAdmin } = useOrg()
   const domains = useDomains()
   const addDialog = useDialogParam('add')
+  const bulkDialog = useDialogParam('bulk')
   const [search, setSearch] = useState('')
   const [sorting, setSorting] = useState(sortOptions[0].sorting)
 
@@ -118,9 +120,14 @@ export default function DomainsPage() {
         description={t('domains.description')}
         actions={
           canAdmin && (
-            <Button variant="primary" onClick={() => addDialog.open()}>
-              <Plus /> {t('dashboard.start.domainAction')}
-            </Button>
+            <>
+              <Button onClick={() => bulkDialog.open()}>
+                <ListPlus /> {t('bulkDomains.open')}
+              </Button>
+              <Button variant="primary" onClick={() => addDialog.open()}>
+                <Plus /> {t('dashboard.start.domainAction')}
+              </Button>
+            </>
           )
         }
       />
@@ -163,6 +170,7 @@ export default function DomainsPage() {
         )}
       </Card>
       <AddDomainModal open={addDialog.isOpen && canAdmin} onClose={addDialog.close} />
+      <BulkDomainsModal open={bulkDialog.isOpen && canAdmin} onClose={bulkDialog.close} />
     </>
   )
 }

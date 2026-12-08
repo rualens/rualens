@@ -474,6 +474,8 @@ interface SourceBase {
   domains: SourceLink[]
   /** The domains linked by hand; replaced by sending manual_domain_ids. */
   manual_domain_ids: string[]
+  /** The address of the mailbox the source reads, where reports are sent; empty when unknown. */
+  mailbox_address: string
 }
 
 export type IMAPSource = SourceBase & { kind: 'imap'; config: IMAPConfig }
@@ -1113,4 +1115,31 @@ export interface APIToken {
 /** A token just created, with its value, which is shown only once. */
 export interface APITokenCreated extends APIToken {
   token: string
+}
+
+/** What became of a record in a bulk domain request. */
+export interface BulkRecord {
+  name: string
+  record: string
+  /** manual: publish it by hand, as no DNS connection serves its zone or publishing was not asked. */
+  status: 'manual' | 'created' | 'updated' | 'unchanged' | 'failed'
+  connection?: string
+  error?: string
+}
+
+export interface BulkDomainResult {
+  /** The index of the domain in the request, from 0. */
+  line: number
+  input: string
+  name: string
+  status: 'added' | 'exists' | 'duplicate' | 'invalid'
+  error?: string
+  domain_id: string | null
+  dmarc: BulkRecord | null
+  authorization: BulkRecord | null
+}
+
+export interface BulkDomainsResult {
+  summary: { added: number; exists: number; duplicate: number; invalid: number; published: number; failed: number }
+  results: BulkDomainResult[]
 }
