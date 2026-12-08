@@ -42,6 +42,7 @@ var auditActions = map[string]string{
 	"DELETE /api/v1/orgs/{orgID}/api-tokens/{tokenID}":                         "api_token.revoke",
 	"POST /api/v1/orgs/{orgID}/domains":                                        "domain.create",
 	"DELETE /api/v1/orgs/{orgID}/domains/{domainID}":                           "domain.delete",
+	"POST /api/v1/orgs/{orgID}/domains/{domainID}/dns/apply":                   "dns_record.apply",
 	"POST /api/v1/orgs/{orgID}/domains/{domainID}/dkim-selectors":              "dkim_selector.create",
 	"DELETE /api/v1/orgs/{orgID}/domains/{domainID}/dkim-selectors/{selector}": "dkim_selector.delete",
 	"POST /api/v1/orgs/{orgID}/dns-connections":                                "dns_connection.create",

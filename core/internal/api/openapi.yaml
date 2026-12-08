@@ -1337,6 +1337,63 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {$ref: '#/components/responses/NotFound'}
 
+  /api/v1/orgs/{orgID}/domains/{domainID}/dns/apply:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+      - $ref: '#/components/parameters/DomainID'
+    post:
+      operationId: applyDNSFix
+      tags: [Domains]
+      summary: Apply a suggested DNS fix
+      description: |
+        Applies a fix a DNS check of the domain suggests (a finding's
+        `fix_name`, `fix_old` and `fix`) through the DNS provider connection
+        serving the record's zone. The domain is checked again first, and
+        the change is refused when it is no longer suggested
+        (`fix_not_suggested`), when no connection serves the zone
+        (`no_dns_connection`) or when the record replaced is no longer
+        published at the provider (`record_changed`). Other TXT records at
+        the name are left as they are. Resolvers may return the old record
+        until its TTL expires.
+      x-rualens-min-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, new]
+              additionalProperties: false
+              properties:
+                name: {type: string, description: The fix_name of the finding.}
+                old: {type: string, description: The fix_old of the finding; empty or absent to add a record.}
+                new: {type: string, description: The fix of the finding.}
+      responses:
+        '200':
+          description: The change made, and where.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, old, new, connection_id, connection_name, zone]
+                properties:
+                  name: {type: string}
+                  old: {type: string}
+                  new: {type: string}
+                  connection_id: {type: string, format: uuid}
+                  connection_name: {type: string}
+                  zone: {type: string}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '502':
+          description: The DNS provider refused or failed the change (`dns_provider_error`).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+
   /api/v1/orgs/{orgID}/domains/{domainID}/spf:
     parameters:
       - $ref: '#/components/parameters/OrgID'
@@ -3220,6 +3277,8 @@ components:
         message: {type: string}
         term: {type: string, description: The include or redirect of the SPF record the finding comes from.}
         fix: {type: string, description: The corrected record, when the fix is mechanical.}
+        fix_name: {type: string, description: 'The full name of the record the fix changes, e.g. _dmarc.example.com.'}
+        fix_old: {type: string, description: The record the fix replaces; absent when it adds a record.}
 
     DNSRecordCheck:
       type: object

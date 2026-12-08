@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -61,6 +62,8 @@ type Server struct {
 	fetch *http.Client
 	// dnsClient sends the requests to DNS provider APIs.
 	dnsClient *http.Client
+	// resolver answers the DNS checks; tests replace it.
+	resolver dnscheck.SPFResolver
 }
 
 type emailQueue interface {
@@ -84,7 +87,7 @@ func New(cfg *config.Config, db *pgxpool.Pool, a *auth.Authenticator, box *crypt
 	}
 	s := &Server{cfg: cfg, db: db, auth: a, box: box, jobs: jc, ingestor: in, mailer: notify.NewMailerFrom(st.SMTPConfig),
 		renderer: notify.NewRendererFrom(cfg.PublicURL, st.LocaleFunc()), webhooks: wh, alerts: ar, sources: reg, settings: settings.New(db),
-		fetch: dnscheck.HTTPClient(), dnsClient: dnsprovider.HTTPClient(), instance: st}
+		fetch: dnscheck.HTTPClient(), dnsClient: dnsprovider.HTTPClient(), resolver: net.DefaultResolver, instance: st}
 	if jc != nil {
 		s.emails, s.redactions, s.queues = jc, jc, jc
 	}
@@ -171,6 +174,7 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.With(requireRole(roleAdmin)).Delete("/domains/{domainID}", s.handle(s.deleteDomain))
 				r.Get("/domains/{domainID}/dns", s.handle(s.checkDomainDNS))
 				r.Get("/domains/{domainID}/dns/history", s.handle(s.dnsHistory))
+				r.With(requireRole(roleAdmin)).Post("/domains/{domainID}/dns/apply", s.handle(s.applyDNSFix))
 				r.Get("/domains/{domainID}/spf", s.handle(s.analyzeDomainSPF))
 				r.Get("/domains/{domainID}/rollout", s.handle(s.domainRollout))
 				r.With(requireRole(roleAdmin)).Post("/domains/{domainID}/dkim-selectors", s.handle(s.addDKIMSelector))

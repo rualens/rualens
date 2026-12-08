@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/rualens/rualens/core/internal/dnscheck"
 	"github.com/rualens/rualens/core/internal/dnsconn"
 	"github.com/rualens/rualens/core/internal/dnsprovider"
 )
@@ -380,4 +383,98 @@ func (s *Server) checkDNSConnection(w http.ResponseWriter, r *http.Request) erro
 		return err
 	}
 	return writeJSON(w, http.StatusOK, c)
+}
+
+// dnsFixInput is a suggested fix to apply: a change of one TXT record.
+type dnsFixInput struct {
+	Name string `json:"name"`
+	Old  string `json:"old"`
+	New  string `json:"new"`
+}
+
+// appliedFix is a fix applied at a DNS provider.
+type appliedFix struct {
+	dnsFixInput
+	ConnectionID   uuid.UUID `json:"connection_id"`
+	ConnectionName string    `json:"connection_name"`
+	Zone           string    `json:"zone"`
+}
+
+// suggestedFixes returns the changes the findings of a DNS check suggest.
+func suggestedFixes(res dnscheck.Result) []dnsFixInput {
+	findings := slices.Concat(res.DMARC.Findings, res.SPF.Findings)
+	for _, k := range res.DKIM {
+		findings = append(findings, k.Findings...)
+	}
+	if res.MTASTS != nil {
+		findings = append(findings, res.MTASTS.Findings...)
+	}
+	if res.BIMI != nil {
+		findings = append(findings, res.BIMI.Findings...)
+	}
+	var out []dnsFixInput
+	for _, f := range findings {
+		if f.Fix == "" || f.FixName == "" {
+			continue
+		}
+		name, old, record := f.Change()
+		if c := (dnsFixInput{name, old, record}); !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// applyDNSFix applies a fix the DNS checks of a domain suggest, through the
+// connection serving the record's zone. The fix must still be suggested by
+// a new check, and the record it replaces still published at the provider.
+func (s *Server) applyDNSFix(w http.ResponseWriter, r *http.Request) error {
+	var in dnsFixInput
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	in.Name = dnsprovider.NormalizeZone(in.Name)
+	if in.Name == "" || in.New == "" {
+		return badRequest("name and new are required")
+	}
+	name, err := s.domainName(r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	orgID := orgFrom(ctx).ID
+	id, _ := pathUUID(r, "domainID")
+	res, err := s.checkDomain(ctx, id, name)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(suggestedFixes(res), in) {
+		return &apiError{Status: http.StatusConflict, Code: "fix_not_suggested",
+			Message: "the DNS check no longer suggests this change: check the domain again"}
+	}
+	conns, err := dnsconn.List(ctx, s.db, orgID)
+	if err != nil {
+		return err
+	}
+	m := dnsconn.ForDomain(conns, in.Name)
+	if m.Connection == nil {
+		return &apiError{Status: http.StatusConflict, Code: "no_dns_connection",
+			Message: "no connected DNS provider serves the zone of " + in.Name}
+	}
+	p, err := dnsconn.Open(ctx, s.db, s.box, s.dnsClient, orgID, *m.Connection)
+	if err != nil {
+		return err
+	}
+	actx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	err = dnsprovider.ApplyTXT(actx, p, m.Zone, dnsprovider.Change{Name: in.Name, Old: in.Old, New: in.New})
+	switch {
+	case errors.Is(err, dnsprovider.ErrConflict):
+		return &apiError{Status: http.StatusConflict, Code: "record_changed", Message: err.Error()}
+	case err != nil:
+		return &apiError{Status: http.StatusBadGateway, Code: "dns_provider_error",
+			Message: m.Connection.Name + ": " + err.Error()}
+	}
+	return writeJSON(w, http.StatusOK, appliedFix{dnsFixInput: in, ConnectionID: m.Connection.ID,
+		ConnectionName: m.Connection.Name, Zone: m.Zone})
 }

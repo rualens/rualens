@@ -3,7 +3,9 @@ package api
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -184,4 +186,98 @@ func TestDNSConnectionManualZones(t *testing.T) {
 		`{"zones":["example.net"]}`); code != http.StatusOK || len(out["zones"].([]any)) != 1 {
 		t.Errorf("update zones: %d %v", code, out)
 	}
+}
+
+// staticResolver answers TXT lookups from a map; other names do not exist.
+type staticResolver map[string][]string
+
+func (r staticResolver) LookupTXT(_ context.Context, name string) ([]string, error) {
+	if v, ok := r[name]; ok {
+		return v, nil
+	}
+	return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
+}
+
+func (staticResolver) LookupMX(_ context.Context, name string) ([]*net.MX, error) {
+	return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
+}
+
+func (staticResolver) LookupHost(_ context.Context, host string) ([]string, error) {
+	return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+}
+
+func TestApplyDNSFix(t *testing.T) {
+	pool := testDB(t)
+	orgID, users := testOrg(t, pool)
+	published := staticResolver{
+		"_dmarc.weak.example": {"v=DMARC1; p=bogus; rua=mailto:d@vendor.example"},
+		"weak.example":        {"v=spf1 +all", "google-site-verification=abc"},
+	}
+	h := testServer(t, pool, &config.Config{}, func(s *Server) { s.resolver = published })
+	base := "/api/v1/orgs/" + orgID.String()
+	mem := withTestDNS(t, "weak.example")
+	mem.Set("weak.example", "@", "v=spf1 +all", "google-site-verification=abc")
+	mem.Set("weak.example", "_dmarc", "v=DMARC1; p=bogus; rua=mailto:d@vendor.example")
+	domainID := addDomain(t, pool, orgID, "weak.example")
+	path := base + "/domains/" + domainID.String() + "/dns/apply"
+	spf := `{"name":"weak.example","old":"v=spf1 +all","new":"v=spf1 ~all"}`
+
+	// Without a connection, nothing serves the zone.
+	if code, out := do(t, h, users["admin"], http.MethodPost, path, spf); code != http.StatusConflict ||
+		!strings.Contains(errMessage(out), "no connected DNS provider") {
+		t.Errorf("apply without a connection: %d %v", code, out)
+	}
+	if code, out := do(t, h, users["admin"], http.MethodPost, base+"/dns-connections",
+		`{"kind":"memtest","secret":{"token":"good"}}`); code != http.StatusCreated {
+		t.Fatalf("connect: %d %v", code, out)
+	}
+	if code, _ := do(t, h, users["viewer"], http.MethodPost, path, spf); code != http.StatusForbidden {
+		t.Errorf("apply as viewer: %d, want 403", code)
+	}
+	if code, out := do(t, h, users["admin"], http.MethodPost, path,
+		`{"name":"weak.example","old":"v=spf1 +all","new":"v=spf1 -all"}`); code != http.StatusConflict ||
+		errCode(out) != "fix_not_suggested" {
+		t.Errorf("apply a change not suggested: %d %v", code, out)
+	}
+
+	if code, out := do(t, h, users["admin"], http.MethodPost, path, spf); code != http.StatusOK || out["zone"] != "weak.example" {
+		t.Fatalf("apply: %d %v", code, out)
+	}
+	got, _ := dnsprovider.TXT(context.Background(), mem, "weak.example", "weak.example")
+	slices.Sort(got)
+	if want := []string{"google-site-verification=abc", "v=spf1 ~all"}; !slices.Equal(got, want) {
+		t.Errorf("records after apply = %q, want %q", got, want)
+	}
+	// Resolvers still return the old record: applying again is a no-op.
+	if code, out := do(t, h, users["admin"], http.MethodPost, path, spf); code != http.StatusOK {
+		t.Errorf("apply again: %d %v", code, out)
+	}
+
+	// A record changed at the provider since the check is not overwritten.
+	mem.Set("weak.example", "_dmarc", "v=DMARC1; p=reject")
+	if code, out := do(t, h, users["admin"], http.MethodPost, path,
+		`{"name":"_dmarc.weak.example","old":"v=DMARC1; p=bogus; rua=mailto:d@vendor.example","new":"v=DMARC1; p=none; rua=mailto:d@vendor.example"}`); code != http.StatusConflict ||
+		errCode(out) != "record_changed" {
+		t.Errorf("apply over a changed record: %d %v", code, out)
+	}
+	// The report destination's zone is not connected.
+	if code, out := do(t, h, users["admin"], http.MethodPost, path,
+		`{"name":"weak.example._report._dmarc.vendor.example","new":"v=DMARC1"}`); code != http.StatusConflict ||
+		errCode(out) != "no_dns_connection" {
+		t.Errorf("apply in another zone: %d %v", code, out)
+	}
+
+	var n int
+	pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_events WHERE org_id = $1 AND action = 'dns_record.apply'`,
+		orgID).Scan(&n)
+	if n != 2 {
+		t.Errorf("audit events = %d, want 2", n)
+	}
+}
+
+// errCode returns the code of an error response.
+func errCode(out map[string]any) string {
+	e, _ := out["error"].(map[string]any)
+	c, _ := e["code"].(string)
+	return c
 }

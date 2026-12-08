@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"math"
-	"net"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -193,26 +192,36 @@ func (s *Server) checkDomainDNS(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	id, _ := pathUUID(r, "domainID")
-	sels, err := alerts.DKIMSelectors(r.Context(), s.db, id)
+	res, err := s.checkDomain(r.Context(), id, name)
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	return writeJSON(w, http.StatusOK, res)
+}
+
+// checkDomain runs every DNS check of a domain, with the fixes they suggest.
+func (s *Server) checkDomain(ctx context.Context, id uuid.UUID, name string) (dnscheck.Result, error) {
+	sels, err := alerts.DKIMSelectors(ctx, s.db, id)
+	if err != nil {
+		return dnscheck.Result{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	var res dnscheck.Result
 	var sts dnscheck.MTASTS
 	var bimi dnscheck.BIMI
 	dkim := make([]dnscheck.DKIMKey, len(sels))
 	var wg sync.WaitGroup
-	wg.Go(func() { res = dnscheck.Check(ctx, net.DefaultResolver, name) })
-	wg.Go(func() { sts = dnscheck.CheckMTASTS(ctx, net.DefaultResolver, s.fetch, name) })
-	wg.Go(func() { bimi = dnscheck.CheckBIMI(ctx, net.DefaultResolver, s.fetch, name) })
+	wg.Go(func() { res = dnscheck.Check(ctx, s.resolver, name) })
+	wg.Go(func() { sts = dnscheck.CheckMTASTS(ctx, s.resolver, s.fetch, name) })
+	wg.Go(func() { bimi = dnscheck.CheckBIMI(ctx, s.resolver, s.fetch, name) })
 	for i, sel := range sels {
-		wg.Go(func() { dkim[i] = dnscheck.CheckDKIM(ctx, net.DefaultResolver, name, sel.Selector, sel.Source) })
+		wg.Go(func() { dkim[i] = dnscheck.CheckDKIM(ctx, s.resolver, name, sel.Selector, sel.Source) })
 	}
 	wg.Wait()
 	res.DKIM, res.MTASTS, res.BIMI = dkim, &sts, &bimi
-	return writeJSON(w, http.StatusOK, res)
+	dnscheck.SuggestTLSRPT(&res)
+	return res, nil
 }
 
 // selectorRe matches DKIM selectors: DNS labels, possibly several.
@@ -322,7 +331,7 @@ func (s *Server) analyzeDomainSPF(w http.ResponseWriter, r *http.Request) error 
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	return writeJSON(w, http.StatusOK, dnscheck.AnalyzeSPF(ctx, net.DefaultResolver, name))
+	return writeJSON(w, http.StatusOK, dnscheck.AnalyzeSPF(ctx, s.resolver, name))
 }
 
 func (s *Server) domainName(r *http.Request) (string, error) {
