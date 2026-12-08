@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/libdns/libdns"
@@ -316,3 +317,57 @@ func jsonMessage(paths ...string) func([]byte) string {
 
 // errRequired is the error of a missing value.
 func errRequired(what string) error { return fmt.Errorf("%s is required", what) }
+
+// zoneIDs caches the provider's ids of zones, from the last zone list.
+type zoneIDs struct {
+	mu  sync.Mutex
+	ids map[string]string
+}
+
+func (z *zoneIDs) set(ids map[string]string) {
+	z.mu.Lock()
+	z.ids = ids
+	z.mu.Unlock()
+}
+
+// get returns the id of a zone, listing the zones with list when it is not
+// known yet.
+func (z *zoneIDs) get(ctx context.Context, provider, zone string, list func(context.Context) ([]string, error)) (string, error) {
+	z.mu.Lock()
+	id, ok := z.ids[zone]
+	z.mu.Unlock()
+	if ok {
+		return id, nil
+	}
+	if _, err := list(ctx); err != nil {
+		return "", err
+	}
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	if id, ok := z.ids[zone]; ok {
+		return id, nil
+	}
+	return "", fmt.Errorf("%s: no zone %s in the account", provider, zone)
+}
+
+// relName returns the name of a record relative to its zone, "" at the
+// apex.
+func relName(zone, name string) string {
+	if name == zone {
+		return ""
+	}
+	return strings.TrimSuffix(name, "."+zone)
+}
+
+// absName returns the name of a record from its name relative to the zone,
+// where "" and "@" are the apex.
+func absName(zone, rel string) string {
+	rel = normalizeZone(rel)
+	if rel == "" || rel == "@" || rel == zone {
+		return zone
+	}
+	if strings.HasSuffix(rel, "."+zone) {
+		return rel
+	}
+	return rel + "." + zone
+}

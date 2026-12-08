@@ -15,6 +15,13 @@ var endpoints = map[string]*string{
 	"ns1":              &ns1URL,
 	"constellix":       &constellixURL,
 	"akamai":           &akamaiBase,
+	"linode":           &linodeURL,
+	"vultr":            &vultrURL,
+	"netlify":          &netlifyURL,
+	"hetzner":          &hetznerURL,
+	"dreamhost":        &dreamhostURL,
+	"leaseweb":         &leasewebURL,
+	"hostinger":        &hostingerURL,
 }
 
 // SetURL replaces a base URL of a provider and returns a function restoring

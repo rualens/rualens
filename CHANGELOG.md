@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A domain without reports shows its onboarding on its page: the DMARC record, whether a source reads its `rua` address, whether external destinations accept the reports, the source fetching them, and the first report, with what to fix. The new First report missing alert fires when no report arrived some days after a domain was added (three by default) and lists the likely causes.
 - DNS providers now include Azure DNS, Google Cloud DNS, Oracle Cloud Infrastructure DNS, Alibaba Cloud DNS, Tencent Cloud DNSPod, Huawei Cloud DNS, OpenStack Designate and Exoscale; Alibaba, Tencent and Huawei connections take their zones by hand. Connections to private, loopback and link-local addresses are refused unless `RUALENS_DNS_ALLOW_PRIVATE` is true, and every call to a provider times out after a minute.
 - DNS providers now include the managed DNS services Akamai Edge DNS, IBM NS1 Connect, Constellix, DNS Made Easy, ClouDNS, Bunny DNS, Gcore, easyDNS, LuaDNS, DNSimple and deSEC; DNS Made Easy, Gcore, easyDNS and DNSimple connections take their zones by hand.
+- DNS providers now include the DNS of the hosting providers OVHcloud, Hetzner, DigitalOcean, Akamai Cloud (Linode), Vultr, Scaleway, IONOS, Infomaniak, netcup, Hostinger, TransIP, LeaseWeb, DreamHost, Netlify and Vercel; OVHcloud, DigitalOcean, Scaleway, Infomaniak, netcup and Vercel connections take their zones by hand.
 
 ### Fixed
 
