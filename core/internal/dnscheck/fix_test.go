@@ -167,3 +167,21 @@ func TestSuggestTLSRPT(t *testing.T) {
 		t.Errorf("fix without a rua address: %+v", res.MTASTS.Findings[0])
 	}
 }
+
+func TestAddRUA(t *testing.T) {
+	uri := "mailto:dmarc@reports.example"
+	for in, want := range map[string]string{
+		"v=DMARC1; p=none":                                   "v=DMARC1; p=none; rua=mailto:dmarc@reports.example",
+		"v=DMARC1; p=reject; pct=50":                         "v=DMARC1; p=reject; rua=mailto:dmarc@reports.example; pct=50",
+		"v=DMARC1; p=none; rua=mailto:a@example.com; fo=1":   "v=DMARC1; p=none; rua=mailto:a@example.com,mailto:dmarc@reports.example; fo=1",
+		"v=DMARC1; p=none; rua=mailto:DMARC@reports.example": "v=DMARC1; p=none; rua=mailto:DMARC@reports.example",
+		"v=DMARC1; p=none; rua=":                             "v=DMARC1; p=none; rua=mailto:dmarc@reports.example",
+	} {
+		if got := AddRUA(in, uri); got != want {
+			t.Errorf("AddRUA(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if !ExternalDestination("example.com", "reports.example") || ExternalDestination("example.com", "mail.example.com") {
+		t.Error("ExternalDestination is wrong")
+	}
+}

@@ -127,3 +127,49 @@ func AddSPFInclude(record, host string) string {
 	}
 	return strings.Join(slices.Insert(fields, at, "include:"+host), " ")
 }
+
+// AddRUA returns the DMARC record with uri, such as mailto:d@example.com,
+// among its aggregate report destinations: added to the rua tag, or as a new
+// rua tag after p. It returns record unchanged when uri is already there.
+func AddRUA(record, uri string) string {
+	addr := strings.ToLower(strings.TrimPrefix(strings.ToLower(uri), "mailto:"))
+	parts := strings.Split(record, ";")
+	for i, part := range parts {
+		k, v, ok := strings.Cut(part, "=")
+		if !ok || !strings.EqualFold(strings.TrimSpace(k), "rua") {
+			continue
+		}
+		if slices.Contains(MailtoAddresses(v), addr) {
+			return record
+		}
+		v = strings.TrimSpace(v)
+		if v == "" {
+			parts[i] = strings.TrimRight(part, " ") + uri
+		} else {
+			parts[i] = strings.TrimRight(part, " ") + "," + uri
+		}
+		return strings.Join(parts, ";")
+	}
+	type tag struct{ k, v string }
+	var tags []tag
+	for _, part := range parts {
+		k, v, ok := strings.Cut(part, "=")
+		if k, v = strings.TrimSpace(k), strings.TrimSpace(v); ok && k != "" {
+			tags = append(tags, tag{k, v})
+		}
+	}
+	at := slices.IndexFunc(tags, func(t tag) bool { return strings.EqualFold(t.k, "p") }) + 1
+	tags = slices.Insert(tags, max(at, min(1, len(tags))), tag{"rua", uri})
+	out := make([]string, len(tags))
+	for i, t := range tags {
+		out[i] = t.k + "=" + t.v
+	}
+	return strings.Join(out, "; ")
+}
+
+// ExternalDestination reports whether reports of domain sent to host need
+// the authorization record of RFC 7489 §7.1: host is outside the domain's
+// organizational domain.
+func ExternalDestination(domain, host string) bool {
+	return organizationalDomain(strings.ToLower(host)) != organizationalDomain(strings.ToLower(domain))
+}
