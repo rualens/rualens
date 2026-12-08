@@ -122,6 +122,13 @@ func (f *fakeAdmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.featurePuts++
 		f.loginV2, _ = body["loginV2"].(map[string]any)
 		_, _ = w.Write([]byte("{}"))
+	case p == "/v2/users" && r.Method == http.MethodPost:
+		q, _ := json.Marshal(body["queries"])
+		var res []map[string]string
+		if strings.Contains(string(q), `"userName":"login-client"`) {
+			res = append(res, map[string]string{"userId": "login-client-id"})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"result": res})
 	case p == "/v2/actions/targets" && r.Method == http.MethodPost:
 		f.next++
 		id := fmt.Sprintf("target-%d", f.next)
@@ -305,7 +312,8 @@ func TestEnsureActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.Events.SigningKey == "" || a.Claims.SigningKey == "" || a.Events.ID == a.Claims.ID {
+	if a.Events.SigningKey == "" || a.Claims.SigningKey == "" || a.Registration.SigningKey == "" ||
+		a.Events.ID == a.Claims.ID || a.Registration.ID == a.Events.ID || a.LoginClientID != "login-client-id" {
 		t.Fatalf("actions = %+v", a)
 	}
 	if ep := f.targets[a.Claims.ID]["endpoint"]; ep != "http://rualens-api:8000/api/v1/zitadel/actions/claims" {
@@ -317,13 +325,24 @@ func TestEnsureActions(t *testing.T) {
 	if _, ok := f.targets[a.Events.ID]["restWebhook"]; !ok {
 		t.Errorf("events target is not a webhook: %v", f.targets[a.Events.ID])
 	}
-	if len(f.executions) != 5 {
+	reg := f.targets[a.Registration.ID]
+	if hook, _ := reg["restWebhook"].(map[string]any); hook["interruptOnError"] != true ||
+		reg["endpoint"] != "http://rualens-api:8000/api/v1/zitadel/actions/registration" {
+		t.Errorf("registration target = %v", reg)
+	}
+	if hook, _ := f.targets[a.Events.ID]["restWebhook"].(map[string]any); hook["interruptOnError"] != false {
+		t.Errorf("events target interrupts: %v", f.targets[a.Events.ID])
+	}
+	if len(f.executions) != 7 {
 		t.Errorf("executions = %v", f.executions)
 	}
 	for cond, targets := range f.executions {
 		want := a.Events.ID
-		if strings.Contains(cond, "function") {
+		switch {
+		case strings.Contains(cond, "function"):
 			want = a.Claims.ID
+		case strings.Contains(cond, `"request"`):
+			want = a.Registration.ID
 		}
 		if len(targets) != 1 || targets[0] != want {
 			t.Errorf("execution %s -> %v, want %s", cond, targets, want)
@@ -335,7 +354,7 @@ func TestEnsureActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if *again != *a || len(f.targets) != 2 {
+	if *again != *a || len(f.targets) != 3 {
 		t.Fatalf("rerun = %+v, targets = %v", again, f.targets)
 	}
 	if ep := f.targets[a.Events.ID]["endpoint"]; ep != "http://api:8000/api/v1/zitadel/actions/events" {

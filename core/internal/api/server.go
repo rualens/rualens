@@ -110,6 +110,7 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 		// Called by Zitadel action targets; requests are signed.
 		r.Post("/zitadel/actions/events", s.handle(s.zitadelActionEvents))
 		r.Post("/zitadel/actions/claims", s.handle(s.zitadelActionClaims))
+		r.Post("/zitadel/actions/registration", s.handle(s.zitadelActionRegistration))
 
 		r.Group(func(r chi.Router) {
 			r.Use(authn)
@@ -266,6 +267,10 @@ func (s *Server) publicConfig(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	registration, err := s.instance.RegistrationMode(r.Context())
+	if err != nil {
+		return err
+	}
 	return writeJSON(w, http.StatusOK, map[string]any{
 		"version": version.Version,
 		"oidc": map[string]any{
@@ -277,6 +282,7 @@ func (s *Server) publicConfig(w http.ResponseWriter, r *http.Request) error {
 			"org_creation": creation == instance.OrgCreationEveryone,
 			"email":        email,
 			"source_kinds": kinds,
+			"registration": registration,
 		},
 	})
 }

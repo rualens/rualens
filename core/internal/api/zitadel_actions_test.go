@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -124,5 +125,96 @@ func TestZitadelActions(t *testing.T) {
 	intent(zuser, map[string]any{"sub": ext}, "")
 	if got := claims(); got != `{"append_claims":[{"key":"groups","value":[]}]}` {
 		t.Errorf("claims without groups: %s", got)
+	}
+}
+
+// TestZitadelActionRegistration checks which user creations the sign-up
+// check lets through in each registration mode.
+func TestZitadelActionRegistration(t *testing.T) {
+	if os.Getenv("RUALENS_REGISTRATION") != "" {
+		t.Skip("RUALENS_REGISTRATION locks the registration group")
+	}
+	pool := testDB(t)
+	ctx := context.Background()
+	st := settings.New(pool)
+	if err := st.Set(ctx, settings.KeyZitadelActions,
+		`{"registration":{"id":"3","signing_key":"reg-key"},"login_client_id":"login"}`); err != nil {
+		t.Fatal(err)
+	}
+	adminEmail := "reg-" + uuid.NewString()[:8] + "@example.com"
+	admin := testUser(t, pool, adminEmail)
+	org, _ := testOrg(t, pool)
+	invited := "invited-" + uuid.NewString()[:8] + "@example.com"
+	idp, ext, group := uuid.NewString(), uuid.NewString(), "reg-"+uuid.NewString()[:8]
+	if _, err := pool.Exec(ctx, `INSERT INTO invitations (org_id, email, role, expires_at) VALUES ($1, $2, 'viewer', now() + interval '1 day')`,
+		org, invited); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO group_role_mappings (org_id, group_name, role) VALUES ($1, $2, 'viewer')`, org, group); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO zitadel_idp_groups (idp_id, external_user_id, groups) VALUES ($1, $2, $3)`,
+		idp, ext, []string{"other", group}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx := context.Background()
+		st.Set(ctx, settings.KeyZitadelActions, "")
+		pool.Exec(ctx, `DELETE FROM zitadel_idp_groups WHERE idp_id = $1`, idp)
+		pool.Exec(ctx, `DELETE FROM instance_settings WHERE name = 'registration'`)
+		pool.Exec(ctx, `DELETE FROM audit_events WHERE org_id IS NULL AND target_id = 'registration'`)
+	})
+	h := testServer(t, pool, &config.Config{AdminEmail: adminEmail})
+
+	check := func(caller string, request map[string]any) int {
+		t.Helper()
+		body, _ := json.Marshal(map[string]any{"fullMethod": "/zitadel.user.v2.UserService/AddHumanUser",
+			"userID": caller, "request": request})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/zitadel/actions/registration", strings.NewReader(string(body)))
+		req.Header.Set("ZITADEL-Signature", signAction("reg-key", body, time.Now()))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	setMode := func(mode string) {
+		t.Helper()
+		if code, body := doAs(t, h, admin, adminEmail, http.MethodPut, "/api/v1/instance/settings/registration",
+			`{"values":{"mode":"`+mode+`"}}`); code != http.StatusOK {
+			t.Fatalf("save %s: %d %s", mode, code, body)
+		}
+	}
+	byEmail := func(email string) map[string]any { return map[string]any{"email": map[string]any{"email": email}} }
+	byIdP := map[string]any{"human": map[string]any{"email": map[string]any{"email": "someone@example.com"},
+		"idpLinks": []any{map[string]any{"idpId": idp, "userId": ext}}}}
+	stranger := byEmail("stranger@example.com")
+
+	if code := check("login", stranger); code != http.StatusOK {
+		t.Errorf("open by default: %d", code)
+	}
+	setMode("invited")
+	for name, c := range map[string]struct {
+		caller  string
+		request map[string]any
+		want    int
+	}{
+		"invited":                {"login", byEmail(strings.ToUpper(invited)), http.StatusOK},
+		"stranger":               {"login", stranger, http.StatusForbidden},
+		"mapped group":           {"login", byIdP, http.StatusOK},
+		"created in the console": {"console-admin", stranger, http.StatusOK},
+	} {
+		if code := check(c.caller, c.request); code != c.want {
+			t.Errorf("invited, %s: %d, want %d", name, code, c.want)
+		}
+	}
+	setMode("closed")
+	if code := check("login", byEmail(invited)); code != http.StatusForbidden {
+		t.Errorf("closed, invited: %d, want 403", code)
+	}
+	if code := check("console-admin", stranger); code != http.StatusOK {
+		t.Errorf("closed, console: %d, want 200", code)
+	}
+	if code, _ := doAs(t, h, admin, adminEmail, http.MethodPut, "/api/v1/instance/settings/registration",
+		`{"values":{"mode":"some"}}`); code != http.StatusBadRequest {
+		t.Errorf("unknown mode: %d, want 400", code)
 	}
 }

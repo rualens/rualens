@@ -18,12 +18,13 @@ import (
 // Groups returns the groups of settings of the instance, in the order the
 // app shows them.
 func Groups() []Group {
-	return []Group{Organizations, Language, Retention, Uploads, SMTP, Google, Microsoft}
+	return []Group{Organizations, Registration, Language, Retention, Uploads, SMTP, Google, Microsoft}
 }
 
 // The names of the groups.
 const (
 	GroupOrganizations = "organizations"
+	GroupRegistration  = "registration"
 	GroupLanguage      = "language"
 	GroupRetention     = "retention"
 	GroupUploads       = "uploads"
@@ -202,6 +203,49 @@ func (s *Store) OrgCreation(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return st.Values.String("creation"), nil
+}
+
+// Who may create an account on the login pages of the bundled Zitadel.
+const (
+	RegistrationOpen    = "open"
+	RegistrationInvited = "invited"
+	RegistrationClosed  = "closed"
+)
+
+// Registration says who may sign up on the login pages of the bundled
+// Zitadel: anyone, only email addresses with a pending invitation, or
+// nobody, when administrators create the accounts in the Zitadel console.
+var Registration = Group{
+	Name: GroupRegistration,
+	Lock: []string{"RUALENS_REGISTRATION"},
+	Fields: []Field{
+		{Name: "mode", Env: "RUALENS_REGISTRATION", Default: RegistrationOpen, FromEnv: parseRegistration},
+	},
+	Validate: func(v Values) error {
+		if _, err := parseRegistration(v.String("mode")); err != nil {
+			return Invalid("mode %s", err)
+		}
+		return nil
+	},
+}
+
+func parseRegistration(raw string) (any, error) {
+	raw = strings.ToLower(strings.TrimSpace(raw))
+	switch raw {
+	case RegistrationOpen, RegistrationInvited, RegistrationClosed:
+		return raw, nil
+	}
+	return nil, errors.New("must be open, invited or closed")
+}
+
+// RegistrationMode returns who may sign up: RegistrationOpen,
+// RegistrationInvited or RegistrationClosed.
+func (s *Store) RegistrationMode(ctx context.Context) (string, error) {
+	st, err := s.Get(ctx, GroupRegistration)
+	if err != nil {
+		return "", err
+	}
+	return st.Values.String("mode"), nil
 }
 
 // Language is the language of emails to users and channels without one.

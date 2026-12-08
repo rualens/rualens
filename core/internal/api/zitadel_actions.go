@@ -19,6 +19,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/rualens/rualens/core/internal/instance"
 	"github.com/rualens/rualens/core/internal/membership"
 	"github.com/rualens/rualens/core/internal/settings"
 	"github.com/rualens/rualens/core/internal/zitadel"
@@ -261,4 +262,116 @@ func claimNames(raw json.RawMessage) []string {
 		return nil
 	}
 	return slices.Sorted(maps.Keys(m))
+}
+
+// actionRequest is the payload of a request execution: the method about to
+// be called, its caller and its request.
+type actionRequest struct {
+	FullMethod string          `json:"fullMethod"`
+	UserID     string          `json:"userID"`
+	Request    json.RawMessage `json:"request"`
+}
+
+// newUser is what decides whether an account created on the login pages may
+// be created: its email and the identity providers it is linked to.
+type newUser struct {
+	Email struct {
+		Email string `json:"email"`
+	} `json:"email"`
+	IdPLinks []idpLink `json:"idpLinks"`
+	Human    struct {
+		Email struct {
+			Email string `json:"email"`
+		} `json:"email"`
+		IdPLinks []idpLink `json:"idpLinks"`
+	} `json:"human"`
+}
+
+// errSignUpRefused interrupts an account creation the registration setting
+// does not allow. The login recognises its message.
+var errSignUpRefused = &apiError{Status: http.StatusForbidden, Code: "sign_up_refused",
+	Message: "rualens: sign-up is not allowed for this email address"}
+
+// zitadelActionRegistration is called by Zitadel before it creates a user.
+// Accounts created by the login client, through sign-up or the first sign-in
+// with an identity provider, are refused when the registration setting does
+// not allow them; users created by administrators are never refused.
+func (s *Server) zitadelActionRegistration(w http.ResponseWriter, r *http.Request) error {
+	body, err := s.verifyAction(r, func(a zitadel.Actions) zitadel.ActionTarget { return a.Registration })
+	if err != nil {
+		return err
+	}
+	var req actionRequest
+	if err := json.Unmarshal(body, &req); err != nil {
+		return badRequest("invalid JSON body: %v", err)
+	}
+	ctx := r.Context()
+	ok, err := s.signUpAllowed(ctx, req)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		slog.Info("sign-up refused by the registration setting", "method", req.FullMethod)
+		return errSignUpRefused
+	}
+	return writeJSON(w, http.StatusOK, struct{}{})
+}
+
+func (s *Server) signUpAllowed(ctx context.Context, req actionRequest) (bool, error) {
+	v, err := s.settings.Get(ctx, settings.KeyZitadelActions)
+	if err != nil {
+		return false, err
+	}
+	var actions zitadel.Actions
+	_ = json.Unmarshal([]byte(v), &actions)
+	// Without the login client's ID every caller is treated as the login.
+	if actions.LoginClientID != "" && req.UserID != actions.LoginClientID {
+		return true, nil
+	}
+	mode, err := s.instance.RegistrationMode(ctx)
+	if err != nil {
+		return false, err
+	}
+	switch mode {
+	case instance.RegistrationOpen:
+		return true, nil
+	case instance.RegistrationClosed:
+		return false, nil
+	}
+	var u newUser
+	if err := json.Unmarshal(req.Request, &u); err != nil {
+		return false, badRequest("invalid user creation request: %v", err)
+	}
+	email := strings.TrimSpace(u.Email.Email)
+	if email == "" {
+		email = strings.TrimSpace(u.Human.Email.Email)
+	}
+	links := append(u.IdPLinks, u.Human.IdPLinks...)
+	var allowed bool
+	// Invited, or in a group of the identity provider that a group mapping
+	// gives a role, as recorded when the provider's sign-in was retrieved.
+	err = s.db.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM invitations WHERE email = $1 AND $1 <> '' AND expires_at > now())
+			OR EXISTS (SELECT 1 FROM zitadel_idp_groups g
+				JOIN unnest($2::text[], $3::text[]) AS l(idp_id, external_user_id)
+					ON g.idp_id = l.idp_id AND g.external_user_id = l.external_user_id
+				JOIN group_role_mappings m ON m.group_name = ANY (g.groups))`,
+		email, idpIDs(links), externalIDs(links)).Scan(&allowed)
+	return allowed, err
+}
+
+func idpIDs(links []idpLink) []string {
+	ids := make([]string, len(links))
+	for i, l := range links {
+		ids[i] = l.IdPID
+	}
+	return ids
+}
+
+func externalIDs(links []idpLink) []string {
+	ids := make([]string, len(links))
+	for i, l := range links {
+		ids[i] = l.UserID
+	}
+	return ids
 }

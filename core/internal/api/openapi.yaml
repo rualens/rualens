@@ -229,6 +229,36 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {$ref: '#/components/responses/NotFound'}
 
+  /api/v1/zitadel/actions/registration:
+    post:
+      operationId: zitadelActionRegistration
+      tags: [Internal]
+      summary: Zitadel sign-up check
+      description: |
+        Called by Zitadel before it creates a user. A user the login pages
+        create, through sign-up or the first sign-in with an identity
+        provider, is refused with `403 sign_up_refused` when the
+        `registration` instance settings do not allow it; Zitadel then stops
+        the creation. Requests carry a `ZITADEL-Signature` header.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ZitadelSignature'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '200':
+          description: The user may be created.
+          content:
+            application/json:
+              schema: {type: object}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
   /api/v1/me:
     get:
       operationId: getMe
@@ -413,6 +443,12 @@ paths:
             only, or `nobody`, when users join by invitation only. Locked by
             `RUALENS_ALLOW_ORG_CREATION`, which takes these values or `true`
             and `false`.
+          - `registration`: who may sign up on the login pages of the
+            bundled Zitadel. Field `mode`: `open` (the default), `invited`
+            for email addresses with a pending invitation and users in an
+            identity provider group that a group mapping gives a role, or
+            `closed`. Users created in the Zitadel console are not affected.
+            Locked by `RUALENS_REGISTRATION`.
           - `language`: the language of emails to users and channels without
             one. Field `default`, such as `en`. Locked by
             `RUALENS_DEFAULT_LOCALE`.
@@ -439,7 +475,7 @@ paths:
           Both apps use the redirect URI `<RUALENS_PUBLIC_URL>/api/v1/oauth/callback`;
           a connector is offered in `features.source_kinds` of
           `/api/v1/config` once its app is set.
-        schema: {type: string, enum: [organizations, language, retention, uploads, smtp, google, microsoft]}
+        schema: {type: string, enum: [organizations, registration, language, retention, uploads, smtp, google, microsoft]}
     get:
       operationId: getInstanceSettings
       tags: [Instance administration]
@@ -2457,7 +2493,7 @@ components:
             scopes: {type: string, description: Space-separated scopes to request.}
         features:
           type: object
-          required: [org_creation, email, source_kinds]
+          required: [org_creation, email, source_kinds, registration]
           properties:
             org_creation: {type: boolean, description: 'Every user may create organizations; see `org_creation` of `/me` for the caller.'}
             email: {type: boolean, description: The instance can send email.}
@@ -2465,6 +2501,10 @@ components:
               type: array
               description: The source kinds the instance is configured for.
               items: {type: string}
+            registration:
+              type: string
+              enum: [open, invited, closed]
+              description: Who may sign up on the login pages of the bundled Zitadel.
 
     User:
       type: object
