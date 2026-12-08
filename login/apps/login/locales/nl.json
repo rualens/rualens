@@ -475,6 +475,9 @@
   },
   "rualens": {
     "headline": "Zie wie e-mail verstuurt namens uw domein",
-    "tagline": "RuaLens leest uw DMARC-rapporten en toont welke afzenders slagen, welke falen en wat u moet oplossen voordat u uw beleid afdwingt."
+    "tagline": "RuaLens leest uw DMARC-rapporten en toont welke afzenders slagen, welke falen en wat u moet oplossen voordat u uw beleid afdwingt.",
+    "signUpInvited": "Alleen uitgenodigde e-mailadressen kunnen zich registreren. Gebruik het adres waarnaar je uitnodiging is verstuurd.",
+    "signUpRefused": "Dit e-mailadres heeft geen uitnodiging. Vraag een beheerder van je organisatie om je uit te nodigen en registreer je daarna met het uitgenodigde adres.",
+    "signUpClosed": "Registreren is gesloten. Vraag een beheerder om je account aan te maken."
   }
 }

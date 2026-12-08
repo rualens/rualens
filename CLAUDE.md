@@ -77,7 +77,8 @@ Full stack (run in `deploy/`): `./setup.sh` once to generate `.env`, then `docke
 
 **Login** (`login/`):
 - A fork of Zitadel's login app (Next.js), MIT-licensed unlike the rest of the repository, built as `ghcr.io/rualens/rualens-login`. `login/ZITADEL_VERSION` names the Zitadel release it comes from; the `zitadel-api` image in `deploy/compose.yml` pins the same release (CI checks it), and both move together with a RuaLens release.
-- RuaLens changes stay in a few places so upstream releases can be ported: tokens in `src/styles/globals.scss` and `tailwind.config.mjs`, `src/components/rualens-*.tsx`, the restyled shared components, `src/i18n/request.ts` and `locales/`. `login/README.md` describes the update procedure.
+- RuaLens changes stay in a few places so upstream releases can be ported: tokens in `src/styles/globals.scss` and `tailwind.config.mjs`, `src/components/rualens-*.tsx`, `src/lib/rualens.ts`, the restyled shared components, `src/i18n/request.ts` and `locales/`.
+- Sign-up follows the `registration` instance setting: `src/lib/rualens.ts` reads it from `/api/v1/config` at `RUALENS_API_URL` and turns `allowRegister` off when it is `closed`, and Zitadel calls the API through a signed action (`internal/zitadel/actions.go`, `/api/v1/zitadel/actions/registration`) before creating a user through the login, which refuses sign-ups the setting does not allow. `login/README.md` describes the update procedure.
 - Colours and texts ignore Zitadel's branding settings; the label policy set by `bootstrap` only brands Zitadel's emails and console.
 
 **Deploy.**

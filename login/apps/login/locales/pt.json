@@ -475,6 +475,9 @@
   },
   "rualens": {
     "headline": "Veja quem envia e-mails em nome do seu domínio",
-    "tagline": "O RuaLens lê os seus relatórios DMARC e mostra quais remetentes passam nas verificações, quais falham e o que corrigir antes de aplicar a sua política."
+    "tagline": "O RuaLens lê os seus relatórios DMARC e mostra quais remetentes passam nas verificações, quais falham e o que corrigir antes de aplicar a sua política.",
+    "signUpInvited": "Só podem registar-se endereços de email convidados. Use o endereço para o qual o convite foi enviado.",
+    "signUpRefused": "Este endereço de email não tem convite. Peça a um administrador da sua organização que o convide e registe-se depois com o endereço convidado.",
+    "signUpClosed": "O registo está fechado. Peça a um administrador que crie a sua conta."
   }
 }

@@ -476,6 +476,9 @@
   },
   "rualens": {
     "headline": "See who sends email as your domain",
-    "tagline": "RuaLens reads your DMARC reports and shows which senders pass, which fail and what to fix before you enforce your policy."
+    "tagline": "RuaLens reads your DMARC reports and shows which senders pass, which fail and what to fix before you enforce your policy.",
+    "signUpInvited": "Only email addresses with an invitation can sign up. Use the address your invitation was sent to.",
+    "signUpRefused": "This email address has no invitation. Ask an administrator of your organization to invite you, then sign up with the invited address.",
+    "signUpClosed": "Sign-up is closed. Ask an administrator to create your account."
   }
 }

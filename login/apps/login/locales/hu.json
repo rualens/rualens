@@ -475,6 +475,9 @@
   },
   "rualens": {
     "headline": "Lássa, ki küld e-mailt a domainje nevében",
-    "tagline": "A RuaLens beolvassa a DMARC-jelentéseit, és megmutatja, mely küldők felelnek meg, melyek nem, és mit kell javítani, mielőtt szigorítja a házirendet."
+    "tagline": "A RuaLens beolvassa a DMARC-jelentéseit, és megmutatja, mely küldők felelnek meg, melyek nem, és mit kell javítani, mielőtt szigorítja a házirendet.",
+    "signUpInvited": "Csak meghívott e-mail-címekkel lehet regisztrálni. Használd azt a címet, amelyre a meghívó érkezett.",
+    "signUpRefused": "Ehhez az e-mail-címhez nem tartozik meghívó. Kérd meg a szervezeted egyik rendszergazdáját, hogy hívjon meg, majd regisztrálj a meghívott címmel.",
+    "signUpClosed": "A regisztráció le van zárva. Kérd meg egy rendszergazdát, hogy hozza létre a fiókodat."
   }
 }

@@ -475,6 +475,9 @@
   },
   "rualens": {
     "headline": "Alan adınız adına kimin e-posta gönderdiğini görün",
-    "tagline": "RuaLens DMARC raporlarınızı okur; hangi göndericilerin denetimleri geçtiğini, hangilerinin başarısız olduğunu ve politikanızı uygulamadan önce neyi düzeltmeniz gerektiğini gösterir."
+    "tagline": "RuaLens DMARC raporlarınızı okur; hangi göndericilerin denetimleri geçtiğini, hangilerinin başarısız olduğunu ve politikanızı uygulamadan önce neyi düzeltmeniz gerektiğini gösterir.",
+    "signUpInvited": "Yalnızca davet edilen e-posta adresleri kaydolabilir. Davetin gönderildiği adresi kullanın.",
+    "signUpRefused": "Bu e-posta adresi için davet yok. Kuruluşunuzun bir yöneticisinden sizi davet etmesini isteyin, ardından davet edilen adresle kaydolun.",
+    "signUpClosed": "Kayıt kapalı. Hesabınızı oluşturması için bir yöneticiye başvurun."
   }
 }

@@ -475,6 +475,9 @@
   },
   "rualens": {
     "headline": "Zobacz, kto wysyła e-maile w imieniu Twojej domeny",
-    "tagline": "RuaLens czyta Twoje raporty DMARC i pokazuje, którzy nadawcy przechodzą weryfikację, którzy nie i co poprawić przed wymuszeniem polityki."
+    "tagline": "RuaLens czyta Twoje raporty DMARC i pokazuje, którzy nadawcy przechodzą weryfikację, którzy nie i co poprawić przed wymuszeniem polityki.",
+    "signUpInvited": "Zarejestrować się mogą tylko zaproszone adresy e-mail. Użyj adresu, na który wysłano zaproszenie.",
+    "signUpRefused": "Ten adres e-mail nie ma zaproszenia. Poproś administratora swojej organizacji o zaproszenie, a następnie zarejestruj się zaproszonym adresem.",
+    "signUpClosed": "Rejestracja jest zamknięta. Poproś administratora o utworzenie konta."
   }
 }

@@ -3,6 +3,7 @@
 import { getSessionCookieById } from "@/lib/cookies";
 import { isClassifiedError } from "@/lib/grpc/interceptors/error-classification";
 import { createLogger } from "@/lib/logger";
+import { isSignUpRefused } from "@/lib/rualens";
 import { getServiceConfig } from "@/lib/service-url";
 import {
   addIDPLink,
@@ -714,7 +715,8 @@ async function handleAutoCreation(ctx: IDPHandlerContext): Promise<IDPHandlerRes
     } catch (error: unknown) {
       logger.error("Error auto-creating user", { error });
       const params = buildRedirectParams();
-      return { redirect: `/idp/${provider}/failure?${params}&error=user_creation_failed` };
+      const reason = isSignUpRefused(error) ? "sign_up_refused" : "user_creation_failed";
+      return { redirect: `/idp/${provider}/failure?${params}&error=${reason}` };
     }
   }
 

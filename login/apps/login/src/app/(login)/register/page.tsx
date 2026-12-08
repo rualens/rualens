@@ -3,6 +3,7 @@ import { DynamicTheme } from "@/components/dynamic-theme";
 import { RegisterForm } from "@/components/register-form";
 import { SignInWithIdp } from "@/components/sign-in-with-idp";
 import { Translated } from "@/components/translated";
+import { registrationMode } from "@/lib/rualens";
 import { getServiceConfig } from "@/lib/service-url";
 import {
   getActiveIdentityProviders,
@@ -91,6 +92,11 @@ export default async function Page(props: { searchParams: Promise<Record<string 
         <p className="ztdl-p">
           <Translated i18nKey="description" namespace="register" />
         </p>
+        {(await registrationMode()) === "invited" && (
+          <p className="ztdl-p">
+            <Translated i18nKey="signUpInvited" namespace="rualens" />
+          </p>
+        )}
       </div>
 
       <div className="w-full">

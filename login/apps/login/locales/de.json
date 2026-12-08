@@ -475,6 +475,9 @@
   },
   "rualens": {
     "headline": "Sehen Sie, wer E-Mails im Namen Ihrer Domain versendet",
-    "tagline": "RuaLens liest Ihre DMARC-Berichte und zeigt, welche Absender die Prüfungen bestehen, welche nicht und was vor dem Durchsetzen Ihrer Richtlinie zu beheben ist."
+    "tagline": "RuaLens liest Ihre DMARC-Berichte und zeigt, welche Absender die Prüfungen bestehen, welche nicht und was vor dem Durchsetzen Ihrer Richtlinie zu beheben ist.",
+    "signUpInvited": "Nur eingeladene E-Mail-Adressen können sich registrieren. Verwende die Adresse, an die deine Einladung gesendet wurde.",
+    "signUpRefused": "Für diese E-Mail-Adresse gibt es keine Einladung. Bitte eine Administratorin oder einen Administrator deiner Organisation, dich einzuladen, und registriere dich dann mit der eingeladenen Adresse.",
+    "signUpClosed": "Die Registrierung ist geschlossen. Bitte eine Administratorin oder einen Administrator, dein Konto anzulegen."
   }
 }

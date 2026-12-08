@@ -475,6 +475,9 @@
   },
   "rualens": {
     "headline": "Scopri chi invia email a nome del tuo dominio",
-    "tagline": "RuaLens legge i tuoi report DMARC e mostra quali mittenti superano i controlli, quali no e cosa correggere prima di applicare la tua policy."
+    "tagline": "RuaLens legge i tuoi report DMARC e mostra quali mittenti superano i controlli, quali no e cosa correggere prima di applicare la tua policy.",
+    "signUpInvited": "Possono registrarsi solo gli indirizzi email invitati. Usa l’indirizzo a cui è arrivato l’invito.",
+    "signUpRefused": "Questo indirizzo email non ha un invito. Chiedi a un amministratore della tua organizzazione di invitarti, poi registrati con l’indirizzo invitato.",
+    "signUpClosed": "La registrazione è chiusa. Chiedi a un amministratore di creare il tuo account."
   }
 }

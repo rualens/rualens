@@ -1,5 +1,6 @@
 "use server";
 
+import { isSignUpRefused, registrationMode } from "@/lib/rualens";
 import { createSessionAndUpdateCookie, createSessionForIdpAndUpdateCookie } from "@/lib/server/cookie";
 import { addHumanUser, addIDPLink, getLoginSettings, getUserByID, listAuthenticationMethodTypes } from "@/lib/zitadel";
 import { Code, ConnectError, Duration, create } from "@zitadel/client";
@@ -88,9 +89,12 @@ export async function registerUser(
     organization: command.organization,
   }).catch((error) => {
     logger.error("Failed to create user", { error });
-    return null;
+    return isSignUpRefused(error) ? ("refused" as const) : null;
   });
 
+  if (addResponse === "refused") {
+    return { error: await signUpRefusedMessage() };
+  }
   if (!addResponse) {
     return { error: t("errors.couldNotCreateUser") };
   }
@@ -215,13 +219,21 @@ export async function registerUserAndLinkToIDP(
     return { error: t("errors.registerNotAllowed") };
   }
 
-  const addUserResponse = await addHumanUser({
-    serviceConfig,
-    email: command.email,
-    firstName: command.firstName,
-    lastName: command.lastName,
-    organization: command.organization,
-  });
+  let addUserResponse;
+  try {
+    addUserResponse = await addHumanUser({
+      serviceConfig,
+      email: command.email,
+      firstName: command.firstName,
+      lastName: command.lastName,
+      organization: command.organization,
+    });
+  } catch (error) {
+    if (isSignUpRefused(error)) {
+      return { error: await signUpRefusedMessage() };
+    }
+    throw error;
+  }
 
   const idpLink = await addIDPLink({
     serviceConfig,
@@ -303,4 +315,10 @@ export async function registerUserAndLinkToIDP(
         },
     loginSettings?.defaultRedirectUri,
   );
+}
+
+/** signUpRefusedMessage explains a sign-up the registration setting of RuaLens refused. */
+async function signUpRefusedMessage(): Promise<string> {
+  const t = await getTranslations("rualens");
+  return (await registrationMode()) === "closed" ? t("signUpClosed") : t("signUpRefused");
 }

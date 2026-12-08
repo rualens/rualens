@@ -32,6 +32,7 @@ import {
   VerifyU2FRegistrationRequest,
 } from "@zitadel/proto/zitadel/user/v2/user_service_pb";
 import { getTranslations } from "next-intl/server";
+import { withRegistration } from "./rualens";
 
 import { getUserAgent } from "./fingerprint";
 
@@ -188,10 +189,13 @@ export async function getLoginSettings({
       .then((resp) => (resp.settings ? resp.settings : undefined));
   };
 
-  return freshCache(
-    instanceCacheKey(serviceConfig, `getLoginSettings-${organization || "instance"}`),
-    fetcher,
-    getTTLForKey("getLoginSettings", defaultCacheTTL),
+  // RuaLens decides whether sign-up is open; see lib/rualens.ts.
+  return withRegistration(
+    await freshCache(
+      instanceCacheKey(serviceConfig, `getLoginSettings-${organization || "instance"}`),
+      fetcher,
+      getTTLForKey("getLoginSettings", defaultCacheTTL),
+    ),
   );
 }
 
