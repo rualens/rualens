@@ -262,3 +262,28 @@ func TestDKIMSelectors(t *testing.T) {
 		t.Errorf("snapshots = %s", snaps)
 	}
 }
+
+func TestRecordPublished(t *testing.T) {
+	f := newStatsFixture(t)
+	ctx := context.Background()
+	id := f.domain("example.com")
+	steps := []struct {
+		name string
+		txts []string
+	}{
+		{"_dmarc.example.com", []string{"v=DMARC1; p=quarantine; pct=25", "unrelated"}},
+		{"example.com", []string{"google-site-verification=x", "v=spf1 -all"}},
+		{"_dmarc.example.com", []string{"v=DMARC1; p=quarantine; pct=25"}}, // unchanged
+		{"s1._domainkey.example.com", []string{"v=DKIM1; p=abc"}},
+		{"example.com._report._dmarc.vendor.example", []string{"v=DMARC1"}}, // not tracked
+	}
+	for _, s := range steps {
+		if err := RecordPublished(ctx, f.pool, id, "example.com", s.name, s.txts); err != nil {
+			t.Fatalf("RecordPublished(%s): %v", s.name, err)
+		}
+	}
+	want := []string{"dmarc=v=DMARC1; p=quarantine; pct=25", "spf=v=spf1 -all", "dkim:s1=v=DKIM1; p=abc"}
+	if got := f.snapshots(id); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("snapshots = %q, want %q", got, want)
+	}
+}

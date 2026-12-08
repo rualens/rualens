@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"slices"
 	"strings"
 	"time"
@@ -257,4 +258,55 @@ func (dnsChange) Evaluate(ctx context.Context, db *pgxpool.Pool, orgID uuid.UUID
 		}
 	}
 	return firing, nil
+}
+
+// publishedTXT answers the lookup of one name with the given records, and
+// reports whether that name was asked.
+type publishedTXT struct {
+	name  string
+	txts  []string
+	asked bool
+}
+
+func (p *publishedTXT) LookupTXT(_ context.Context, name string) ([]string, error) {
+	if !strings.EqualFold(strings.TrimSuffix(name, "."), p.name) {
+		return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
+	}
+	p.asked = true
+	return p.txts, nil
+}
+
+// RecordPublished stores a snapshot of the tracked record at name, a full
+// name such as _dmarc.example.com, from the TXT records now published there,
+// as after RuaLens changed them through a DNS provider. The DNS history then
+// shows the change at once, and the time at a rollout step counts from it.
+// Names that are no tracked record of the domain are ignored.
+func RecordPublished(ctx context.Context, db *pgxpool.Pool, domainID uuid.UUID, domain, name string, txts []string) error {
+	for _, rec := range dnsRecords {
+		sel := ""
+		if rec.Type == RecordDKIM {
+			var ok bool
+			if sel, ok = strings.CutSuffix(strings.ToLower(name), "._domainkey."+domain); !ok {
+				continue
+			}
+		}
+		r := &publishedTXT{name: name, txts: txts}
+		records, err := rec.Lookup(ctx, r, domain, sel)
+		if err != nil || !r.asked {
+			continue
+		}
+		if records == nil {
+			records = []string{}
+		}
+		slices.Sort(records)
+		if _, err := db.Exec(ctx, `
+			INSERT INTO dns_snapshots (domain_id, record_type, name, records)
+			SELECT $1, $2, $3, $4
+			WHERE (SELECT records FROM dns_snapshots WHERE domain_id = $1 AND record_type = $2 AND name = $3
+				ORDER BY id DESC LIMIT 1) IS DISTINCT FROM $4`,
+			domainID, rec.Type, sel, records); err != nil {
+			return err
+		}
+	}
+	return nil
 }
