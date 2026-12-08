@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Bell, FileDiff, Inbox, LockKeyholeOpen, MailX, Rocket, ShieldAlert, TrendingDown, type LucideIcon } from 'lucide-react'
+import { Bell, FileDiff, Inbox, LockKeyholeOpen, MailClock, MailX, Rocket, ShieldAlert, TrendingDown, type LucideIcon } from 'lucide-react'
 
 import { alertSeverity } from '../lib/alerts'
 import type { Alert } from '../lib/types'
@@ -12,6 +12,7 @@ const typeIcons: Record<string, LucideIcon> = {
   dns_change: FileDiff,
   rollout_ready: Rocket,
   tls_failures: LockKeyholeOpen,
+  first_report_missing: MailClock,
 }
 
 /** AlertIcon shows an alert's type, colored by its severity while it is open. */

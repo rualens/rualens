@@ -9,6 +9,7 @@ import i18n, { msg, type MessageKey } from './i18n'
 import type {
   Alert,
   DNSChangeDetails,
+  FirstReportDetails,
   MissingReportsDetails,
   NewSenderDetails,
   Page,
@@ -27,6 +28,7 @@ const typeLabels: Record<string, MessageKey> = {
   dns_change: msg('alerts.type.dns_change'),
   rollout_ready: msg('alerts.type.rollout_ready'),
   tls_failures: msg('alerts.type.tls_failures'),
+  first_report_missing: msg('alerts.type.first_report_missing'),
 }
 
 /** The alert types, in display order. */
@@ -43,6 +45,7 @@ const descriptions: Record<string, MessageKey> = {
   dns_change: msg('alerts.typeHelp.dns_change'),
   rollout_ready: msg('alerts.typeHelp.rollout_ready'),
   tls_failures: msg('alerts.typeHelp.tls_failures'),
+  first_report_missing: msg('alerts.typeHelp.first_report_missing'),
 }
 
 export const alertDescription = (type: string) => (descriptions[type] ? i18n.t(descriptions[type]) : '')
@@ -72,6 +75,7 @@ export const alertParams: Record<string, AlertParam[]> = {
     { key: 'failure_percent', label: msg('alerts.param.failurePercent'), min: 1, max: 100 },
     { key: 'min_sessions', label: msg('alerts.param.minSessions'), min: 1, max: 100_000_000 },
   ],
+  first_report_missing: [{ key: 'days', label: msg('alerts.param.firstReportDays'), min: 1, max: 30 }],
 }
 
 /** How serious each alert type is while open. */
@@ -80,6 +84,7 @@ export const alertSeverity: Record<string, Tone> = {
   source_failure: 'critical',
   pass_rate_drop: 'warning',
   missing_reports: 'warning',
+  first_report_missing: 'warning',
   tls_failures: 'warning',
   dns_change: 'info',
   rollout_ready: 'info',
@@ -112,6 +117,10 @@ export function alertSummary(a: Alert): string {
     case 'missing_reports': {
       const d = alertDetails<MissingReportsDetails>(a)
       return i18n.t('alerts.summary.missingReports', { domain: d.domain, date: fmtDate(d.last_report_end) })
+    }
+    case 'first_report_missing': {
+      const d = alertDetails<FirstReportDetails>(a)
+      return i18n.t('alerts.summary.firstReportMissing', { domain: d.domain, date: fmtDate(d.added_at) })
     }
     case 'source_failure': {
       const d = alertDetails<SourceFailureDetails>(a)
@@ -162,6 +171,10 @@ export function alertStory(a: Alert): string {
     case 'missing_reports': {
       const d = alertDetails<MissingReportsDetails>(a)
       return i18n.t('alerts.story.missingReports', { domain: d.domain, date: fmtDate(d.last_report_end) })
+    }
+    case 'first_report_missing': {
+      const d = alertDetails<FirstReportDetails>(a)
+      return i18n.t('alerts.story.firstReportMissing', { domain: d.domain, date: fmtDate(d.added_at) })
     }
     case 'source_failure': {
       const d = alertDetails<SourceFailureDetails>(a)
@@ -218,6 +231,7 @@ export function alertTarget(orgId: string, a: Alert): { label: string; to: strin
     }
     case 'pass_rate_drop':
     case 'missing_reports':
+    case 'first_report_missing':
     case 'rollout_ready':
       return { label: i18n.t('dashboard.openDomain'), to: orgPath(orgId, `domains/${(a.details as { domain_id: string }).domain_id}`) }
   }

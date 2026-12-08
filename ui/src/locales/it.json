@@ -6,6 +6,7 @@
       "dnsHours": "Ore in cui un avviso resta aperto dopo una modifica",
       "dropPoints": "Calo minimo (punti percentuali)",
       "failurePercent": "Sessioni fallite (percentuale)",
+      "firstReportDays": "Giorni dall'aggiunta del dominio",
       "lookbackDays": "Giorni in cui un IP resta noto",
       "minFailing": "Messaggi non conformi minimi in un giorno",
       "minMessages": "Messaggi minimi nel giorno e nella settimana precedente",
@@ -18,6 +19,7 @@
       "dnsRecord": "Il record {type} di {domain}",
       "dnsRecordNamed": "Il record {type} {name} di {domain}",
       "dnsRemoved": "{record} è stato rimosso.",
+      "firstReportMissing": "Nessun report aggregato è arrivato per {domain} da quando è stato aggiunto il {date}. Di solito i destinatari inviano il primo entro due giorni dalla pubblicazione di un record DMARC con un indirizzo rua.",
       "missingReports": "L’ultimo report aggregato di {domain} copre la posta fino al {date}. I destinatari ne inviano uno al giorno finché il dominio invia posta e il suo record DMARC ha un indirizzo rua.",
       "newSender": "{count, plural, one {Un server non visto di recente, {server}, ha inviato # messaggio come {domains} il {day}, che non ha superato DMARC.} other {Un server non visto di recente, {server}, ha inviato # messaggi come {domains} il {day}, e nessuno ha superato DMARC.}}",
       "passRateDrop": "Il {day} ha superato DMARC una quota del {rate} della posta di {domain}, {points, number} punti sotto il tasso dei 7 giorni precedenti.",
@@ -31,6 +33,7 @@
       "dnsChanged": "Record {type} di {domain} modificato",
       "dnsPublished": "Record {type} di {domain} pubblicato",
       "dnsRemoved": "Record {type} di {domain} rimosso",
+      "firstReportMissing": "Nessun report per {domain} da quando è stato aggiunto il {date}",
       "missingReports": "Nessun report aggregato DMARC per {domain} dal {date}",
       "newSender": "{count, plural, one {Il nuovo mittente {host} non supera DMARC per {domains}: # messaggio il {day}} other {Il nuovo mittente {host} non supera DMARC per {domains}: # messaggi il {day}}}",
       "passRateDrop": "Il tasso di superamento DMARC di {domain} è sceso da {from} a {to} il {day}",
@@ -49,6 +52,7 @@
     },
     "type": {
       "dns_change": "Modifica di un record DNS",
+      "first_report_missing": "Primo report mancante",
       "missing_reports": "Report mancanti",
       "new_failing_sender": "Nuovo mittente non conforme",
       "pass_rate_drop": "Calo del tasso di superamento",
@@ -58,6 +62,7 @@
     },
     "typeHelp": {
       "dns_change": "Il record DMARC o SPF di un dominio cambia, compare o scompare.",
+      "first_report_missing": "Un dominio aggiunto da alcuni giorni non ha ancora ricevuto report aggregati, con le cause probabili.",
       "missing_reports": "Un dominio che riceveva report aggregati smette di riceverli.",
       "new_failing_sender": "Un IP non visto di recente invia posta che non supera DMARC nell’ultimo giorno completo.",
       "pass_rate_drop": "Il tasso di superamento DMARC di un dominio nell’ultimo giorno completo scende sotto quello dei 7 giorni precedenti.",
@@ -74,6 +79,7 @@
     "details": "Dettagli",
     "editRule": "Modifica regola",
     "ev": {
+      "addedOn": "Aggiunto il",
       "changedAt": "Modificato il",
       "day": "Giorno",
       "daysWhenOpened": "Giorni senza report all’apertura",
@@ -81,14 +87,17 @@
       "drop": "Calo",
       "failingMessages": "Messaggi non conformi",
       "failures": "Errori",
+      "fromLastCheck": "Dall'ultimo controllo DNS e dallo stato delle sorgenti.",
       "ip": "Indirizzo IP",
       "lastCheck": "Ultimo controllo",
       "lastError": "Ultimo errore",
       "lastReportCovers": "L’ultimo report copre fino al",
       "lastSuccess": "Ultimo successo",
+      "likelyCauses": "Cause probabili",
       "network": "Rete",
       "never": "Mai",
       "nextStep": "Passo successivo",
+      "noCause": "Ogni passo sembra corretto: i destinatari potrebbero aver bisogno di più tempo, o il dominio invia poca posta.",
       "passRate": "Tasso di superamento",
       "previous7": "7 giorni precedenti",
       "ptr": "DNS inverso",
@@ -1944,5 +1953,37 @@
     "available": "È disponibile RuaLens {latest}; questa istanza usa la {current}.",
     "dismiss": "Chiudi",
     "notes": "Note di rilascio"
+  },
+  "onboarding": {
+    "title": "In attesa del primo report",
+    "description": "I destinatari inviano i report aggregati una volta al giorno; di solito il primo arriva entro due giorni dalla pubblicazione del record DMARC.",
+    "waiting": "In attesa",
+    "overdue": "{count, plural, one {Nessun report dopo # giorno} other {Nessun report dopo # giorni}}",
+    "addedOn": "Aggiunto il {date}",
+    "openDNS": "Record DNS",
+    "openSources": "Sorgenti",
+    "step": {
+      "dmarc_record": "Record DMARC pubblicato",
+      "report_address": "Report inviati a una casella letta da RuaLens",
+      "authorization": "Le destinazioni esterne accettano i report",
+      "source": "Una sorgente scarica i report",
+      "first_report": "Primo report aggregato ricevuto"
+    },
+    "done": {
+      "report_address": "rua: {addresses}",
+      "authorization": "Nessuna destinazione esterna, o tutte accettano i report.",
+      "source": "{sources}"
+    },
+    "problem": {
+      "lookup": "Non è stato possibile leggere il record DMARC.",
+      "dmarc_missing": "Nessun record DMARC è pubblicato in _dmarc.{domain}.",
+      "dmarc_multiple": "Sono pubblicati più record DMARC: i destinatari li ignorano tutti.",
+      "rua_missing": "Il record DMARC non ha il tag rua, quindi i destinatari non inviano report aggregati.",
+      "rua_elsewhere": "Nessuna sorgente legge gli indirizzi rua. Aggiungi al tag rua uno di questi: {addresses}.",
+      "destination_refused": "{hosts} non accetta i report di {domain}: pubblica v=DMARC1 in {records}.",
+      "destination_unchecked": "Verifica che {hosts} accetti i report di {domain}: v=DMARC1 in {records}.",
+      "no_source": "Nessuna sorgente attiva scarica i report: aggiungi la casella che li riceve.",
+      "source_failing": "{sources} non riesce a scaricare i report: controlla la connessione."
+    }
   }
 }

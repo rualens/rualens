@@ -4,7 +4,7 @@ import { useParams, useSearchParams } from 'react-router'
 
 import { api, fetchConfig } from './api'
 import { defaultPeriod as fallbackPeriod, parsePeriod } from './filters'
-import type { DNSProvider, Domain, Me, PublicConfig, Role } from './types'
+import type { DNSProvider, Domain, DomainOnboarding, Me, PublicConfig, Role } from './types'
 
 export const ConfigContext = createContext<PublicConfig | null>(null)
 
@@ -87,6 +87,16 @@ export function useFilters() {
 export function useDNSProviders() {
   const { orgId, base } = useOrg()
   return useQuery({ queryKey: ['dns-providers', orgId], queryFn: () => api.get<DNSProvider[]>(`${base}/dns-providers`), staleTime: Infinity })
+}
+
+/** useDomainOnboarding returns the steps towards a domain's first report; enabled is false once it arrived. */
+export function useDomainOnboarding(domainId: string, enabled = true) {
+  const { orgId, base } = useOrg()
+  return useQuery({
+    queryKey: ['onboarding', orgId, domainId],
+    queryFn: () => api.get<DomainOnboarding>(`${base}/domains/${domainId}/onboarding`),
+    enabled,
+  })
 }
 
 export function useDomains() {

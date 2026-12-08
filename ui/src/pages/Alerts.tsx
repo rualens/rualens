@@ -37,12 +37,14 @@ import { useOrg } from '../lib/hooks'
 import i18n, { msg } from '../lib/i18n'
 import { useDialogParam } from '../lib/navigation'
 import { sourceKindLabel } from '../lib/sources'
+import { onboardingProblem } from '../lib/onboarding'
 import { tlsResultLabel } from '../lib/tls'
 import type {
   Alert,
   AlertRule,
   AuthResult,
   DNSChangeDetails,
+  FirstReportDetails,
   MissingReportsDetails,
   NewSenderDetails,
   Page,
@@ -399,6 +401,29 @@ function Evidence({ a, params }: { a: Alert; params: Record<string, number> }) {
         [t('alertsPage.ev.lastReportCovers'), fmtDate(d.last_report_end)],
         [a.resolved_at ? t('alerts.param.days') : t('alertsPage.ev.daysWhenOpened'), `${fmtNumber(days)}${threshold(params.days)}`],
       ]
+      break
+    }
+    case 'first_report_missing': {
+      const d = alertDetails<FirstReportDetails>(a)
+      const days = Math.floor((Date.parse(a.resolved_at ?? a.opened_at) - Date.parse(d.added_at)) / 86_400_000)
+      rows = [
+        [t('forensic.list.domain'), d.domain],
+        [t('alertsPage.ev.addedOn'), fmtDate(d.added_at)],
+        [a.resolved_at ? t('alerts.param.days') : t('alertsPage.ev.daysWhenOpened'), `${fmtNumber(days)}${threshold(params.days)}`],
+        [
+          t('alertsPage.ev.likelyCauses'),
+          d.problems.length ? (
+            <ul key="causes" className="list-disc space-y-1 pl-4">
+              {d.problems.map((p) => (
+                <li key={p}>{onboardingProblem(p, d)}</li>
+              ))}
+            </ul>
+          ) : (
+            t('alertsPage.ev.noCause')
+          ),
+        ],
+      ]
+      extra = <p className="text-xs text-ink-3">{t('alertsPage.ev.fromLastCheck')}</p>
       break
     }
     case 'source_failure': {

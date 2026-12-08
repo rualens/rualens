@@ -28,6 +28,7 @@ import { DNSFixProvider } from '../components/DNSFix'
 import { Findings } from '../components/Findings'
 import { PolicyTag } from '../components/PolicyTag'
 import { RatesPanel, TextLink } from '../components/RatesPanel'
+import { OnboardingCard } from '../components/OnboardingCard'
 import { RolloutCard } from '../components/RolloutCard'
 import { SPFCard } from '../components/SPFTree'
 import { type ChartMarker } from '../components/StatsCharts'
@@ -332,7 +333,7 @@ function OverviewTab({ domain: d, data }: { domain: Domain; data: DomainQueries 
 
   return (
     <div className="space-y-4">
-      {d.sources.length === 0 && <NoSource domain={d} />}
+      {d.last_report_at === null ? <OnboardingCard domainId={d.id} /> : d.sources.length === 0 && <NoSource domain={d} />}
       {rolloutFirst && rollout}
       {data.summary.error && <ErrorBox error={data.summary.error} />}
       {s && (

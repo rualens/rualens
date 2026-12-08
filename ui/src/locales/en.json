@@ -6,6 +6,7 @@
       "dnsHours": "Hours an alert stays open after a change",
       "dropPoints": "Minimum drop (percentage points)",
       "failurePercent": "Failed sessions (percent)",
+      "firstReportDays": "Days after adding the domain",
       "lookbackDays": "Days an IP counts as known",
       "minFailing": "Minimum failing messages in a day",
       "minMessages": "Minimum messages in the day and the week before",
@@ -18,6 +19,7 @@
       "dnsRecord": "The {type} record of {domain}",
       "dnsRecordNamed": "The {type} record {name} of {domain}",
       "dnsRemoved": "{record} was removed.",
+      "firstReportMissing": "No aggregate report arrived for {domain} since it was added on {date}. Receivers usually send the first one within two days of publishing a DMARC record with a rua address.",
       "missingReports": "The latest aggregate report for {domain} covers mail up to {date}. Receivers send one a day while the domain sends mail and its DMARC record has a rua address.",
       "newSender": "{count, plural, one {A server not seen recently, {server}, sent # message as {domains} on {day}, and it failed DMARC.} other {A server not seen recently, {server}, sent # messages as {domains} on {day}, and all of them failed DMARC.}}",
       "passRateDrop": "On {day}, {rate} of the mail of {domain} passed DMARC, {points, number} points below its rate over the previous 7 days.",
@@ -31,6 +33,7 @@
       "dnsChanged": "{type} record of {domain} changed",
       "dnsPublished": "{type} record of {domain} published",
       "dnsRemoved": "{type} record of {domain} removed",
+      "firstReportMissing": "No report for {domain} since it was added on {date}",
       "missingReports": "No DMARC aggregate reports for {domain} since {date}",
       "newSender": "{count, plural, one {New sender {host} failed DMARC for {domains}: # message on {day}} other {New sender {host} failed DMARC for {domains}: # messages on {day}}}",
       "passRateDrop": "DMARC pass rate of {domain} dropped from {from} to {to} on {day}",
@@ -49,6 +52,7 @@
     },
     "type": {
       "dns_change": "DNS record change",
+      "first_report_missing": "First report missing",
       "missing_reports": "Missing reports",
       "new_failing_sender": "New failing sender",
       "pass_rate_drop": "Pass rate drop",
@@ -58,6 +62,7 @@
     },
     "typeHelp": {
       "dns_change": "The DMARC or SPF record of a domain changes, appears or disappears.",
+      "first_report_missing": "A domain added some days ago has not received any aggregate report yet, with the likely causes.",
       "missing_reports": "A domain that received aggregate reports stops receiving them.",
       "new_failing_sender": "An IP not seen recently sends mail failing DMARC on the last complete day.",
       "pass_rate_drop": "A domain’s DMARC pass rate on the last complete day falls below its rate over the previous 7 days.",
@@ -74,6 +79,7 @@
     "details": "Details",
     "editRule": "Edit rule",
     "ev": {
+      "addedOn": "Added on",
       "changedAt": "Changed at",
       "day": "Day",
       "daysWhenOpened": "Days without reports when opened",
@@ -81,14 +87,17 @@
       "drop": "Drop",
       "failingMessages": "Failing messages",
       "failures": "Failures",
+      "fromLastCheck": "From the last DNS check and the sources' status.",
       "ip": "IP address",
       "lastCheck": "Last check",
       "lastError": "Last error",
       "lastReportCovers": "Last report covers",
       "lastSuccess": "Last success",
+      "likelyCauses": "Likely causes",
       "network": "Network",
       "never": "Never",
       "nextStep": "Next step",
+      "noCause": "Every step looks right: receivers may need more time, or the domain sends little mail.",
       "passRate": "Pass rate",
       "previous7": "Previous 7 days",
       "ptr": "Reverse DNS",
@@ -1944,5 +1953,37 @@
     "available": "RuaLens {latest} is available; this instance runs {current}.",
     "dismiss": "Dismiss",
     "notes": "Release notes"
+  },
+  "onboarding": {
+    "title": "Waiting for the first report",
+    "description": "Receivers send aggregate reports once a day; the first one usually arrives within two days of publishing the DMARC record.",
+    "waiting": "Waiting",
+    "overdue": "{count, plural, one {No report after # day} other {No report after # days}}",
+    "addedOn": "Added on {date}",
+    "openDNS": "DNS records",
+    "openSources": "Sources",
+    "step": {
+      "dmarc_record": "DMARC record published",
+      "report_address": "Reports sent to a mailbox RuaLens reads",
+      "authorization": "External destinations accept the reports",
+      "source": "A source fetches the reports",
+      "first_report": "First aggregate report received"
+    },
+    "done": {
+      "report_address": "rua: {addresses}",
+      "authorization": "No external destination, or every one accepts the reports.",
+      "source": "{sources}"
+    },
+    "problem": {
+      "lookup": "The DMARC record could not be looked up.",
+      "dmarc_missing": "No DMARC record is published at _dmarc.{domain}.",
+      "dmarc_multiple": "More than one DMARC record is published: receivers ignore them all.",
+      "rua_missing": "The DMARC record has no rua tag, so receivers send no aggregate reports.",
+      "rua_elsewhere": "No source reads the rua addresses. Add one of these to the rua tag: {addresses}.",
+      "destination_refused": "{hosts} does not accept reports for {domain}: publish v=DMARC1 at {records}.",
+      "destination_unchecked": "Check that {hosts} accepts reports for {domain}: v=DMARC1 at {records}.",
+      "no_source": "No enabled source fetches reports: add the mailbox that receives them.",
+      "source_failing": "{sources} cannot fetch reports: check its connection."
+    }
   }
 }

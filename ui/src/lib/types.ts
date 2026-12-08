@@ -619,6 +619,57 @@ export interface PassRateDropDetails {
   baseline_rate: number
 }
 
+export interface FirstReportDetails {
+  domain_id: string
+  domain: string
+  added_at: string
+  /** Likely reasons, as onboarding problem codes; empty when every step looks right. */
+  problems: OnboardingProblem[]
+  /** External destinations to check. */
+  hosts?: string[]
+  /** Sources expected to receive the reports. */
+  sources?: string[]
+}
+
+export type OnboardingStepName = 'dmarc_record' | 'report_address' | 'authorization' | 'source' | 'first_report'
+
+export type OnboardingProblem =
+  | 'dmarc_missing'
+  | 'dmarc_multiple'
+  | 'rua_missing'
+  | 'rua_elsewhere'
+  | 'destination_refused'
+  | 'destination_unchecked'
+  | 'no_source'
+  | 'source_failing'
+
+/** One step between adding a domain and receiving its first aggregate report. */
+export interface OnboardingStep {
+  step: OnboardingStepName
+  /** unknown when the step could not be checked, such as a failed DNS lookup. */
+  status: 'done' | 'pending' | 'problem' | 'unknown'
+  problem?: OnboardingProblem
+  /** The rua addresses; for rua_elsewhere, the addresses the sources read instead. */
+  addresses?: string[]
+  /** External destinations that refuse or could not be checked. */
+  hosts?: string[]
+  /** Sources expected to receive the reports. */
+  sources?: string[]
+}
+
+export interface DomainOnboarding {
+  /** The domain received an aggregate report. */
+  complete: boolean
+  domain: string
+  added_at: string
+  first_report_at: string | null
+  steps: OnboardingStep[]
+  /** Days to wait for the first report before the first_report_missing alert fires. */
+  wait_days: number
+  /** No report arrived within wait_days. */
+  overdue: boolean
+}
+
 export interface MissingReportsDetails {
   domain_id: string
   domain: string
