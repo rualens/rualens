@@ -15,15 +15,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The user menu shows the running version. Once a day the scheduler asks GitHub for the latest release, sending nothing about the instance, and instance administrators see a notice, which they can dismiss, when a newer stable release exists, with a link to its changelog on https://www.rualens.app. `RUALENS_UPDATE_CHECK=false` turns the check off.
 - A Status tab in the Instance page shows whether the API, worker and scheduler run, from heartbeats each process sends every 30 seconds, the task queues with their failed tasks, the versions of the app, the UI and the database schema, and the mailbox sources of every organization with their last success and error, failing ones first. The Instance item of the menu carries a mark when something is down or needs updating.
 - Zitadel's own emails, such as email verification and password reset, and its console use the RuaLens colours and symbol, without "Powered by ZITADEL": `bootstrap` sets and activates the instance label policy, once per version of the branding.
+- The sign-in, sign-up, password reset and MFA pages are the RuaLens login (`ghcr.io/rualens/rualens-login`), a fork of Zitadel's login restyled like the app, in light and dark mode and in every language Zitadel offers. Authenticator apps list new one-time passwords under "RuaLens".
 
 ### Changed
 
 - The Compose file no longer sets `RUALENS_ALLOW_ORG_CREATION` to `true` by default, so organization creation can be chosen in the app; an `.env` that sets it keeps it fixed.
 - The deployment guide and the webhook and API token guides moved to https://docs.rualens.app; `.env.example`, the Compose files and `setup.sh` link to its pages. The repository keeps the contributor documentation (architecture, development, translations, brand).
+- The Zitadel version comes with each RuaLens release, as the login is built for it: `ZITADEL_VERSION` is no longer read and can be removed from `.env`. A stack whose `ZITADEL_VERSION` was raised above v4.19.5 must wait for a RuaLens release with that Zitadel version, since Zitadel cannot go back to an older one.
 
 ### Fixed
 
 - After the public URL of an existing stack changes, such as a switch from HTTP to HTTPS, sign-in no longer goes to the old login address: `bootstrap` updates the login URL Zitadel stored when it created its instance.
+
+### Security
+
+- The login runs Next.js 16.4.6. The Zitadel login image used until now ships Next.js 16.3.6, which has critical remote code execution vulnerabilities in image optimization and `use cache`.
 
 ## [0.7.0] - 2026-12-07
 

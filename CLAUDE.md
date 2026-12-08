@@ -76,7 +76,7 @@ Full stack (run in `deploy/`): `./setup.sh` once to generate `.env`, then `docke
 - oxlint enforces only-export-components, so non-component helpers belong in `lib/`.
 
 **Login** (`login/`):
-- A fork of Zitadel's login app (Next.js), MIT-licensed unlike the rest of the repository, built as `ghcr.io/rualens/rualens-login`. `login/ZITADEL_VERSION` names the Zitadel release it comes from; the `zitadel-api` image in `deploy/compose.yml` must match it.
+- A fork of Zitadel's login app (Next.js), MIT-licensed unlike the rest of the repository, built as `ghcr.io/rualens/rualens-login`. `login/ZITADEL_VERSION` names the Zitadel release it comes from; the `zitadel-api` image in `deploy/compose.yml` pins the same release (CI checks it), and both move together with a RuaLens release.
 - RuaLens changes stay in a few places so upstream releases can be ported: tokens in `src/styles/globals.scss` and `tailwind.config.mjs`, `src/components/rualens-*.tsx`, the restyled shared components, `src/i18n/request.ts` and `locales/`. `login/README.md` describes the update procedure.
 - Colours and texts ignore Zitadel's branding settings; the label policy set by `bootstrap` only brands Zitadel's emails and console.
 

@@ -50,6 +50,7 @@ jobs:
               - '.github/workflows/**'
             login:
               - 'login/**'
+              - 'deploy/compose.yml'
               - '.github/workflows/**'
             deploy:
               - 'deploy/**'
@@ -146,6 +147,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check the Zitadel version
+        run: |
+          # The login is forked from one Zitadel release and must run against it.
+          version=$(cat ZITADEL_VERSION)
+          if ! grep -q "image: ghcr.io/zitadel/zitadel:$version\$" ../deploy/compose.yml; then
+            echo "::error::deploy/compose.yml must run Zitadel $version, the release in login/ZITADEL_VERSION"
+            exit 1
+          fi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: login/package.json

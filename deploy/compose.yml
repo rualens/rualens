@@ -180,7 +180,9 @@ services:
       retries: 20
 
   zitadel-api:
-    image: ghcr.io/zitadel/zitadel:${ZITADEL_VERSION:-v4.19.5}
+    # The release login/ZITADEL_VERSION names: the RuaLens login is forked from
+    # it, so the two are updated together with RuaLens.
+    image: ghcr.io/zitadel/zitadel:v4.19.5
     restart: unless-stopped
     user: "0"
     command: start-from-init --masterkey "${ZITADEL_MASTERKEY}"
@@ -194,6 +196,7 @@ services:
       ZITADEL_EXTERNALSECURE: ${ZITADEL_EXTERNALSECURE}
       ZITADEL_DATABASE_POSTGRES_DSN: postgresql://zitadel:${ZITADEL_DB_PASSWORD}@postgres:5432/zitadel?sslmode=disable
 
+      ZITADEL_FIRSTINSTANCE_INSTANCENAME: RuaLens
       ZITADEL_FIRSTINSTANCE_ORG_NAME: RuaLens
       ZITADEL_FIRSTINSTANCE_ORG_HUMAN_USERNAME: ${RUALENS_ADMIN_EMAIL}
       ZITADEL_FIRSTINSTANCE_ORG_HUMAN_FIRSTNAME: RuaLens
@@ -215,6 +218,9 @@ services:
       ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_NAME: Login client
       ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: "2099-01-01T00:00:00Z"
 
+      # Authenticator apps list one-time passwords under this name.
+      ZITADEL_SYSTEMDEFAULTS_MULTIFACTORS_OTP_ISSUER: RuaLens
+
       ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED: "true"
       ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_BASEURI: ${AUTH_PUBLIC_URL}/ui/v2/login/
       ZITADEL_OIDC_DEFAULTLOGINURLV2: ${AUTH_PUBLIC_URL}/ui/v2/login/login?authRequest=
@@ -232,8 +238,13 @@ services:
       postgres:
         condition: service_healthy
 
+  # The RuaLens sign-in pages (login/), a fork of Zitadel's login.
   zitadel-login:
-    image: ghcr.io/zitadel/zitadel-login:${ZITADEL_VERSION:-v4.19.5}
+    image: ghcr.io/rualens/rualens-login:${RUALENS_VERSION:-latest}
+    build:
+      context: ../login
+      args:
+        VERSION: ${RUALENS_BUILD_VERSION:-dev}
     restart: unless-stopped
     user: "0"
     environment:
