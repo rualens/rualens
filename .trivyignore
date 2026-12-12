@@ -6,3 +6,8 @@
 # (x/net 0.62.0) is not in a Caddy release yet; the ui server only uses
 # file_server, which does not parse HTML.
 CVE-2026-78661 exp:2026-12-31
+
+# klauspost/compress zstd decoder crash on crafted input in the Caddy binary
+# of the ui image. The fix (compress 1.20.2) is not in a Caddy release yet;
+# the ui server only compresses responses and never decodes zstd input.
+CVE-2026-116591 exp:2026-12-31
