@@ -1,4 +1,6 @@
-import { Mail, MessagesSquare, Webhook, type LucideIcon } from 'lucide-react'
+import { Mail, Webhook, type LucideIcon } from 'lucide-react'
+
+import { serviceLogo } from './brands'
 
 import i18n, { msg, type MessageKey } from './i18n'
 import type { NotificationChannel } from './types'
@@ -46,11 +48,11 @@ export const channelKindLabel = (kind: ChannelKind) => i18n.t(labels[kind])
 export const channelKindHelp = (kind: ChannelKind) => i18n.t(helps[kind])
 export const chatUrlHelp = (kind: 'slack' | 'teams' | 'discord') => i18n.t(urlHelps[kind])
 
-/** The icon of each kind of channel. */
-export const channelIcons: Record<ChannelKind, LucideIcon> = {
+/** The icon of each kind of channel: a Lucide icon, or the URL of the service's logo. */
+export const channelIcons: Record<ChannelKind, LucideIcon | string> = {
   email: Mail,
   webhook: Webhook,
-  slack: MessagesSquare,
-  teams: MessagesSquare,
-  discord: MessagesSquare,
+  slack: serviceLogo('slack'),
+  teams: serviceLogo('microsoft-teams'),
+  discord: serviceLogo('discord'),
 }

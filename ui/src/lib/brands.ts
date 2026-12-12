@@ -72,8 +72,8 @@ function domainBrand(host: string): string | undefined {
   }
 }
 
-/** serviceLogo returns the URL of a mailbox provider's logo. */
-export const serviceLogo = (slug: 'gmail' | 'microsoft') => logos[`../assets/brands/${slug}.svg`]
+/** serviceLogo returns the URL of the logo of a mailbox provider or chat service RuaLens connects to. */
+export const serviceLogo = (slug: 'gmail' | 'microsoft' | 'slack' | 'microsoft-teams' | 'discord') => logos[`../assets/brands/${slug}.svg`]
 
 /** brandLogo returns the URL of a sender's logo, if it is a known brand, and whether the logo is black only. */
 export function brandLogo(s: Pick<Sender, 'kind' | 'key' | 'provider'>): { url: string; mono: boolean } | undefined {

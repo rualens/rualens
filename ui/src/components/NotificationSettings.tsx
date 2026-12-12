@@ -6,7 +6,8 @@ import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 
 import { alertDescription, alertParams, alertTypeLabel } from '../lib/alerts'
-import { channelIcons, channelKindHelp, channelKindLabel, channelKinds, chatUrlHelp, chatUrlPlaceholder, isChat } from '../lib/channels'
+import { channelKindHelp, channelKindLabel, channelKinds, chatUrlHelp, chatUrlPlaceholder, isChat } from '../lib/channels'
+import { ChannelIcon } from './ChannelIcon'
 import { api } from '../lib/api'
 import { fmtNumber, fmtRelative } from '../lib/format'
 import { useConfig, useOrg } from '../lib/hooks'
@@ -133,13 +134,11 @@ function ChannelRow({ channel: ch, onEdit }: { channel: NotificationChannel; onE
       r.ok ? toast.success(t('notif.testSent', { name: ch.name })) : toast.error(t('notif.testFailed', { name: ch.name, error: r.error })),
     onError: (e) => toast.error(e.message),
   })
-  const Icon = channelIcons[ch.kind]
-
   return (
     <tr className="align-top">
       <Td>
         <div className="flex items-center gap-2 font-medium">
-          <Icon className="size-4 shrink-0 text-ink-3" aria-label={channelKindLabel(ch.kind)} />
+          <ChannelIcon kind={ch.kind} className="size-4 shrink-0 text-ink-3" label />
           {ch.name}
         </div>
         <div className="mt-0.5 text-xs text-ink-3">
@@ -268,7 +267,7 @@ function ChannelModal({ channel, onClose }: { channel: NotificationChannel | nul
   const invalid = kind === 'email' && (recipients.length === 0 || recipients.some((r) => !emailPattern.test(r)))
 
   const languageField = (
-    <Field label={t('notif.language')} hint={t('notif.languageHelp')}>
+    <Field label={t('notif.language')} hint={kind === 'email' ? t('notif.languageHelp') : t('notif.languageChatHelp')}>
       <Select value={language} onChange={(e) => setLanguage(e.target.value)} className="w-full sm:w-64">
         <option value="">{t('notif.languageDefault')}</option>
         {languages.map((l) => (
@@ -361,7 +360,6 @@ function ChannelModal({ channel, onClose }: { channel: NotificationChannel | nul
         {!channel && (
           <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={t('notif.kind')}>
             {channelKinds.map((k) => {
-              const Icon = channelIcons[k]
               const disabled = k === 'email' && !config.features.email
               return (
                 <button
@@ -376,7 +374,7 @@ function ChannelModal({ channel, onClose }: { channel: NotificationChannel | nul
                     kind === k ? 'border-accent ring-1 ring-accent' : 'border-line hover:border-line-strong',
                   )}
                 >
-                  <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  <ChannelIcon kind={k} className="mt-0.5 size-4 shrink-0" />
                   <span>
                     <b className="block text-sm font-medium">{channelKindLabel(k)}</b>
                     <small className="block text-xs text-ink-3">{disabled ? t('notif.notConfigured') : channelKindHelp(k)}</small>
@@ -556,10 +554,9 @@ function RuleRow({ rule, channels, onEdit }: { rule: AlertRule; channels: Notifi
             <span className="rounded bg-surface-2 px-1.5 py-0.5 text-xs text-ink-3">{t('notif.pageOnly')}</span>
           ) : (
             notified.map((c) => {
-              const Icon = channelIcons[c.kind]
               return (
                 <span key={c.id} className="inline-flex items-center gap-1 rounded bg-surface-2 px-1.5 py-0.5 text-xs text-ink-2">
-                  <Icon className="size-3" aria-hidden /> {c.name}
+                  <ChannelIcon kind={c.kind} className="size-3" /> {c.name}
                 </span>
               )
             })
@@ -630,14 +627,13 @@ function RuleSheet({ rule, channels, onClose }: { rule: AlertRule | null; channe
                   <p className="text-sm text-ink-3">{t('notif.noChannels')}</p>
                 ) : (
                   channels.map((ch) => {
-                    const Icon = channelIcons[ch.kind]
                     return (
                       <label key={ch.id} className="flex items-center gap-2.5 text-sm">
                         <Checkbox
                           checked={channelIds.includes(ch.id)}
                           onCheckedChange={(on) => setChannelIds((ids) => (on ? [...ids, ch.id] : ids.filter((x) => x !== ch.id)))}
                         />
-                        <Icon className="size-4 text-ink-3" aria-hidden />
+                        <ChannelIcon kind={ch.kind} className="size-4 text-ink-3" />
                         {ch.name}
                       </label>
                     )

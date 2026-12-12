@@ -1,6 +1,6 @@
 # Provider logos
 
-These logos identify the services that send mail as your domains. They come from [theSVG](https://thesvg.org) 3.1.0 (https://github.com/glincker/thesvg), and only logos it lists under CC0-1.0 or MIT are included. The logos are trademarks of their owners, used here only to identify their services; RuaLens is not affiliated with or endorsed by them.
+These logos identify the services that send mail as your domains, and the services RuaLens connects to. They come from [theSVG](https://thesvg.org) 3.1.0 (https://github.com/glincker/thesvg), and only logos it lists under CC0-1.0 or MIT are included. The logos are trademarks of their owners, used here only to identify their services; RuaLens is not affiliated with or endorsed by them.
 
 | File | Brand | License | Source |
 | --- | --- | --- | --- |
@@ -11,6 +11,7 @@ These logos identify the services that send mail as your domains. They come from
 | `brevo.svg` | Brevo | CC0-1.0 | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/brevo/default.svg |
 | `cloudflare.svg` | Cloudflare | CC0-1.0 | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/cloudflare/default.svg |
 | `digitalocean.svg` | DigitalOcean | CC0-1.0 | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/digitalocean/default.svg |
+| `discord.svg` | Discord | CC0-1.0 | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/discord/default.svg |
 | `dropbox.svg` | Dropbox | CC0-1.0 | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/dropbox/default.svg |
 | `gandi.svg` | Gandi | CC0-1.0 | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/gandi/default.svg |
 | `github.svg` | GitHub | CC0-1.0 | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/github/default.svg |
@@ -31,6 +32,7 @@ These logos identify the services that send mail as your domains. They come from
 | `mailchimp.svg` | MailChimp | CC0-1.0 | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/mailchimp/default.svg |
 | `mailgun.svg` | Mailgun | CC0-1.0 | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/mailgun/default.svg |
 | `microsoft.svg` | Microsoft | MIT | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/microsoft/default.svg |
+| `microsoft-teams.svg` | Microsoft Teams | MIT | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/microsoft-teams/default.svg |
 | `namecheap.svg` | Namecheap | CC0-1.0 | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/namecheap/default.svg |
 | `netlify.svg` | Netlify | CC0-1.0 | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/netlify/default.svg |
 | `notion.svg` | Notion | CC0-1.0 | https://cdn.jsdelivr.net/gh/glincker/thesvg@3.1.0/public/icons/notion/mono.svg |
