@@ -75,10 +75,10 @@ This is the high-level direction of RuaLens. Individual tasks and bugs are track
 
 ## v0.10 — Domain insights and notifications
 
-- [ ] Parked domain and subdomain policy checks
-- [ ] DKIM key rotation tracking
-- [ ] DNS changes and policy steps on the dashboard charts
-- [ ] Slack, Microsoft Teams and Discord notification channels
+- [x] Parked domain and subdomain policy checks
+- [x] DKIM key rotation tracking
+- [x] DNS changes and policy steps on the dashboard charts
+- [x] Slack, Microsoft Teams and Discord notification channels
 
 ## v1.0 — Stable
 
