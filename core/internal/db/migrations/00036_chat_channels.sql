@@ -1,0 +1,12 @@
+-- +goose Up
+-- Slack, Microsoft Teams and Discord channels, whose sealed secret is the
+-- incoming webhook URL.
+ALTER TABLE notification_channels DROP CONSTRAINT notification_channels_kind_check;
+ALTER TABLE notification_channels ADD CONSTRAINT notification_channels_kind_check
+    CHECK (kind IN ('email', 'webhook', 'slack', 'teams', 'discord'));
+
+-- +goose Down
+DELETE FROM notification_channels WHERE kind IN ('slack', 'teams', 'discord');
+ALTER TABLE notification_channels DROP CONSTRAINT notification_channels_kind_check;
+ALTER TABLE notification_channels ADD CONSTRAINT notification_channels_kind_check
+    CHECK (kind IN ('email', 'webhook'));

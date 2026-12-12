@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The DNS checks warn when `sp=` is weaker than `p=`, flag invalid `sp=` and `np=` values, and suggest `np=reject` when subdomains that do not exist are not rejected yet.
 - The DKIM card shows since when each selector's key is published and when reports first and last showed the selector. The new DKIM key rotation alert, also used by the DNS checks, flags a key unchanged for more than 12 months and a selector missing from reports for 30 days while its key is still published; both thresholds can be changed in its rule.
 - The charts of the dashboard and of a domain mark the DNS changes of the period and, in the brand color, the steps of the DMARC policy, whether applied through RuaLens or by hand; the tooltip of a day describes them. The new `GET /orgs/{orgID}/dns-changes` lists the changes of a period.
+- Slack, Microsoft Teams and Discord notification channels post each alert, opened and resolved, as a message formatted for the service and written in the channel's language, with a test button like the other channels. Their incoming webhook URL is stored encrypted and never shown again.
 
 ## [0.9.0] - 2026-12-12
 

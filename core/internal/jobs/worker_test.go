@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -145,6 +146,63 @@ func TestDeliverWebhook(t *testing.T) {
 	}
 	if err := w.handleDeliverWebhook(ctx, task); err != nil {
 		t.Errorf("deleted channel: err = %v, want nil", err)
+	}
+}
+
+func TestDeliverChat(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	box, err := crypto.NewBox(bytes.Repeat([]byte{1}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []byte
+	var signature string
+	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got, _ = io.ReadAll(r.Body)
+		signature = r.Header.Get("X-RuaLens-Signature")
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer receiver.Close()
+
+	var orgID uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO organizations (name) VALUES ('test') RETURNING id`).Scan(&orgID); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = $1`, orgID) })
+	channelID := uuid.New()
+	secret, err := box.Seal([]byte(`{"url":"`+receiver.URL+`/services/secret-token"}`), channelID[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO notification_channels (id, org_id, name, kind, config, secret)
+		VALUES ($1, $2, 'Chat', 'slack', '{}', $3)`, channelID, orgID, secret); err != nil {
+		t.Fatal(err)
+	}
+	w := NewWorker(pool, box, nil, nil, nil, notify.NewWebhookSender(true), nil, nil, nil)
+	body := []byte(`{"text":"hello"}`)
+	err = w.DeliverWebhook(ctx, channelID, "alert.opened", body)
+	if !notify.IsPermanentWebhookError(err) {
+		t.Errorf("400: err = %v, want a permanent error", err)
+	}
+	if string(got) != string(body) || signature != "" {
+		t.Errorf("posted %s with signature %q, want the body unsigned", got, signature)
+	}
+	var status, lastErr string
+	if err := pool.QueryRow(ctx, `SELECT last_delivery_status, last_delivery_error FROM notification_channels WHERE id = $1`,
+		channelID).Scan(&status, &lastErr); err != nil {
+		t.Fatal(err)
+	}
+	if status != "error" || strings.Contains(lastErr, "secret-token") {
+		t.Errorf("outcome = %s %q", status, lastErr)
+	}
+
+	// A failed connection does not reveal the URL either.
+	receiver.Close()
+	err = w.DeliverWebhook(ctx, channelID, "alert.opened", body)
+	if err == nil || strings.Contains(err.Error(), "secret-token") {
+		t.Errorf("unreachable: err = %v", err)
 	}
 }
 

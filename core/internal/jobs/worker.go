@@ -136,15 +136,18 @@ func (w *Worker) handleDeliverWebhook(ctx context.Context, t *asynq.Task) error 
 	return err
 }
 
-// DeliverWebhook sends one delivery attempt to a webhook channel and records
-// its outcome on the channel.
+// DeliverWebhook sends one delivery attempt to a webhook or chat channel and
+// records its outcome on the channel. body is signed for a webhook and
+// posted as is to the incoming webhook of a chat channel.
 func (w *Worker) DeliverWebhook(ctx context.Context, channelID uuid.UUID, eventType string, body []byte) error {
 	var (
+		kind      string
 		config    json.RawMessage
 		encrypted []byte
 	)
-	err := w.db.QueryRow(ctx, `SELECT config, secret FROM notification_channels WHERE id = $1 AND kind = 'webhook'`,
-		channelID).Scan(&config, &encrypted)
+	err := w.db.QueryRow(ctx, `SELECT kind, config, secret FROM notification_channels
+		WHERE id = $1 AND kind IN ('webhook', 'slack', 'teams', 'discord')`,
+		channelID).Scan(&kind, &config, &encrypted)
 	if errors.Is(err, pgx.ErrNoRows) {
 		slog.Info("webhook channel deleted; dropping delivery", "channel", channelID, "event", eventType)
 		return nil
@@ -156,12 +159,20 @@ func (w *Worker) DeliverWebhook(ctx context.Context, channelID uuid.UUID, eventT
 	if err != nil {
 		return fmt.Errorf("%w: decrypt channel secret: %v", asynq.SkipRetry, err)
 	}
-	url, signingSecret, err := notify.WebhookTarget(config, secret)
-	if err != nil {
-		return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
+	var sendErr error
+	if notify.IsChat(kind) {
+		url, err := notify.ChatTarget(secret)
+		if err != nil {
+			return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
+		}
+		sendErr = w.webhooks.Post(ctx, url, body)
+	} else {
+		url, signingSecret, err := notify.WebhookTarget(config, secret)
+		if err != nil {
+			return fmt.Errorf("%w: %v", asynq.SkipRetry, err)
+		}
+		sendErr = w.webhooks.Send(ctx, url, signingSecret, eventType, body)
 	}
-
-	sendErr := w.webhooks.Send(ctx, url, signingSecret, eventType, body)
 	status, lastErr := "ok", ""
 	if sendErr != nil {
 		status, lastErr = "error", sendErr.Error()

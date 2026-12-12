@@ -15,6 +15,7 @@
     "body": "This is a test email from RuaLens. If you received it, outgoing email is configured correctly."
   },
   "channelTest": {
+    "chat": "This is a test notification for the “{channel}” channel. Alerts sent to this channel will appear here.",
     "subject": "RuaLens test notification",
     "body": "This is a test notification for the “{channel}” channel. Alerts and digests sent to this channel will reach this address."
   },

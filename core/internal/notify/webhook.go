@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	neturl "net/url"
 	"strconv"
 	"time"
 
@@ -135,16 +136,35 @@ func (s *WebhookSender) Send(ctx context.Context, url, secret, eventType string,
 		return fmt.Errorf("notify: webhook request: %w", err)
 	}
 	ts := time.Now().Unix()
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "RuaLens/"+version.Version)
 	req.Header.Set("X-RuaLens-Event", eventType)
 	req.Header.Set("X-RuaLens-Timestamp", strconv.FormatInt(ts, 10))
 	req.Header.Set("X-RuaLens-Signature", Sign(secret, ts, body))
+	return s.do(req)
+}
 
+// Post posts body to the incoming webhook of a chat channel, which needs no
+// signature: its URL is the secret.
+func (s *WebhookSender) Post(ctx context.Context, url string, body []byte) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("notify: webhook request: %w", err)
+	}
+	return s.do(req)
+}
+
+func (s *WebhookSender) do(req *http.Request) error {
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "RuaLens/"+version.Version)
 	resp, err := s.client.Do(req)
 	if err != nil {
 		if errors.Is(err, ErrBlockedAddress) {
 			return ErrBlockedAddress
+		}
+		// The URL of a chat channel is its secret: keep it out of errors,
+		// which are logged and shown on the channel.
+		var ue *neturl.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
 		}
 		return fmt.Errorf("notify: webhook delivery: %w", err)
 	}

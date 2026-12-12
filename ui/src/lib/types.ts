@@ -532,7 +532,13 @@ export type NotificationChannel = {
 } & (
   | { kind: 'email'; config: EmailChannelConfig }
   | { kind: 'webhook'; config: WebhookChannelConfig }
+  | { kind: 'slack' | 'teams' | 'discord'; config: ChatChannelConfig }
 )
+
+/** Settings of a Slack, Microsoft Teams or Discord channel; its incoming webhook URL is a secret. */
+export interface ChatChannelConfig {
+  language?: string
+}
 
 export interface WebhookChannelSecret {
   signing_secret: string

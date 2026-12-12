@@ -119,6 +119,9 @@ func (s *Server) createChannel(w http.ResponseWriter, r *http.Request) error {
 			return errEmailDisabled
 		}
 	}
+	if notify.IsChat(in.Kind) && len(in.Secret) == 0 {
+		return badRequest("secret with the url of the incoming webhook is required")
+	}
 	// Without a secret of their own, webhooks get a generated one.
 	var generated string
 	if len(in.Secret) == 0 {
@@ -138,9 +141,10 @@ func (s *Server) createChannel(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	orgID := orgFrom(ctx).ID
 	id := uuid.New()
-	// Only webhooks have credentials; the ciphertext is bound to the channel id.
+	// Only webhook and chat channels have credentials; the ciphertext is
+	// bound to the channel id.
 	var secret []byte
-	if in.Kind == notify.ChannelWebhook {
+	if notify.HasSecret(in.Kind) {
 		if secret, err = s.box.Seal(in.Secret, id[:]); err != nil {
 			return err
 		}
@@ -217,7 +221,7 @@ func (s *Server) updateChannel(w http.ResponseWriter, r *http.Request) error {
 		return badRequest("%v", err)
 	}
 	var secret []byte
-	if len(in.Secret) > 0 && cur.Kind == notify.ChannelWebhook {
+	if len(in.Secret) > 0 && notify.HasSecret(cur.Kind) {
 		if secret, err = s.box.Seal(in.Secret, id[:]); err != nil {
 			return err
 		}
@@ -274,6 +278,8 @@ func (s *Server) testChannel(w http.ResponseWriter, r *http.Request) error {
 		err = s.sendTestEmail(ctx, ch)
 	case notify.ChannelWebhook:
 		err = s.sendTestWebhook(ctx, ch)
+	case notify.ChannelSlack, notify.ChannelTeams, notify.ChannelDiscord:
+		err = s.sendTestChat(ctx, ch)
 	}
 	var ae *apiError
 	if errors.As(err, &ae) {
@@ -324,4 +330,30 @@ func (s *Server) sendTestWebhook(ctx context.Context, ch channel) error {
 		return err
 	}
 	return s.webhooks.Send(ctx, url, signingSecret, notify.EventTest, body)
+}
+
+// sendTestChat posts a test message, in the channel's language, to a chat
+// channel.
+func (s *Server) sendTestChat(ctx context.Context, ch channel) error {
+	var encrypted []byte
+	if err := s.db.QueryRow(ctx, `SELECT secret FROM notification_channels WHERE id = $1`, ch.ID).Scan(&encrypted); err != nil {
+		return err
+	}
+	secret, err := s.box.Open(encrypted, ch.ID[:])
+	if err != nil {
+		return err
+	}
+	url, err := notify.ChatTarget(secret)
+	if err != nil {
+		return err
+	}
+	lang := s.renderer.Lang(notify.ChatLanguage(ch.Config))
+	body, err := notify.ChatBody(ch.Kind, notify.ChatMessage{
+		Title: lang.T("channelTest.subject"),
+		Intro: lang.T("channelTest.chat", "channel", ch.Name),
+	})
+	if err != nil {
+		return err
+	}
+	return s.webhooks.Post(ctx, url, body)
 }

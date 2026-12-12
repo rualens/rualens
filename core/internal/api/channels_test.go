@@ -227,6 +227,8 @@ func TestChannelsValidation(t *testing.T) {
 		{"rotate on create", `{"name":"x","kind":"webhook","config":{"url":"https://example.com"},"rotate_secret":true}`, "only valid when updating"},
 		{"email without smtp", `{"name":"x","kind":"email","config":{"recipients":["a@example.com"]}}`, "email is not configured"},
 		{"unknown field", `{"name":"x","kind":"webhook","url":"https://example.com"}`, "invalid JSON body"},
+		{"chat without url", `{"name":"x","kind":"slack","config":{}}`, "url of the incoming webhook is required"},
+		{"chat other host", `{"name":"x","kind":"discord","config":{},"secret":{"url":"https://example.com/api/webhooks/1"}}`, "Discord"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -381,5 +383,38 @@ func TestChannelsTestWebhook(t *testing.T) {
 	if code, out := do(t, h, admin, http.MethodPost, test, ""); code != http.StatusOK || out["ok"] != false ||
 		!strings.Contains(out["error"].(string), "401") {
 		t.Errorf("test rejected = %d %v", code, out)
+	}
+}
+
+func TestChannelsChat(t *testing.T) {
+	pool := testDB(t)
+	orgID, users := testOrg(t, pool)
+	h := testServer(t, pool, &config.Config{})
+	base := "/api/v1/orgs/" + orgID.String() + "/notification-channels"
+	code, out := do(t, h, users["admin"], http.MethodPost, base,
+		`{"name":"Team chat","kind":"teams","config":{"language":"it"},"secret":{"url":"https://x.westeurope.logic.azure.com/workflows/1?sig=s"}}`)
+	if code != http.StatusCreated || out["has_secret"] != true || out["config"].(map[string]any)["language"] != "it" {
+		t.Fatalf("create = %d %v", code, out)
+	}
+	if _, ok := out["signing_secret"]; ok {
+		t.Errorf("chat channel got a signing secret: %v", out)
+	}
+	id := out["id"].(string)
+	var sealed []byte
+	if err := pool.QueryRow(context.Background(), `SELECT secret FROM notification_channels WHERE id = $1`, id).Scan(&sealed); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(sealed), "logic.azure.com") {
+		t.Error("the webhook URL is stored in clear")
+	}
+	// The URL can be kept while the language changes, or replaced.
+	if code, out := do(t, h, users["admin"], http.MethodPatch, base+"/"+id, `{"config":{}}`); code != http.StatusOK {
+		t.Errorf("update = %d %v", code, out)
+	}
+	if code, out := do(t, h, users["admin"], http.MethodPatch, base+"/"+id, `{"secret":{"url":"https://hooks.slack.com/services/x"}}`); code != http.StatusBadRequest {
+		t.Errorf("update with a Slack URL = %d %v", code, out)
+	}
+	if code, out := do(t, h, users["admin"], http.MethodPatch, base+"/"+id, `{"rotate_secret":true}`); code != http.StatusBadRequest {
+		t.Errorf("rotate = %d %v", code, out)
 	}
 }

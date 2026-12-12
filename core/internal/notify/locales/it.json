@@ -15,6 +15,7 @@
     "body": "Questa è un’email di prova di RuaLens. Se l’hai ricevuta, la posta in uscita è configurata correttamente."
   },
   "channelTest": {
+    "chat": "Questa è una notifica di prova per il canale “{channel}”. Gli avvisi inviati a questo canale compariranno qui.",
     "subject": "Notifica di prova di RuaLens",
     "body": "Questa è una notifica di prova per il canale “{channel}”. Gli avvisi e i riepiloghi inviati a questo canale arriveranno a questo indirizzo."
   },

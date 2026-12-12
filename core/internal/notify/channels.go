@@ -61,6 +61,8 @@ func ValidateChannel(kind string, config, secret json.RawMessage) (json.RawMessa
 		return validateEmail(config, secret)
 	case ChannelWebhook:
 		return validateWebhook(config, secret)
+	case ChannelSlack, ChannelTeams, ChannelDiscord:
+		return validateChat(kind, config, secret)
 	}
 	return nil, fmt.Errorf("unknown channel kind %q", kind)
 }

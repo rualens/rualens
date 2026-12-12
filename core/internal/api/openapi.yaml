@@ -4092,6 +4092,25 @@ components:
       properties:
         signing_secret: {type: string}
 
+    ChatChannelConfig:
+      type: object
+      additionalProperties: false
+      description: Settings of a Slack, Microsoft Teams or Discord channel.
+      properties:
+        language: {type: string, description: Language of the messages; the instance default when absent.}
+
+    ChatChannelSecret:
+      type: object
+      required: [url]
+      additionalProperties: false
+      description: |
+        The incoming webhook URL of a chat channel, stored encrypted and never
+        returned: a Slack incoming webhook (hooks.slack.com/services/…), a
+        Microsoft Teams workflow webhook (logic.azure.com or
+        powerplatform.com) or a Discord webhook (discord.com/api/webhooks/…).
+      properties:
+        url: {type: string, format: uri}
+
     NotificationChannel:
       type: object
       required: [id, name, kind, config, has_secret, last_delivery_at, last_delivery_status, last_delivery_error,
@@ -4099,11 +4118,12 @@ components:
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
-        kind: {type: string, enum: [email, webhook]}
+        kind: {type: string, enum: [email, webhook, slack, teams, discord]}
         config:
           anyOf:
             - $ref: '#/components/schemas/EmailChannelConfig'
             - $ref: '#/components/schemas/WebhookChannelConfig'
+            - $ref: '#/components/schemas/ChatChannelConfig'
         has_secret: {type: boolean}
         last_delivery_at:
           $ref: '#/components/schemas/NullableDateTime'
@@ -4128,12 +4148,17 @@ components:
       additionalProperties: false
       properties:
         name: {type: string, minLength: 1, maxLength: 100}
-        kind: {type: string, enum: [email, webhook]}
+        kind: {type: string, enum: [email, webhook, slack, teams, discord]}
         config:
           anyOf:
             - $ref: '#/components/schemas/EmailChannelConfig'
             - $ref: '#/components/schemas/WebhookChannelConfig'
-        secret: {$ref: '#/components/schemas/WebhookChannelSecret'}
+            - $ref: '#/components/schemas/ChatChannelConfig'
+        secret:
+          anyOf:
+            - $ref: '#/components/schemas/WebhookChannelSecret'
+            - $ref: '#/components/schemas/ChatChannelSecret'
+          description: Required for a chat channel when creating it.
 
     ChannelUpdate:
       type: object
@@ -4146,7 +4171,12 @@ components:
           anyOf:
             - $ref: '#/components/schemas/EmailChannelConfig'
             - $ref: '#/components/schemas/WebhookChannelConfig'
-        secret: {$ref: '#/components/schemas/WebhookChannelSecret'}
+            - $ref: '#/components/schemas/ChatChannelConfig'
+        secret:
+          anyOf:
+            - $ref: '#/components/schemas/WebhookChannelSecret'
+            - $ref: '#/components/schemas/ChatChannelSecret'
+          description: Required for a chat channel when creating it.
         rotate_secret: {type: boolean, description: Replaces a webhook's signing secret with a generated one.}
 
     AlertType:

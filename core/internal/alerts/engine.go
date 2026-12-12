@@ -284,6 +284,26 @@ func (e *Engine) send(ctx context.Context, org notify.EventOrg, a Alert) ([]stri
 			if err := e.notifier.EnqueueWebhook(ctx, t.id, eventType, body); err != nil {
 				return nil, err
 			}
+		case notify.ChannelSlack, notify.ChannelTeams, notify.ChannelDiscord:
+			// Chat messages are written in the channel's language and go
+			// through the webhook deliveries, with their retries.
+			lang := e.renderer.Lang(notify.ChatLanguage(t.config))
+			m := notify.ChatMessage{
+				Title: LocalSummary(lang, a.Type, a.Details, a.Summary), URL: url, Button: lang.T("alert.button"),
+				Intro: lang.T("alert.opened", "org", org.Name), Note: lang.T("alert.openedAt", "time", lang.DateTime(a.OpenedAt)),
+				Tone: "critical",
+			}
+			if a.State == StateResolved {
+				m.Intro, m.Tone = lang.T("alert.resolved", "org", org.Name), "good"
+				m.Note = lang.T("alert.openFor", "from", lang.DateTime(a.OpenedAt), "to", lang.Value(a.ResolvedAt))
+			}
+			chat, err := notify.ChatBody(t.kind, m)
+			if err != nil {
+				return nil, err
+			}
+			if err := e.notifier.EnqueueWebhook(ctx, t.id, eventType, chat); err != nil {
+				return nil, err
+			}
 		}
 	}
 	names := make([]string, len(targets))
