@@ -2,8 +2,11 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -39,6 +42,61 @@ func TestAuditCoverage(t *testing.T) {
 	for key := range auditActions {
 		if !seen[key] {
 			t.Errorf("audit action for %s, which is not a route", key)
+		}
+	}
+}
+
+// TestAuditActionLabels checks that the interface lists every audit action
+// of the routes in its action filter and names it in every language.
+func TestAuditActionLabels(t *testing.T) {
+	ui := filepath.Join("..", "..", "..", "ui", "src")
+	src, err := os.ReadFile(filepath.Join(ui, "lib", "audit.ts"))
+	if err != nil {
+		t.Skipf("no interface sources: %v", err)
+	}
+	locales, err := filepath.Glob(filepath.Join(ui, "locales", "*.json"))
+	if err != nil || len(locales) == 0 {
+		t.Fatalf("no catalogs in %s: %v", ui, err)
+	}
+	catalogs := map[string]map[string]any{}
+	for _, f := range locales {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var c struct {
+			Audit map[string]any `json:"audit"`
+		}
+		if err := json.Unmarshal(b, &c); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		catalogs[filepath.Base(f)] = c.Audit
+	}
+	has := func(m map[string]any, path ...string) bool {
+		for i, k := range path {
+			v, ok := m[k]
+			if !ok {
+				return false
+			}
+			if i == len(path)-1 {
+				s, ok := v.(string)
+				return ok && s != ""
+			}
+			if m, ok = v.(map[string]any); !ok {
+				return false
+			}
+		}
+		return false
+	}
+	for _, action := range auditActions {
+		if !strings.Contains(string(src), "'"+action+"'") {
+			t.Errorf("%s is not in the action filter of ui/src/lib/audit.ts", action)
+		}
+		typ, verb, _ := strings.Cut(action, ".")
+		for name, c := range catalogs {
+			if !has(c, "action", typ, verb) || !has(c, "group", typ) || !has(c, "allOf", typ) {
+				t.Errorf("%s has no audit.action, audit.group or audit.allOf label in %s", action, name)
+			}
 		}
 	}
 }
