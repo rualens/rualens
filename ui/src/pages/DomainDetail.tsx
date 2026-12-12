@@ -31,7 +31,6 @@ import { RatesPanel, TextLink } from '../components/RatesPanel'
 import { OnboardingCard } from '../components/OnboardingCard'
 import { RolloutCard } from '../components/RolloutCard'
 import { SPFCard } from '../components/SPFTree'
-import { type ChartMarker } from '../components/StatsCharts'
 import { TLSCard } from '../components/TLSCard'
 import { TopSenders } from '../components/TopSenders'
 import {
@@ -59,6 +58,7 @@ import { periodDays, previousRange } from '../lib/filters'
 import { fmtDate, fmtDateTime, fmtNumber, fmtPercent, fmtRelative, meterTone, policyTone, ratio } from '../lib/format'
 import { msg } from '../lib/i18n'
 import { useDomains, useFilters, useOrg } from '../lib/hooks'
+import { useChangeMarkers } from '../lib/markers'
 import { change, pointChange } from '../lib/rates'
 import { senderSegment } from '../lib/senders'
 import { columnHelper } from '../lib/table'
@@ -315,13 +315,8 @@ function OverviewTab({ domain: d, data }: { domain: Domain; data: DomainQueries 
   const prev = data.previous.data
   const review = data.senders.data?.filter((x) => senderSegment(x) === 'review').length
   const prevReview = data.previousSenders.data?.filter((x) => senderSegment(x) === 'review').length
-  const markers = useMemo<ChartMarker[]>(
-    () =>
-      (data.history.data?.pages.flat() ?? [])
-        .filter((c) => c.previous !== null)
-        .map((c) => ({ day: c.changed_at.slice(0, 10), label: t('domain.recordChanged', { record: recordLabel(c) }) })),
-    [data.history.data, t],
-  )
+  const f = useFilters()
+  const markers = useChangeMarkers({ from: f.from, to: f.to, domain_id: d.id }, false)
   const sendersLink = () => {
     const p = new URLSearchParams(search)
     p.delete('tab')

@@ -19,6 +19,7 @@ import { figureNotes } from '../lib/attention'
 import { periodDays, previousRange } from '../lib/filters'
 import { fmtNumber, fmtPercent, fmtRate, fmtRelative, meterTone, ratio } from '../lib/format'
 import { useDomains, useFilters, useOrg } from '../lib/hooks'
+import { useChangeMarkers, type ChartMarker } from '../lib/markers'
 import { msg, type MessageKey } from '../lib/i18n'
 import { useDialogParam } from '../lib/navigation'
 import { change, pointChange } from '../lib/rates'
@@ -57,6 +58,8 @@ export default function DashboardPage() {
   const location = useLocation()
   const { orgId } = useOrg()
   const summary = stats.summary.data
+  // With one domain selected, the markers need not name it.
+  const markers = useChangeMarkers(f.query, f.domainIds.length !== 1)
 
   return (
     <>
@@ -72,13 +75,15 @@ export default function DashboardPage() {
             <NeedsAttention stats={stats} />
             <KpiRow s={summary} prev={stats.previous.data} />
             <div className="grid gap-4 xl:grid-cols-2">
-              <VolumePanel stats={stats} />
+              <VolumePanel stats={stats} markers={markers} />
               <RatesPanel
                 summary={summary}
                 previous={stats.previous.data}
                 series={stats.series.data}
                 previousSeries={stats.previousSeries.data}
                 days={stats.days}
+                markers={markers}
+                description={markers?.length ? t('dashboard.markersHelp') : undefined}
               />
             </div>
             <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
@@ -209,7 +214,7 @@ function KpiRow({ s, prev }: { s: StatsSummary; prev?: StatsSummary }) {
   )
 }
 
-function VolumePanel({ stats }: { stats: PeriodStats }) {
+function VolumePanel({ stats, markers }: { stats: PeriodStats; markers?: ChartMarker[] }) {
   const { t } = useTranslation()
   const s = stats.summary.data!
   const prev = stats.previous.data
@@ -237,7 +242,7 @@ function VolumePanel({ stats }: { stats: PeriodStats }) {
             extra={failChange !== undefined && <Delta value={failChange} goodWhenUp={false} />}
           />
         </div>
-        <div className="mt-3">{stats.series.data ? <VolumeChart data={stats.series.data} legend={false} /> : <Spinner />}</div>
+        <div className="mt-3">{stats.series.data ? <VolumeChart data={stats.series.data} legend={false} markers={markers} /> : <Spinner />}</div>
       </div>
     </Card>
   )

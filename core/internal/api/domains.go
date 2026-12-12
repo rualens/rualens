@@ -364,6 +364,48 @@ func (s *Server) dnsHistory(w http.ResponseWriter, r *http.Request) error {
 	return writeJSON(w, http.StatusOK, changes)
 }
 
+// maxDNSChanges caps the changes dnsChanges returns.
+const maxDNSChanges = 1000
+
+// orgDNSChange is a change of a tracked DNS record of one of the
+// organization's domains.
+type orgDNSChange struct {
+	dnsChange
+	DomainID uuid.UUID `json:"domain_id"`
+	Domain   string    `json:"domain"`
+}
+
+// dnsChanges lists the changes of the tracked DNS records of the
+// organization's domains in a period, oldest first, without the first value
+// seen of each record, which is no change: what the charts mark.
+func (s *Server) dnsChanges(w http.ResponseWriter, r *http.Request) error {
+	f, err := parseFilters(r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	changes, err := collect(ctx, s, func(row pgx.Rows) (orgDNSChange, error) {
+		var c orgDNSChange
+		err := row.Scan(&c.ID, &c.DomainID, &c.Domain, &c.RecordType, &c.Name, &c.Previous, &c.Current, &c.ChangedAt)
+		c.Label = alerts.DNSRecordLabel(c.RecordType)
+		return c, err
+	}, `SELECT s.id, d.id, d.name::text, s.record_type, s.name, prev.records, s.records, s.checked_at
+		FROM domains d
+		JOIN dns_snapshots s ON s.domain_id = d.id
+		JOIN LATERAL (
+			SELECT records FROM dns_snapshots p
+			WHERE p.domain_id = s.domain_id AND p.record_type = s.record_type AND p.name = s.name AND p.id < s.id
+			ORDER BY p.id DESC LIMIT 1) prev ON true
+		WHERE d.org_id = $1 AND ($4::uuid[] IS NULL OR d.id = ANY($4))
+			AND s.checked_at >= $2::date AND s.checked_at < $3::date + 1
+		ORDER BY s.checked_at, s.id
+		LIMIT $5`, orgFrom(ctx).ID, f.From, f.To, f.DomainIDs, maxDNSChanges)
+	if err != nil {
+		return err
+	}
+	return writeJSON(w, http.StatusOK, changes)
+}
+
 func (s *Server) analyzeDomainSPF(w http.ResponseWriter, r *http.Request) error {
 	name, err := s.domainName(r)
 	if err != nil {

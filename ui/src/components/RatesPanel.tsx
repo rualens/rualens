@@ -8,7 +8,8 @@ import { fmtDecimal, fmtPercent } from '../lib/format'
 import { msg, type MessageKey } from '../lib/i18n'
 import { dailyRates, pointChange, type RateMetric } from '../lib/rates'
 import type { StatsSummary, TimeseriesPoint } from '../lib/types'
-import { RatesChart, type ChartMarker } from './StatsCharts'
+import type { ChartMarker } from '../lib/markers'
+import { RatesChart } from './StatsCharts'
 import { Card, CardHeader, Delta, Segmented, Spinner } from './ui'
 
 /** TextLink is a small underlined link with an arrow, for card headers. */

@@ -362,6 +362,14 @@
     "dkimAligned": "DKIM allineato",
     "dmarc": "DMARC",
     "fail": "Non conforme",
+    "marker": {
+      "changed": "{record} di {domain} modificato",
+      "count": "{count, number} modifiche",
+      "policyChanged": "Policy DMARC di {domain}: {from} → {to}",
+      "policySet": "Policy DMARC di {domain}: {to}",
+      "published": "{record} di {domain} pubblicato",
+      "removed": "{record} di {domain} rimosso"
+    },
     "pass": "Conforme",
     "previousPeriod": "Periodo precedente",
     "rateLabel": "Grafico a linee del tasso giornaliero {metric}",
@@ -403,6 +411,7 @@
     "issues": "{count, plural, one {# problema da esaminare.} other {# problemi da esaminare.}}",
     "issuesAndNotes": "{issues, plural, one {# problema da esaminare} other {# problemi da esaminare}} e {notes, plural, one {una nota} other {# note}} sui dati.",
     "lastReport": "Ultimo report {when}",
+    "markersHelp": "Le linee verticali segnano le modifiche DNS e i passi della policy.",
     "messages": "{count, plural, one {# messaggio} other {# messaggi}}",
     "moreAlerts": "{count, plural, one {Un altro avviso aperto} other {Altri # avvisi aperti}}",
     "noData": "Nessun dato dei report in questo periodo",
@@ -579,7 +588,8 @@
     "lookingUp": "Lettura dei record…",
     "manageConnection": "Provider DNS",
     "managedBy": "I record di questo dominio sono nella zona {zone}, collegata tramite {connection}.",
-    "markersHelp": "Le linee verticali tratteggiate indicano le modifiche DNS.",
+    "markersHelp": "Le linee tratteggiate segnano le modifiche DNS, quelle nel colore del marchio i passi della policy; il riquadro di un giorno le descrive.",
+    "mxHelp": "Dove gli altri server consegnano la posta del dominio. Un dominio che non invia né riceve posta pubblica un MX nullo.",
     "neverReported": "ancora nessun report",
     "noChecks": "Ancora nessun controllo",
     "noChecksHelp": "I record vengono controllati ogni poche ore; le modifiche compaiono qui.",
@@ -612,8 +622,7 @@
     "tagsMeaning": "Significato",
     "tagsTag": "Tag",
     "tagsValue": "Valore",
-    "unapprovedFailing": "Non approvati non conformi",
-    "mxHelp": "Dove gli altri server consegnano la posta del dominio. Un dominio che non invia né riceve posta pubblica un MX nullo."
+    "unapprovedFailing": "Non approvati non conformi"
   },
   "domains": {
     "actions": "Azioni per {domain}",

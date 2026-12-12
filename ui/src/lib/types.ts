@@ -772,6 +772,12 @@ export interface DNSChange {
   changed_at: string
 }
 
+/** A DNS change of one of the organization's domains. */
+export interface OrgDNSChange extends DNSChange {
+  domain_id: string
+  domain: string
+}
+
 export interface Page<T> {
   items: T[]
   total: number

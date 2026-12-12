@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -190,5 +191,44 @@ func TestDomainList(t *testing.T) {
 	}
 	if n := list[byID[never]]; n.Policy != nil {
 		t.Errorf("never checked domain: policy %q", *n.Policy)
+	}
+}
+
+func TestDNSChanges(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	orgID, users := testOrg(t, pool)
+	otherOrg, _ := testOrg(t, pool)
+	h := testServer(t, pool, &config.Config{})
+	a := addDomain(t, pool, orgID, "a.example")
+	b := addDomain(t, pool, orgID, "b.example")
+	other := addDomain(t, pool, otherOrg, "c.example")
+	snap := func(id uuid.UUID, typ, value string, daysAgo int) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `INSERT INTO dns_snapshots (domain_id, record_type, name, records, checked_at)
+			VALUES ($1, $2, '', $3, now() - make_interval(days => $4))`, id, typ, []string{value}, daysAgo); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snap(a, "dmarc", "v=DMARC1; p=none", 60)
+	snap(a, "dmarc", "v=DMARC1; p=quarantine; pct=25", 10) // in the period
+	snap(a, "dmarc", "v=DMARC1; p=quarantine; pct=50", 45) // out of order, out of the period
+	snap(b, "spf", "v=spf1 -all", 5)                       // first value: no change
+	snap(b, "spf", "v=spf1 include:x.example -all", 2)
+	snap(other, "spf", "v=spf1 -all", 9)
+	snap(other, "spf", "v=spf1 ~all", 3)
+
+	base := "/api/v1/orgs/" + orgID.String() + "/dns-changes?from=" + time.Now().UTC().AddDate(0, 0, -30).Format(dateLayout)
+	var changes []orgDNSChange
+	if code, body := doJSON(t, h, users["viewer"], http.MethodGet, base, ``, &changes); code != http.StatusOK {
+		t.Fatalf("changes: %d %s", code, body)
+	}
+	if len(changes) != 2 || changes[0].Domain != "a.example" || changes[1].Domain != "b.example" ||
+		changes[0].Previous == nil || changes[1].Label != "SPF" {
+		t.Errorf("changes = %+v", changes)
+	}
+	if code, _ := doJSON(t, h, users["viewer"], http.MethodGet, base+"&domain_id="+b.String(), ``, &changes); code != http.StatusOK ||
+		len(changes) != 1 || changes[0].DomainID != b {
+		t.Errorf("changes of b = %+v", changes)
 	}
 }

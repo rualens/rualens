@@ -228,6 +228,7 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 
 				r.Get("/stats/summary", s.handle(s.statsSummary))
 				r.Get("/stats/timeseries", s.handle(s.statsTimeseries))
+				r.Get("/dns-changes", s.handle(s.dnsChanges))
 				r.Get("/stats/sources", s.handle(s.statsSources))
 				r.Get("/stats/domains", s.handle(s.statsDomains))
 				r.Get("/stats/tls", s.handle(s.statsTLS))

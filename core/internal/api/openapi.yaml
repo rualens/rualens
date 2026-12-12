@@ -1386,6 +1386,33 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {$ref: '#/components/responses/NotFound'}
 
+  /api/v1/orgs/{orgID}/dns-changes:
+    parameters:
+      - $ref: '#/components/parameters/OrgID'
+    get:
+      operationId: listDNSChanges
+      tags: [Domains]
+      summary: List DNS record changes in a period
+      description: |
+        Changes of the tracked records of the organization's domains detected
+        in the period, oldest first, without the first value seen of each
+        record. At most 1000 are returned.
+      x-rualens-min-role: viewer
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - $ref: '#/components/parameters/DomainFilter'
+      responses:
+        '200':
+          description: The changes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/OrgDNSChange'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
   /api/v1/orgs/{orgID}/domains/{domainID}/dns/apply:
     parameters:
       - $ref: '#/components/parameters/OrgID'
@@ -3642,6 +3669,15 @@ components:
           description: Empty when no record is published.
           items: {type: string}
         changed_at: {$ref: '#/components/schemas/DateTime'}
+
+    OrgDNSChange:
+      allOf:
+        - $ref: '#/components/schemas/DNSChange'
+        - type: object
+          required: [domain_id, domain]
+          properties:
+            domain_id: {type: string, format: uuid}
+            domain: {type: string}
 
     RolloutStep:
       type: object

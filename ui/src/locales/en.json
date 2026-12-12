@@ -362,6 +362,14 @@
     "dkimAligned": "DKIM aligned",
     "dmarc": "DMARC",
     "fail": "Fail",
+    "marker": {
+      "changed": "{record} of {domain} changed",
+      "count": "{count, number} changes",
+      "policyChanged": "DMARC policy of {domain}: {from} → {to}",
+      "policySet": "DMARC policy of {domain}: {to}",
+      "published": "{record} of {domain} published",
+      "removed": "{record} of {domain} removed"
+    },
     "pass": "Pass",
     "previousPeriod": "Previous period",
     "rateLabel": "Line chart of the daily {metric} rate",
@@ -403,6 +411,7 @@
     "issues": "{count, plural, one {# issue to review.} other {# issues to review.}}",
     "issuesAndNotes": "{issues, plural, one {# issue to review} other {# issues to review}}, and {notes, plural, one {one note} other {# notes}} about the figures.",
     "lastReport": "Last report {when}",
+    "markersHelp": "Vertical lines mark DNS changes and policy steps.",
     "messages": "{count, plural, one {# message} other {# messages}}",
     "moreAlerts": "{count, plural, one {# more open alert} other {# more open alerts}}",
     "noData": "No report data in this period",
@@ -579,7 +588,8 @@
     "lookingUp": "Looking up records…",
     "manageConnection": "DNS providers",
     "managedBy": "The records of this domain are in the zone {zone}, connected through {connection}.",
-    "markersHelp": "Dashed vertical lines mark DNS changes.",
+    "markersHelp": "Dashed lines mark DNS changes, solid lines in the brand color policy steps; the tooltip of a day describes them.",
+    "mxHelp": "Where other servers deliver mail for the domain. A domain that sends and receives no mail publishes a null MX.",
     "neverReported": "no report yet",
     "noChecks": "No checks yet",
     "noChecksHelp": "Records are checked every few hours; changes appear here.",
@@ -612,8 +622,7 @@
     "tagsMeaning": "Meaning",
     "tagsTag": "Tag",
     "tagsValue": "Value",
-    "unapprovedFailing": "Unapproved failing",
-    "mxHelp": "Where other servers deliver mail for the domain. A domain that sends and receives no mail publishes a null MX."
+    "unapprovedFailing": "Unapproved failing"
   },
   "domains": {
     "actions": "Actions for {domain}",
