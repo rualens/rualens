@@ -7,6 +7,8 @@
       "dropPoints": "Minimum drop (percentage points)",
       "failurePercent": "Failed sessions (percent)",
       "firstReportDays": "Days after adding the domain",
+      "goneDays": "Days without the selector in reports",
+      "keyMonths": "Months a key may stay unchanged",
       "lookbackDays": "Days an IP counts as known",
       "minFailing": "Minimum failing messages in a day",
       "minMessages": "Minimum messages in the day and the week before",
@@ -14,6 +16,9 @@
       "sourceHours": "Hours without a successful fetch"
     },
     "story": {
+      "dkimKeyOld": "The DKIM key of {selector} for {domain} has not changed since {date}, more than {months, plural, one {# month} other {# months}} ago. Publish a new key under a new selector, sign with it, then revoke the old one.",
+      "dkimKeyOldTracked": "The DKIM key of {selector} for {domain} has not changed since RuaLens started checking it on {date}, more than {months, plural, one {# month} other {# months}} ago. Publish a new key under a new selector, sign with it, then revoke the old one.",
+      "dkimSelectorGone": "Receivers have not seen signatures of {domain} with the selector {selector} since {date}, but its key is still published. If it is retired, revoke the key; if a sender still uses it, its mail is no longer signed.",
       "dnsChanged": "{record} changed.",
       "dnsPublished": "{record} was published.",
       "dnsRecord": "The {type} record of {domain}",
@@ -30,6 +35,8 @@
       "tlsFailures": "{count, plural, one {On {day}, # TLS session of {sessions, number} to {domain} failed ({rate}), so those senders could not deliver mail over TLS.} other {On {day}, # TLS sessions of {sessions, number} to {domain} failed ({rate}), so those senders could not deliver mail over TLS.}}"
     },
     "summary": {
+      "dkimKeyOld": "DKIM key {selector} of {domain} unchanged since {date}",
+      "dkimSelectorGone": "DKIM selector {selector} of {domain} not seen since {date}",
       "dnsChanged": "{type} record of {domain} changed",
       "dnsPublished": "{type} record of {domain} published",
       "dnsRemoved": "{type} record of {domain} removed",
@@ -45,6 +52,7 @@
     "target": {
       "alerts": "Open alerts",
       "dnsHistory": "Open DNS history",
+      "dnsRecords": "DNS records",
       "findSender": "Find sender",
       "sender": "Open sender",
       "source": "Open source",
@@ -58,7 +66,8 @@
       "pass_rate_drop": "Pass rate drop",
       "rollout_ready": "Ready for the next policy step",
       "source_failure": "Source failure",
-      "tls_failures": "TLS failures"
+      "tls_failures": "TLS failures",
+      "dkim_rotation": "DKIM key rotation"
     },
     "typeHelp": {
       "dns_change": "The DMARC or SPF record of a domain changes, appears or disappears.",
@@ -68,7 +77,8 @@
       "pass_rate_drop": "A domain’s DMARC pass rate on the last complete day falls below its rate over the previous 7 days.",
       "rollout_ready": "A domain meets the criteria for the next step of its DMARC policy rollout.",
       "source_failure": "A report source keeps failing, e.g. because of expired credentials.",
-      "tls_failures": "Too many senders could not deliver mail to a domain over TLS on the last complete day, according to TLS reports."
+      "tls_failures": "Too many senders could not deliver mail to a domain over TLS on the last complete day, according to TLS reports.",
+      "dkim_rotation": "A DKIM key has not changed for many months, or a selector stopped appearing in reports while its key is still published."
     }
   },
   "alertsPage": {
@@ -89,9 +99,12 @@
       "failures": "Failures",
       "fromLastCheck": "From the last DNS check and the sources' status.",
       "ip": "IP address",
+      "keySince": "Key published since",
+      "keySinceTracked": "Key unchanged since at least",
       "lastCheck": "Last check",
       "lastError": "Last error",
       "lastReportCovers": "Last report covers",
+      "lastSeen": "Last seen in reports",
       "lastSuccess": "Last success",
       "likelyCauses": "Likely causes",
       "network": "Network",
@@ -451,12 +464,15 @@
     "expires": "Expires {date}",
     "hours": "{count, number} h",
     "keyBits": "{type} {bits, number}-bit",
+    "keySince": "Key since {date} ({age})",
+    "keySinceTracked": "Key unchanged since at least {date} ({age})",
     "logo": "Logo",
     "logoPreview": "Logo preview",
     "manual": "added by hand",
     "maxAge": "Max age",
     "missing": "missing",
     "mode": "Mode",
+    "months": "{count, plural, one {# month} other {# months}}",
     "mtasts": "MTA-STS and TLS-RPT",
     "mtastsHelp": "Require TLS for inbound mail and get reports of TLS failures",
     "noKey": "No key",
@@ -469,6 +485,7 @@
     "revoked": "Revoked",
     "seconds": "{count, number} s",
     "seen": "seen in reports",
+    "seenRange": "In reports from {from} to {to}",
     "selector": "Selector",
     "selectorPlaceholder": "Selector, e.g. google or s1",
     "testMode": "test mode",
@@ -732,6 +749,8 @@
     "dkim_ed25519": "Ed25519 key: not every receiver verifies it, so sign with an RSA key too.",
     "dkim_ed25519_invalid": "The public key is not a valid Ed25519 key.",
     "dkim_key_base64": "The public key is not valid base64.",
+    "dkim_key_old": "The key has not changed since {date}, more than {months, number} months ago: rotate it by publishing a new key under a new selector, signing with it, then revoking this one.",
+    "dkim_key_old_tracked": "The key has not changed since RuaLens started checking it on {date}, more than {months, number} months ago: rotate it by publishing a new key under a new selector, signing with it, then revoking this one.",
     "dkim_key_type_unknown": "Unknown key type k={value}.",
     "dkim_missing": "No DKIM key published at {name}.",
     "dkim_missing_reported": "No DKIM key published at {name}. Receivers saw signatures with this selector; they now fail DKIM.",
@@ -741,6 +760,7 @@
     "dkim_rsa_invalid": "The public key is not a valid RSA key.",
     "dkim_rsa_short": "RSA key of {bits, number} bits: 2048 bits is recommended.",
     "dkim_rsa_weak": "RSA key of {bits, number} bits: receivers reject keys under 1024 bits. Use 2048 bits.",
+    "dkim_selector_gone": "Receivers have not seen signatures with this selector since {date}. If it is retired, revoke its key (empty p=); if a sender still uses it, its mail is no longer signed.",
     "dkim_testing": "Test mode (t=y): receivers may treat signatures as unsigned. Remove t=y once DKIM works.",
     "dkim_version_invalid": "Invalid version v={value} (expected DKIM1).",
     "dmarc_alignment_invalid": "Invalid {tag}={value} (expected r or s).",

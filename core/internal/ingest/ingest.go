@@ -170,6 +170,20 @@ func (in *Ingestor) ingestAggregate(ctx context.Context, orgID uuid.UUID, source
 			DO UPDATE SET messages = daily_stats.messages + EXCLUDED.messages`, reportID); err != nil {
 			return fmt.Errorf("update daily stats: %w", err)
 		}
+		// The DKIM selectors receivers saw in signatures of the domain.
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO dkim_selector_usage (domain_id, selector, first_seen, last_seen)
+			SELECT DISTINCT r.domain_id, lower(res->>'selector'), r.date_begin, r.date_end
+			FROM aggregate_records rec
+			JOIN aggregate_reports r ON r.id = rec.report_id
+			JOIN domains d ON d.id = r.domain_id
+			CROSS JOIN LATERAL jsonb_array_elements(rec.dkim_results) res
+			WHERE rec.report_id = $1 AND lower(res->>'domain') = lower(d.name) AND coalesce(res->>'selector', '') <> ''
+			ON CONFLICT (domain_id, selector) DO UPDATE SET
+				first_seen = least(dkim_selector_usage.first_seen, EXCLUDED.first_seen),
+				last_seen = greatest(dkim_selector_usage.last_seen, EXCLUDED.last_seen)`, reportID); err != nil {
+			return fmt.Errorf("update dkim selectors: %w", err)
+		}
 		o.Status, o.ReportID = StatusImported, reportID
 		return nil
 	})

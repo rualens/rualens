@@ -23,6 +23,9 @@ type DKIMKey struct {
 	Testing  bool      `json:"testing"`
 	Revoked  bool      `json:"revoked"`
 	Findings []Finding `json:"findings"`
+	// DKIMUsage is set by the caller, from the reports and the DNS
+	// history.
+	DKIMUsage
 }
 
 // DKIMName returns the DNS name of the key of a selector.

@@ -34,6 +34,10 @@ func TestLocalSummary(t *testing.T) {
 			"example.com is ready for p=quarantine at pct=25"},
 		{TypeTLSFailures, `{"domain": "example.com", "day": "2026-11-02", "failure_rate": 12.5}`,
 			"12.5% of TLS sessions to example.com failed on Nov 2, 2026"},
+		{TypeDKIMRotation, `{"domain": "example.com", "selector": "s1", "reason": "key_old", "key_since": "2025-11-01T00:00:00Z"}`,
+			"DKIM key s1 of example.com unchanged since Nov 1, 2025"},
+		{TypeDKIMRotation, `{"domain": "example.com", "selector": "s2", "reason": "selector_gone", "last_seen": "2026-11-01T00:00:00Z"}`,
+			"DKIM selector s2 of example.com not seen in reports since Nov 1, 2026"},
 		{TypeTLSFailures, `not json`, "stored"},
 		{"unknown", `{}`, "stored"},
 	} {

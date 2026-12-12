@@ -67,6 +67,12 @@ function keyLabel(k: DKIMKey): string {
   return k.key_bits ? i18n.t('dnsCards.keyBits', { type, bits: k.key_bits }) : type
 }
 
+/** fmtAge is the time since a date, in days under two months, then in months. */
+function fmtAge(since: string): string {
+  const days = Math.max(0, Math.floor((Date.now() - Date.parse(since)) / 86_400_000))
+  return days < 60 ? i18n.t('dnsCards.days', { count: days }) : i18n.t('dnsCards.months', { count: Math.floor(days / 30.44) })
+}
+
 /** DKIMCard lists the DKIM keys of a domain's selectors; admins add and remove selectors by hand. */
 export function DKIMCard({ domainId, domain, keys }: { domainId: string; domain: string; keys: DKIMKey[] }) {
   const { t } = useTranslation()
@@ -126,6 +132,17 @@ export function DKIMCard({ domainId, domain, keys }: { domainId: string; domain:
                 </p>
                 {k.records[0] && <CopyButton text={k.records[0]} />}
               </div>
+              {(k.key_since || k.last_seen) && (
+                <p className="text-xs text-ink-3">
+                  {[
+                    k.key_since &&
+                      t(k.key_changed ? 'dnsCards.keySince' : 'dnsCards.keySinceTracked', { date: fmtDate(k.key_since), age: fmtAge(k.key_since) }),
+                    k.first_seen && k.last_seen && t('dnsCards.seenRange', { from: fmtDate(k.first_seen), to: fmtDate(k.last_seen) }),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              )}
               <Findings findings={k.findings} />
             </li>
           ))}

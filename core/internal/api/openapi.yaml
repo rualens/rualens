@@ -3477,7 +3477,7 @@ components:
 
     DKIMKey:
       type: object
-      required: [selector, source, records, testing, revoked, findings]
+      required: [selector, source, records, testing, revoked, findings, first_seen, last_seen, key_since, key_changed]
       properties:
         selector: {type: string}
         source: {type: string, enum: [reports, manual]}
@@ -3491,6 +3491,20 @@ components:
         findings:
           type: array
           items: {$ref: '#/components/schemas/DNSFinding'}
+        first_seen:
+          $ref: '#/components/schemas/NullableDateTime'
+          description: Start of the first aggregate report showing a signature of the domain with this selector.
+        last_seen:
+          $ref: '#/components/schemas/NullableDateTime'
+          description: End of the last aggregate report showing a signature of the domain with this selector.
+        key_since:
+          $ref: '#/components/schemas/NullableDateTime'
+          description: When the current key was first seen published; null when none is published or it was not checked yet.
+        key_changed:
+          type: boolean
+          description: >-
+            `key_since` is a change of key. False when the key has not changed since RuaLens started checking the
+            selector, so it is older than `key_since`.
 
     DKIMSelector:
       type: object
@@ -4102,7 +4116,7 @@ components:
     AlertType:
       type: string
       enum: [new_failing_sender, pass_rate_drop, missing_reports, source_failure, dns_change, rollout_ready, tls_failures,
-        first_report_missing]
+        first_report_missing, dkim_rotation]
 
     AlertState:
       type: string
@@ -4121,8 +4135,10 @@ components:
             lookback_days; `pass_rate_drop` drop_points and min_messages;
             `missing_reports` and `first_report_missing` days; `source_failure`
             and `dns_change` hours;
-            `tls_failures` failure_percent and min_sessions; none for
-            `rollout_ready`.
+            `tls_failures` failure_percent and min_sessions; `dkim_rotation`
+            months (a key may stay unchanged, 1 to 60, also used by the DNS
+            checks) and gone_days (without the selector in reports, 7 to 60);
+            none for `rollout_ready`.
         channel_ids:
           type: array
           items: {type: string, format: uuid}

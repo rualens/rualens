@@ -8,6 +8,7 @@ import { fmtDate, fmtDateTime, fmtRate } from './format'
 import i18n, { msg, type MessageKey } from './i18n'
 import type {
   Alert,
+  DKIMRotationDetails,
   DNSChangeDetails,
   FirstReportDetails,
   MissingReportsDetails,
@@ -29,6 +30,7 @@ const typeLabels: Record<string, MessageKey> = {
   rollout_ready: msg('alerts.type.rollout_ready'),
   tls_failures: msg('alerts.type.tls_failures'),
   first_report_missing: msg('alerts.type.first_report_missing'),
+  dkim_rotation: msg('alerts.type.dkim_rotation'),
 }
 
 /** The alert types, in display order. */
@@ -46,6 +48,7 @@ const descriptions: Record<string, MessageKey> = {
   rollout_ready: msg('alerts.typeHelp.rollout_ready'),
   tls_failures: msg('alerts.typeHelp.tls_failures'),
   first_report_missing: msg('alerts.typeHelp.first_report_missing'),
+  dkim_rotation: msg('alerts.typeHelp.dkim_rotation'),
 }
 
 export const alertDescription = (type: string) => (descriptions[type] ? i18n.t(descriptions[type]) : '')
@@ -76,6 +79,10 @@ export const alertParams: Record<string, AlertParam[]> = {
     { key: 'min_sessions', label: msg('alerts.param.minSessions'), min: 1, max: 100_000_000 },
   ],
   first_report_missing: [{ key: 'days', label: msg('alerts.param.firstReportDays'), min: 1, max: 30 }],
+  dkim_rotation: [
+    { key: 'months', label: msg('alerts.param.keyMonths'), min: 1, max: 60 },
+    { key: 'gone_days', label: msg('alerts.param.goneDays'), min: 7, max: 60 },
+  ],
 }
 
 /** How serious each alert type is while open. */
@@ -88,6 +95,7 @@ export const alertSeverity: Record<string, Tone> = {
   tls_failures: 'warning',
   dns_change: 'info',
   rollout_ready: 'info',
+  dkim_rotation: 'info',
 }
 
 /** alertDetails returns the details of an alert as its type's shape. */
@@ -142,6 +150,12 @@ export function alertSummary(a: Alert): string {
     case 'tls_failures': {
       const d = alertDetails<TLSFailureDetails>(a)
       return i18n.t('alerts.summary.tlsFailures', { rate: pct(d.failure_rate), domain: d.domain, day: day(d.day) })
+    }
+    case 'dkim_rotation': {
+      const d = alertDetails<DKIMRotationDetails>(a)
+      return d.reason === 'selector_gone'
+        ? i18n.t('alerts.summary.dkimSelectorGone', { selector: d.selector, domain: d.domain, date: fmtDate(d.last_seen ?? '') })
+        : i18n.t('alerts.summary.dkimKeyOld', { selector: d.selector, domain: d.domain, date: fmtDate(d.key_since ?? '') })
     }
   }
   return a.summary
@@ -207,6 +221,17 @@ export function alertStory(a: Alert): string {
         rate: pct(d.failure_rate),
       })
     }
+    case 'dkim_rotation': {
+      const d = alertDetails<DKIMRotationDetails>(a)
+      if (d.reason === 'selector_gone')
+        return i18n.t('alerts.story.dkimSelectorGone', { selector: d.selector, domain: d.domain, date: fmtDate(d.last_seen ?? '') })
+      return i18n.t(d.key_changed ? 'alerts.story.dkimKeyOld' : 'alerts.story.dkimKeyOldTracked', {
+        selector: d.selector,
+        domain: d.domain,
+        date: fmtDate(d.key_since ?? ''),
+        months: d.months ?? 12,
+      })
+    }
   }
   return a.summary
 }
@@ -225,6 +250,8 @@ export function alertTarget(orgId: string, a: Alert): { label: string; to: strin
       return { label: i18n.t('alerts.target.source'), to: `${orgPath(orgId, 'sources')}?edit=${alertDetails<SourceFailureDetails>(a).source_id}` }
     case 'dns_change':
       return { label: i18n.t('alerts.target.dnsHistory'), to: `${orgPath(orgId, `domains/${alertDetails<DNSChangeDetails>(a).domain_id}`)}?tab=history` }
+    case 'dkim_rotation':
+      return { label: i18n.t('alerts.target.dnsRecords'), to: `${orgPath(orgId, `domains/${alertDetails<DKIMRotationDetails>(a).domain_id}`)}?tab=dns` }
     case 'tls_failures': {
       const d = alertDetails<TLSFailureDetails>(a)
       return { label: i18n.t('alerts.target.tls'), to: `${orgPath(orgId, 'tls')}?from=${d.day}&to=${d.day}&domain=${d.domain_id}` }

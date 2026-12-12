@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The DNS checks flag a domain with no MX host and no mail passing DMARC in the last 30 days as parked, and suggest its records: `v=spf1 -all`, a DMARC policy of reject and a null MX; the SPF and DMARC records can be applied through a connected DNS provider. The domain's DNS tab shows its MX records.
 - The DNS checks warn when `sp=` is weaker than `p=`, flag invalid `sp=` and `np=` values, and suggest `np=reject` when subdomains that do not exist are not rejected yet.
+- The DKIM card shows since when each selector's key is published and when reports first and last showed the selector. The new DKIM key rotation alert, also used by the DNS checks, flags a key unchanged for more than 12 months and a selector missing from reports for 30 days while its key is still published; both thresholds can be changed in its rule.
 
 ## [0.9.0] - 2026-12-12
 

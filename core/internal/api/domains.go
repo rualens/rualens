@@ -227,10 +227,41 @@ func (s *Server) checkDomain(ctx context.Context, id uuid.UUID, name string) (dn
 		wg.Go(func() { dkim[i] = dnscheck.CheckDKIM(ctx, s.resolver, name, sel.Selector, sel.Source) })
 	}
 	wg.Wait()
+	if err := s.dkimRotation(ctx, id, dkim); err != nil {
+		return dnscheck.Result{}, err
+	}
 	res.DKIM, res.MTASTS, res.BIMI = dkim, &sts, &bimi
 	dnscheck.CheckParked(ctx, s.resolver, &res, sending)
 	dnscheck.SuggestTLSRPT(&res)
 	return res, nil
+}
+
+// dkimRotation adds to the checked DKIM keys of a domain what reports and
+// the DNS history tell of them, and the findings of the organization's
+// rotation thresholds.
+func (s *Server) dkimRotation(ctx context.Context, domainID uuid.UUID, keys []dnscheck.DKIMKey) error {
+	hist, err := alerts.DKIMKeys(ctx, s.db, domainID)
+	if err != nil {
+		return err
+	}
+	p, err := alerts.DKIMRotationSettings(ctx, s.db, orgFrom(ctx).ID)
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	last := hist.LastSeen()
+	for i := range keys {
+		k := &keys[i]
+		if h := hist[k.Selector]; h != nil {
+			k.DKIMUsage = h.DKIMUsage
+			// A key changed since the last DNS check is new.
+			if len(k.Records) == 1 && h.Key != "" && dnscheck.DKIMPublicKey(k.Records[0]) != h.Key {
+				k.KeySince, k.KeyChanged = &now, true
+			}
+		}
+		k.CheckRotation(p.Months, p.GoneDays, last, now)
+	}
+	return nil
 }
 
 // selectorRe matches DKIM selectors: DNS labels, possibly several.

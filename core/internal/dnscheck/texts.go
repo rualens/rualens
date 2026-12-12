@@ -67,6 +67,12 @@ var texts = map[string]string{
 	"dkim_rsa_short":        "RSA key of {bits} bits: 2048 bits is recommended.",
 	"dkim_ed25519_invalid":  "The public key is not a valid Ed25519 key.",
 	"dkim_ed25519":          "Ed25519 key: not every receiver verifies it, so sign with an RSA key too.",
+	"dkim_key_old": "The key has not changed since {date}, more than {months} months ago: rotate it by publishing a new key " +
+		"under a new selector, signing with it, then revoking this one.",
+	"dkim_key_old_tracked": "The key has not changed since RuaLens started checking it on {date}, more than {months} months ago: " +
+		"rotate it by publishing a new key under a new selector, signing with it, then revoking this one.",
+	"dkim_selector_gone": "Receivers have not seen signatures with this selector since {date}. If it is retired, revoke its key " +
+		"(empty p=); if a sender still uses it, its mail is no longer signed.",
 	"dkim_key_type_unknown": "Unknown key type k={value}.",
 
 	"mtasts_missing": "No MTA-STS record at _mta-sts.{domain}: senders deliver to this domain without requiring TLS, " +

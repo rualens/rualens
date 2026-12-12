@@ -43,6 +43,7 @@ import type {
   Alert,
   AlertRule,
   AuthResult,
+  DKIMRotationDetails,
   DNSChangeDetails,
   FirstReportDetails,
   MissingReportsDetails,
@@ -498,6 +499,18 @@ function Evidence({ a, params }: { a: Alert; params: Record<string, number> }) {
             ))}
           </ul>,
         ],
+      ]
+      break
+    }
+    case 'dkim_rotation': {
+      const d = alertDetails<DKIMRotationDetails>(a)
+      const limit = (key: 'dnsCards.days' | 'dnsCards.months', v: number | undefined) =>
+        v === undefined ? '' : ` ${t('alertsPage.threshold', { value: t(key, { count: v }) })}`
+      rows = [
+        [t('alertsPage.ev.record'), `DKIM ${d.selector} · ${d.domain}`],
+        d.reason === 'selector_gone'
+          ? [t('alertsPage.ev.lastSeen'), `${fmtDate(d.last_seen ?? '')}${limit('dnsCards.days', params.gone_days)}`]
+          : [d.key_changed ? t('alertsPage.ev.keySince') : t('alertsPage.ev.keySinceTracked'), `${fmtDate(d.key_since ?? '')}${limit('dnsCards.months', params.months)}`],
       ]
       break
     }

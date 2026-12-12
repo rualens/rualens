@@ -72,6 +72,16 @@ func LocalSummary(l notify.Lang, typ string, details json.RawMessage, fallback s
 		if decode(&d) {
 			return l.T("alert.summary.rolloutReady", "domain", d.Domain, "policy", d.Next.Policy, "pct", d.Next.Pct)
 		}
+	case TypeDKIMRotation:
+		var d DKIMRotationDetails
+		if decode(&d) {
+			switch {
+			case d.Reason == "selector_gone" && d.LastSeen != nil:
+				return l.T("alert.summary.dkimSelectorGone", "selector", d.Selector, "domain", d.Domain, "date", l.Date(*d.LastSeen))
+			case d.Reason == "key_old" && d.KeySince != nil:
+				return l.T("alert.summary.dkimKeyOld", "selector", d.Selector, "domain", d.Domain, "date", l.Date(*d.KeySince))
+			}
+		}
 	case TypeTLSFailures:
 		var d TLSFailureDetails
 		if decode(&d) {

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -88,6 +89,18 @@ func TestIngestAggregate(t *testing.T) {
 	}
 	if records != 2 || messages != 45 || compliant != 42 {
 		t.Errorf("records/messages/compliant = %d/%d/%d, want 2/45/42", records, messages, compliant)
+	}
+
+	// The selector of the domain's signatures is recorded with the report's dates.
+	var sels []string
+	var first, last time.Time
+	if err := pool.QueryRow(ctx, `
+		SELECT array_agg(u.selector), min(u.first_seen), max(u.last_seen)
+		FROM dkim_selector_usage u JOIN domains d ON d.id = u.domain_id WHERE d.org_id = $1`, orgID).Scan(&sels, &first, &last); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(sels, []string{"s1"}) || !last.After(first) {
+		t.Errorf("dkim selector usage = %v %v %v", sels, first, last)
 	}
 }
 

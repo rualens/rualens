@@ -385,6 +385,13 @@ export interface DKIMKey {
   testing: boolean
   revoked: boolean
   findings: DNSFinding[]
+  /** Start of the first and end of the last aggregate report showing a signature with this selector. */
+  first_seen: string | null
+  last_seen: string | null
+  /** When the current key was first seen published; null when none is published or not checked yet. */
+  key_since: string | null
+  /** key_since is a change of key; false when the key has not changed since RuaLens started checking it. */
+  key_changed: boolean
 }
 
 export interface DKIMSelector {
@@ -621,6 +628,17 @@ export interface PassRateDropDetails {
   pass_rate: number
   baseline_messages: number
   baseline_rate: number
+}
+
+export interface DKIMRotationDetails {
+  domain_id: string
+  domain: string
+  selector: string
+  reason: 'key_old' | 'selector_gone'
+  key_since?: string
+  key_changed: boolean
+  last_seen?: string
+  months?: number
 }
 
 export interface FirstReportDetails {

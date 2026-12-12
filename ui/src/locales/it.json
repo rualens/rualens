@@ -7,6 +7,8 @@
       "dropPoints": "Calo minimo (punti percentuali)",
       "failurePercent": "Sessioni fallite (percentuale)",
       "firstReportDays": "Giorni dall'aggiunta del dominio",
+      "goneDays": "Giorni senza il selettore nei report",
+      "keyMonths": "Mesi in cui una chiave può restare invariata",
       "lookbackDays": "Giorni in cui un IP resta noto",
       "minFailing": "Messaggi non conformi minimi in un giorno",
       "minMessages": "Messaggi minimi nel giorno e nella settimana precedente",
@@ -14,6 +16,9 @@
       "sourceHours": "Ore senza un recupero riuscito"
     },
     "story": {
+      "dkimKeyOld": "La chiave DKIM di {selector} per {domain} non cambia dal {date}, più di {months, plural, one {# mese} other {# mesi}} fa. Pubblica una nuova chiave con un nuovo selettore, firma con quella, poi revoca la vecchia.",
+      "dkimKeyOldTracked": "La chiave DKIM di {selector} per {domain} non cambia da quando RuaLens ha iniziato a controllarla il {date}, più di {months, plural, one {# mese} other {# mesi}} fa. Pubblica una nuova chiave con un nuovo selettore, firma con quella, poi revoca la vecchia.",
+      "dkimSelectorGone": "I destinatari non vedono firme di {domain} con il selettore {selector} dal {date}, ma la sua chiave è ancora pubblicata. Se è dismesso, revoca la chiave; se un mittente lo usa ancora, la sua posta non è più firmata.",
       "dnsChanged": "{record} è cambiato.",
       "dnsPublished": "{record} è stato pubblicato.",
       "dnsRecord": "Il record {type} di {domain}",
@@ -30,6 +35,8 @@
       "tlsFailures": "{count, plural, one {Il {day}, # sessione TLS su {sessions, number} verso {domain} è fallita ({rate}): quei mittenti non hanno potuto consegnare la posta tramite TLS.} other {Il {day}, # sessioni TLS su {sessions, number} verso {domain} sono fallite ({rate}): quei mittenti non hanno potuto consegnare la posta tramite TLS.}}"
     },
     "summary": {
+      "dkimKeyOld": "Chiave DKIM {selector} di {domain} invariata dal {date}",
+      "dkimSelectorGone": "Selettore DKIM {selector} di {domain} assente dal {date}",
       "dnsChanged": "Record {type} di {domain} modificato",
       "dnsPublished": "Record {type} di {domain} pubblicato",
       "dnsRemoved": "Record {type} di {domain} rimosso",
@@ -45,6 +52,7 @@
     "target": {
       "alerts": "Apri avvisi",
       "dnsHistory": "Apri storico DNS",
+      "dnsRecords": "Record DNS",
       "findSender": "Trova mittente",
       "sender": "Apri mittente",
       "source": "Apri sorgente",
@@ -58,7 +66,8 @@
       "pass_rate_drop": "Calo del tasso di superamento",
       "rollout_ready": "Pronto per il passo successivo della policy",
       "source_failure": "Errore di una sorgente",
-      "tls_failures": "Errori TLS"
+      "tls_failures": "Errori TLS",
+      "dkim_rotation": "Rotazione delle chiavi DKIM"
     },
     "typeHelp": {
       "dns_change": "Il record DMARC o SPF di un dominio cambia, compare o scompare.",
@@ -68,7 +77,8 @@
       "pass_rate_drop": "Il tasso di superamento DMARC di un dominio nell’ultimo giorno completo scende sotto quello dei 7 giorni precedenti.",
       "rollout_ready": "Un dominio soddisfa i criteri per il passo successivo del rollout della policy DMARC.",
       "source_failure": "Una sorgente di report continua a fallire, ad esempio per credenziali scadute.",
-      "tls_failures": "Troppi mittenti non hanno potuto consegnare posta a un dominio tramite TLS nell’ultimo giorno completo, secondo i report TLS."
+      "tls_failures": "Troppi mittenti non hanno potuto consegnare posta a un dominio tramite TLS nell’ultimo giorno completo, secondo i report TLS.",
+      "dkim_rotation": "Una chiave DKIM non cambia da molti mesi, o un selettore non compare più nei report mentre la sua chiave è ancora pubblicata."
     }
   },
   "alertsPage": {
@@ -89,9 +99,12 @@
       "failures": "Errori",
       "fromLastCheck": "Dall'ultimo controllo DNS e dallo stato delle sorgenti.",
       "ip": "Indirizzo IP",
+      "keySince": "Chiave pubblicata dal",
+      "keySinceTracked": "Chiave invariata almeno dal",
       "lastCheck": "Ultimo controllo",
       "lastError": "Ultimo errore",
       "lastReportCovers": "L’ultimo report copre fino al",
+      "lastSeen": "Ultima volta nei report",
       "lastSuccess": "Ultimo successo",
       "likelyCauses": "Cause probabili",
       "network": "Rete",
@@ -451,12 +464,15 @@
     "expires": "Scade il {date}",
     "hours": "{count, number} h",
     "keyBits": "{type} a {bits, number} bit",
+    "keySince": "Chiave dal {date} ({age})",
+    "keySinceTracked": "Chiave invariata almeno dal {date} ({age})",
     "logo": "Logo",
     "logoPreview": "Anteprima del logo",
     "manual": "aggiunto a mano",
     "maxAge": "Durata massima",
     "missing": "mancante",
     "mode": "Modalità",
+    "months": "{count, plural, one {# mese} other {# mesi}}",
     "mtasts": "MTA-STS e TLS-RPT",
     "mtastsHelp": "Richiedi TLS per la posta in arrivo e ricevi report sugli errori TLS",
     "noKey": "Nessuna chiave",
@@ -469,6 +485,7 @@
     "revoked": "Revocata",
     "seconds": "{count, number} s",
     "seen": "visto nei report",
+    "seenRange": "Nei report dal {from} al {to}",
     "selector": "Selettore",
     "selectorPlaceholder": "Selettore, ad esempio google o s1",
     "testMode": "modalità di test",
@@ -732,6 +749,8 @@
     "dkim_ed25519": "Chiave Ed25519: non tutti i destinatari la verificano, quindi firma anche con una chiave RSA.",
     "dkim_ed25519_invalid": "La chiave pubblica non è una chiave Ed25519 valida.",
     "dkim_key_base64": "La chiave pubblica non è in base64 valido.",
+    "dkim_key_old": "La chiave non cambia dal {date}, più di {months, number} mesi fa: ruotala pubblicando una nuova chiave con un nuovo selettore, firmando con quella e poi revocando questa.",
+    "dkim_key_old_tracked": "La chiave non cambia da quando RuaLens ha iniziato a controllarla il {date}, più di {months, number} mesi fa: ruotala pubblicando una nuova chiave con un nuovo selettore, firmando con quella e poi revocando questa.",
     "dkim_key_type_unknown": "Tipo di chiave sconosciuto k={value}.",
     "dkim_missing": "Nessuna chiave DKIM pubblicata su {name}.",
     "dkim_missing_reported": "Nessuna chiave DKIM pubblicata su {name}. I destinatari hanno visto firme con questo selettore, che ora non superano DKIM.",
@@ -741,6 +760,7 @@
     "dkim_rsa_invalid": "La chiave pubblica non è una chiave RSA valida.",
     "dkim_rsa_short": "Chiave RSA di {bits, number} bit: si consigliano 2048 bit.",
     "dkim_rsa_weak": "Chiave RSA di {bits, number} bit: i destinatari rifiutano chiavi sotto i 1024 bit. Usa 2048 bit.",
+    "dkim_selector_gone": "I destinatari non vedono firme con questo selettore dal {date}. Se è dismesso, revoca la sua chiave (p= vuoto); se un mittente lo usa ancora, la sua posta non è più firmata.",
     "dkim_testing": "Modalità di test (t=y): i destinatari possono trattare le firme come assenti. Rimuovi t=y quando DKIM funziona.",
     "dkim_version_invalid": "Versione non valida v={value} (atteso DKIM1).",
     "dmarc_alignment_invalid": "{tag}={value} non valido (atteso r o s).",

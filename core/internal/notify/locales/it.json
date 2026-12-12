@@ -57,7 +57,9 @@
       "dnsRemoved": "Il record {record} di {domain} è stato rimosso",
       "dnsChanged": "Il record {record} di {domain} è cambiato",
       "rolloutReady": "{domain} è pronto per p={policy} con pct={pct}",
-      "tlsFailures": "Sessioni TLS verso {domain} fallite il {day}: {rate}"
+      "tlsFailures": "Sessioni TLS verso {domain} fallite il {day}: {rate}",
+      "dkimKeyOld": "Chiave DKIM {selector} di {domain} invariata dal {date}",
+      "dkimSelectorGone": "Selettore DKIM {selector} di {domain} assente dai report dal {date}"
     }
   },
   "digest": {
