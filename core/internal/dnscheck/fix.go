@@ -63,8 +63,8 @@ func spfFix(record string) string {
 }
 
 // FixDMARC returns the DMARC record with its mechanical problems fixed: a
-// missing or invalid p becomes none, and invalid pct, adkim and aspf tags
-// are dropped so their defaults apply. An empty record gives a minimal one.
+// missing or invalid p becomes none, and invalid sp, np, pct, adkim and
+// aspf tags are dropped so their defaults apply. An empty record gives a minimal one.
 func FixDMARC(record string) string {
 	if strings.TrimSpace(record) == "" {
 		return "v=DMARC1; p=none"
@@ -83,6 +83,10 @@ func FixDMARC(record string) string {
 			hasP = true
 			if lv := strings.ToLower(v); lv != "none" && lv != "quarantine" && lv != "reject" {
 				v = "none"
+			}
+		case "sp", "np":
+			if lv := strings.ToLower(v); lv != "none" && lv != "quarantine" && lv != "reject" {
+				continue
 			}
 		case "pct":
 			if n, err := strconv.Atoi(v); err != nil || n < 0 || n > 100 {

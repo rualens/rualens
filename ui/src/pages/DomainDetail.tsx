@@ -495,6 +495,7 @@ function FindingsCard({ dns, spf }: { dns?: DNSCheck; spf?: SPFAnalysis }) {
     ...dns.dkim.map((k): [string, DNSFinding[], string] => [`DKIM ${k.selector}`, k.findings, `${k.selector}._domainkey.${dns.domain}`]),
     ['MTA-STS', dns.mta_sts?.findings ?? [], `_mta-sts.${dns.domain}`],
     ['BIMI', dns.bimi?.findings ?? [], `default._bimi.${dns.domain}`],
+    ['MX', dns.mx?.findings ?? [], dns.domain],
   ]
   const found = groups.filter(([, f]) => f.length > 0)
   const all = found.flatMap(([, f]) => f)
@@ -554,6 +555,7 @@ function DNSTab({ domain: d, data }: { domain: Domain; data: DomainQueries }) {
         {c.mta_sts && <MTASTSCard domain={c.domain} check={c.mta_sts} />}
         <TLSCard domainId={d.id} domain={c.domain} check={c.mta_sts} />
         {c.bimi && <BIMICard domain={c.domain} check={c.bimi} />}
+        {c.mx && <MXCard domain={c.domain} check={c.mx} />}
       </div>
     </div>
   )
@@ -629,11 +631,36 @@ function DMARCRecord({ check, name }: { check: DNSRecordCheck; name: string }) {
   )
 }
 
-function RecordSection({ name, rec, findings = true }: { name: string; rec: DNSRecordCheck; findings?: boolean }) {
+/** MXCard shows the MX records, and the records of a parked domain when it looks like one. */
+function MXCard({ domain, check }: { domain: string; check: DNSRecordCheck }) {
+  const { t } = useTranslation()
+  return (
+    <Card>
+      <CardHeader title={'MX'} description={t('domain.mxHelp')} />
+      <div className="px-5 pb-4">
+        <RecordSection name={domain} rec={check} type="MX" />
+      </div>
+    </Card>
+  )
+}
+
+function RecordSection({
+  name,
+  rec,
+  findings = true,
+  type = 'TXT',
+}: {
+  name: string
+  rec: DNSRecordCheck
+  findings?: boolean
+  type?: string
+}) {
   const { t } = useTranslation()
   return (
     <section className="min-w-0">
-      <p className="mb-1 text-xs break-all text-ink-3">TXT {name}</p>
+      <p className="mb-1 text-xs break-all text-ink-3">
+        {type} {name}
+      </p>
       {rec.records.length === 0 && <p className="mb-2 text-sm text-ink-3">{t('domain.noRecord')}</p>}
       {rec.records.map((r) => (
         <RecordValue key={r} value={r} />

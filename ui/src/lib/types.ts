@@ -321,6 +321,8 @@ export interface DNSFinding {
   fix_name?: string
   /** The record the fix replaces; absent when it adds one. */
   fix_old?: string
+  /** The type of the fixed record when it is not TXT, such as MX; only TXT fixes are applied through a provider. */
+  fix_type?: string
 }
 
 /** A suggested fix applied at a DNS provider. */
@@ -369,6 +371,8 @@ export interface DNSCheck {
   dkim: DKIMKey[]
   mta_sts: MTASTSCheck | null
   bimi: BIMICheck | null
+  /** The MX records ("0 ." for a null MX), with the records to publish when the domain looks parked. */
+  mx: DNSRecordCheck | null
 }
 
 // The DKIM key of a selector: seen in aggregate reports or added by hand.

@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The DNS checks flag a domain with no MX host and no mail passing DMARC in the last 30 days as parked, and suggest its records: `v=spf1 -all`, a DMARC policy of reject and a null MX; the SPF and DMARC records can be applied through a connected DNS provider. The domain's DNS tab shows its MX records.
+- The DNS checks warn when `sp=` is weaker than `p=`, flag invalid `sp=` and `np=` values, and suggest `np=reject` when subdomains that do not exist are not rejected yet.
+
 ## [0.9.0] - 2026-12-12
 
 ### Added

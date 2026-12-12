@@ -595,7 +595,8 @@
     "tagsMeaning": "Significato",
     "tagsTag": "Tag",
     "tagsValue": "Valore",
-    "unapprovedFailing": "Non approvati non conformi"
+    "unapprovedFailing": "Non approvati non conformi",
+    "mxHelp": "Dove gli altri server consegnano la posta del dominio. Un dominio che non invia né riceve posta pubblica un MX nullo."
   },
   "domains": {
     "actions": "Azioni per {domain}",
@@ -746,12 +747,16 @@
     "dmarc_missing": "Nessun record DMARC trovato su _dmarc.{domain}.",
     "dmarc_multiple": "Trovati più record DMARC; i destinatari li ignoreranno tutti.",
     "dmarc_none": "La policy è none (solo monitoraggio): i messaggi falsificati non vengono bloccati.",
+    "dmarc_np_invalid": "Policy per i sottodomini inesistenti non valida: np={value}.",
+    "dmarc_np_suggested": "La posta dai sottodomini che non esistono riceve la policy {policy}. Non inviano posta legittima: np=reject chiede ai destinatari di rifiutarla subito, qualunque siano le altre policy (i destinatari che non conoscono ancora np lo ignorano).",
     "dmarc_p_invalid": "Policy non valida p={value}.",
     "dmarc_p_missing": "Manca il tag obbligatorio p=.",
     "dmarc_pct_invalid": "pct={value} non valido.",
     "dmarc_pct_partial": "pct={value}: la policy si applica solo a parte della posta non conforme.",
     "dmarc_quarantine": "La policy è quarantine; valuta il passaggio a reject quando tutte le sorgenti legittime superano DMARC.",
     "dmarc_rua_missing": "Nessun tag rua=: non riceverai report aggregati.",
+    "dmarc_sp_invalid": "Policy dei sottodomini non valida: sp={value}.",
+    "dmarc_sp_weaker": "sp={sp} è più debole di p={p}: la posta dei sottodomini è meno protetta di quella del dominio.",
     "fromTerm": "{term}: {text}",
     "lookup_failed": "Interrogazione DNS non riuscita: {error}",
     "mtasts_content_type": "La policy è servita come {type}; i mittenti potrebbero aspettarsi text/plain.",
@@ -774,6 +779,9 @@
     "mtasts_too_large": "La policy supera i 64 KB.",
     "mtasts_url_invalid": "URL della policy non valido: {error}",
     "mtasts_version_missing": "Nella policy manca version: STSv1.",
+    "parked_dmarc": "Nessun record MX e nessun messaggio che supera DMARC negli ultimi {days, number} giorni. Se il dominio non invia posta, pubblica p=reject: i destinatari rifiutano ogni messaggio che dice di provenire da esso.",
+    "parked_mx": "Nessun record MX e nessun messaggio che supera DMARC negli ultimi {days, number} giorni. Se il dominio non riceve posta, pubblica un MX nullo (0 .): i mittenti restituiscono subito i messaggi invece di riprovare.",
+    "parked_spf": "Nessun record MX e nessun messaggio che supera DMARC negli ultimi {days, number} giorni. Se il dominio non invia posta, pubblica v=spf1 -all: nessun server può inviare posta a suo nome.",
     "report_destination_refused": "I report inviati a {host} non vengono consegnati: non accetta report per questo dominio. {host} deve pubblicare un record TXT su {name} con il valore \"v=DMARC1\".",
     "report_destination_unchecked": "Impossibile verificare se {host} accetta report per questo dominio: {error}",
     "severity": {

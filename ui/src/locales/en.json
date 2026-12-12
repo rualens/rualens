@@ -595,7 +595,8 @@
     "tagsMeaning": "Meaning",
     "tagsTag": "Tag",
     "tagsValue": "Value",
-    "unapprovedFailing": "Unapproved failing"
+    "unapprovedFailing": "Unapproved failing",
+    "mxHelp": "Where other servers deliver mail for the domain. A domain that sends and receives no mail publishes a null MX."
   },
   "domains": {
     "actions": "Actions for {domain}",
@@ -746,12 +747,16 @@
     "dmarc_missing": "No DMARC record found at _dmarc.{domain}.",
     "dmarc_multiple": "Multiple DMARC records found; receivers will ignore all of them.",
     "dmarc_none": "Policy is none (monitoring only): spoofed messages are not blocked.",
+    "dmarc_np_invalid": "Invalid policy for non-existent subdomains np={value}.",
+    "dmarc_np_suggested": "Mail from subdomains that do not exist gets the policy {policy}. They send no legitimate mail: np=reject asks receivers to reject it now, whatever the other policies (receivers that do not know np yet ignore it).",
     "dmarc_p_invalid": "Invalid policy p={value}.",
     "dmarc_p_missing": "Missing required p= tag.",
     "dmarc_pct_invalid": "Invalid pct={value}.",
     "dmarc_pct_partial": "pct={value}: the policy applies only to part of the failing mail.",
     "dmarc_quarantine": "Policy is quarantine; consider moving to reject once all legitimate sources pass.",
     "dmarc_rua_missing": "No rua= tag: you will not receive aggregate reports.",
+    "dmarc_sp_invalid": "Invalid subdomain policy sp={value}.",
+    "dmarc_sp_weaker": "sp={sp} is weaker than p={p}: mail from subdomains is less protected than mail from the domain.",
     "fromTerm": "{term}: {text}",
     "lookup_failed": "DNS lookup failed: {error}",
     "mtasts_content_type": "The policy is served as {type}; senders may expect text/plain.",
@@ -774,6 +779,9 @@
     "mtasts_too_large": "The policy is larger than 64 KB.",
     "mtasts_url_invalid": "Invalid policy URL: {error}",
     "mtasts_version_missing": "The policy lacks version: STSv1.",
+    "parked_dmarc": "No MX record and no mail passing DMARC in the last {days, number} days. If the domain sends no mail, publish p=reject: receivers reject every message claiming to come from it.",
+    "parked_mx": "No MX record and no mail passing DMARC in the last {days, number} days. If the domain receives no mail, publish a null MX (0 .): senders return their messages at once instead of retrying.",
+    "parked_spf": "No MX record and no mail passing DMARC in the last {days, number} days. If the domain sends no mail, publish v=spf1 -all: no server may send mail for it.",
     "report_destination_refused": "Reports sent to {host} are not delivered: it does not accept reports for this domain. {host} must publish a TXT record at {name} with the value \"v=DMARC1\".",
     "report_destination_unchecked": "Could not check whether {host} accepts reports for this domain: {error}",
     "severity": {

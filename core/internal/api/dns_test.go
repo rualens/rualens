@@ -235,7 +235,7 @@ func TestApplyDNSFix(t *testing.T) {
 		t.Errorf("apply as viewer: %d, want 403", code)
 	}
 	if code, out := do(t, h, users["admin"], http.MethodPost, path,
-		`{"name":"weak.example","old":"v=spf1 +all","new":"v=spf1 -all"}`); code != http.StatusConflict ||
+		`{"name":"weak.example","old":"v=spf1 +all","new":"v=spf1 a -all"}`); code != http.StatusConflict ||
 		errCode(out) != "fix_not_suggested" {
 		t.Errorf("apply a change not suggested: %d %v", code, out)
 	}
@@ -280,4 +280,62 @@ func errCode(out map[string]any) string {
 	e, _ := out["error"].(map[string]any)
 	c, _ := e["code"].(string)
 	return c
+}
+
+func TestCheckParkedDomain(t *testing.T) {
+	pool := testDB(t)
+	orgID, users := testOrg(t, pool)
+	published := staticResolver{
+		"_dmarc.idle.example": {"v=DMARC1; p=none"},
+		"_dmarc.busy.example": {"v=DMARC1; p=none"},
+	}
+	h := testServer(t, pool, &config.Config{}, func(s *Server) { s.resolver = published })
+	base := "/api/v1/orgs/" + orgID.String()
+	idle := addDomain(t, pool, orgID, "idle.example")
+	busy := addDomain(t, pool, orgID, "busy.example")
+	if _, err := pool.Exec(context.Background(), `INSERT INTO daily_stats (org_id, domain_id, day, source_ip, disposition, dkim_aligned, spf_aligned, messages)
+		VALUES ($1, $2, current_date - 3, '192.0.2.1', 'none', true, false, 12)`, orgID, busy); err != nil {
+		t.Fatal(err)
+	}
+	codes := func(id uuid.UUID) map[string]map[string]any {
+		code, out := do(t, h, users["viewer"], http.MethodGet, base+"/domains/"+id.String()+"/dns", "")
+		if code != http.StatusOK {
+			t.Fatalf("check: %d %v", code, out)
+		}
+		found := map[string]map[string]any{}
+		for _, rec := range []string{"dmarc", "spf", "mx"} {
+			r, _ := out[rec].(map[string]any)
+			fs, _ := r["findings"].([]any)
+			for _, f := range fs {
+				f := f.(map[string]any)
+				found[f["code"].(string)] = f
+			}
+		}
+		return found
+	}
+
+	got := codes(idle)
+	for _, c := range []string{"parked_spf", "parked_dmarc", "parked_mx"} {
+		if got[c] == nil {
+			t.Errorf("idle domain: no %s in %v", c, got)
+		}
+	}
+	if got["parked_mx"]["fix_type"] != "MX" || got["parked_dmarc"]["fix"] != "v=DMARC1; p=reject" {
+		t.Errorf("idle domain fixes: %v %v", got["parked_mx"], got["parked_dmarc"])
+	}
+	// The null MX is not applied through a provider.
+	if code, out := do(t, h, users["admin"], http.MethodPost, base+"/domains/"+idle.String()+"/dns/apply",
+		`{"name":"idle.example","old":"","new":"0 ."}`); code != http.StatusConflict || errCode(out) != "fix_not_suggested" {
+		t.Errorf("apply the null MX: %d %v", code, out)
+	}
+
+	got = codes(busy)
+	for _, c := range []string{"parked_spf", "parked_dmarc", "parked_mx"} {
+		if got[c] != nil {
+			t.Errorf("busy domain: %s %v", c, got[c])
+		}
+	}
+	if got["dmarc_np_suggested"] == nil {
+		t.Errorf("busy domain: no np suggestion in %v", got)
+	}
 }

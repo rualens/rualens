@@ -205,6 +205,14 @@ func (s *Server) checkDomain(ctx context.Context, id uuid.UUID, name string) (dn
 	if err != nil {
 		return dnscheck.Result{}, err
 	}
+	// Mail passing DMARC shows that the domain sends mail, so it is not
+	// parked.
+	var sending bool
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM daily_stats
+		WHERE org_id = $1 AND domain_id = $2 AND day >= current_date - $3::int AND (dkim_aligned OR spf_aligned) AND messages > 0)`,
+		orgFrom(ctx).ID, id, dnscheck.ParkedDays).Scan(&sending); err != nil {
+		return dnscheck.Result{}, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	var res dnscheck.Result
@@ -220,6 +228,7 @@ func (s *Server) checkDomain(ctx context.Context, id uuid.UUID, name string) (dn
 	}
 	wg.Wait()
 	res.DKIM, res.MTASTS, res.BIMI = dkim, &sts, &bimi
+	dnscheck.CheckParked(ctx, s.resolver, &res, sending)
 	dnscheck.SuggestTLSRPT(&res)
 	return res, nil
 }

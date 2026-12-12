@@ -3461,6 +3461,7 @@ components:
         fix: {type: string, description: The corrected record, when the fix is mechanical.}
         fix_name: {type: string, description: 'The full name of the record the fix changes, e.g. _dmarc.example.com.'}
         fix_old: {type: string, description: The record the fix replaces; absent when it adds a record.}
+        fix_type: {type: string, description: 'The type of the fixed record when it is not TXT, such as MX. Only TXT fixes can be applied through a DNS provider.'}
 
     DNSRecordCheck:
       type: object
@@ -3551,7 +3552,7 @@ components:
 
     DNSCheck:
       type: object
-      required: [domain, dmarc, spf, dkim, mta_sts, bimi]
+      required: [domain, dmarc, spf, dkim, mta_sts, bimi, mx]
       properties:
         domain: {type: string}
         dmarc: {$ref: '#/components/schemas/DNSRecordCheck'}
@@ -3568,6 +3569,13 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/BIMICheck'
+        mx:
+          description: >-
+            The MX records of the domain, as preference and host ("0 ." for a null MX), with the records to publish
+            when the domain looks parked: no MX host and no mail passing DMARC in the last 30 days.
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/DNSRecordCheck'
 
     SPFNode:
       type: object

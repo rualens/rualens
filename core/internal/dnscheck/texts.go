@@ -7,16 +7,21 @@ import "strings"
 var texts = map[string]string{
 	"lookup_failed": "DNS lookup failed: {error}",
 
-	"dmarc_missing":                "No DMARC record found at _dmarc.{domain}.",
-	"dmarc_multiple":               "Multiple DMARC records found; receivers will ignore all of them.",
-	"dmarc_quarantine":             "Policy is quarantine; consider moving to reject once all legitimate sources pass.",
-	"dmarc_none":                   "Policy is none (monitoring only): spoofed messages are not blocked.",
-	"dmarc_p_missing":              "Missing required p= tag.",
-	"dmarc_p_invalid":              "Invalid policy p={value}.",
-	"dmarc_rua_missing":            "No rua= tag: you will not receive aggregate reports.",
-	"dmarc_pct_invalid":            "Invalid pct={value}.",
-	"dmarc_pct_partial":            "pct={value}: the policy applies only to part of the failing mail.",
-	"dmarc_alignment_invalid":      "Invalid {tag}={value} (expected r or s).",
+	"dmarc_missing":           "No DMARC record found at _dmarc.{domain}.",
+	"dmarc_multiple":          "Multiple DMARC records found; receivers will ignore all of them.",
+	"dmarc_quarantine":        "Policy is quarantine; consider moving to reject once all legitimate sources pass.",
+	"dmarc_none":              "Policy is none (monitoring only): spoofed messages are not blocked.",
+	"dmarc_p_missing":         "Missing required p= tag.",
+	"dmarc_p_invalid":         "Invalid policy p={value}.",
+	"dmarc_rua_missing":       "No rua= tag: you will not receive aggregate reports.",
+	"dmarc_pct_invalid":       "Invalid pct={value}.",
+	"dmarc_pct_partial":       "pct={value}: the policy applies only to part of the failing mail.",
+	"dmarc_alignment_invalid": "Invalid {tag}={value} (expected r or s).",
+	"dmarc_sp_invalid":        "Invalid subdomain policy sp={value}.",
+	"dmarc_np_invalid":        "Invalid policy for non-existent subdomains np={value}.",
+	"dmarc_sp_weaker":         "sp={sp} is weaker than p={p}: mail from subdomains is less protected than mail from the domain.",
+	"dmarc_np_suggested": "Mail from subdomains that do not exist gets the policy {policy}. They send no legitimate mail: " +
+		"np=reject asks receivers to reject it now, whatever the other policies (receivers that do not know np yet ignore it).",
 	"report_destination_unchecked": "Could not check whether {host} accepts reports for this domain: {error}",
 	"report_destination_refused": "Reports sent to {host} are not delivered: it does not accept reports for this domain. " +
 		"{host} must publish a TXT record at {name} with the value \"v=DMARC1\".",
@@ -41,6 +46,13 @@ var texts = map[string]string{
 	"spf_include_lookup_failed": "DNS lookup failed (temperror): {error}",
 	"spf_include_missing":       "{target} has no SPF record (permerror).",
 	"spf_include_multiple":      "{target} has multiple SPF records (permerror).",
+
+	"parked_spf": "No MX record and no mail passing DMARC in the last {days} days. If the domain sends no mail, " +
+		"publish v=spf1 -all: no server may send mail for it.",
+	"parked_dmarc": "No MX record and no mail passing DMARC in the last {days} days. If the domain sends no mail, " +
+		"publish p=reject: receivers reject every message claiming to come from it.",
+	"parked_mx": "No MX record and no mail passing DMARC in the last {days} days. If the domain receives no mail, " +
+		"publish a null MX (0 .): senders return their messages at once instead of retrying.",
 
 	"dkim_missing":          "No DKIM key published at {name}.",
 	"dkim_missing_reported": "No DKIM key published at {name}. Receivers saw signatures with this selector; they now fail DKIM.",

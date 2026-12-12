@@ -414,9 +414,13 @@ func suggestedFixes(res dnscheck.Result) []dnsFixInput {
 	if res.BIMI != nil {
 		findings = append(findings, res.BIMI.Findings...)
 	}
+	if res.MX != nil {
+		findings = append(findings, res.MX.Findings...)
+	}
 	var out []dnsFixInput
 	for _, f := range findings {
-		if f.Fix == "" || f.FixName == "" {
+		// Only TXT records are changed through a DNS provider.
+		if f.Fix == "" || f.FixName == "" || f.FixType != "" {
 			continue
 		}
 		name, old, record := f.Change()

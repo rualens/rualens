@@ -36,6 +36,9 @@ type Finding struct {
 	Fix     string `json:"fix,omitempty"`
 	FixName string `json:"fix_name,omitempty"`
 	FixOld  string `json:"fix_old,omitempty"`
+	// FixType is the type of the fix's record when it is not TXT, such as
+	// MX. Only TXT fixes are applied through a DNS provider.
+	FixType string `json:"fix_type,omitempty"`
 }
 
 // Change returns the change a finding's fix makes.
@@ -59,6 +62,8 @@ type Result struct {
 	MTASTS *MTASTS `json:"mta_sts"`
 	// BIMI is set by CheckBIMI, which needs an HTTP client.
 	BIMI *BIMI `json:"bimi"`
+	// MX is set by CheckParked, which needs the mail seen in reports.
+	MX *Record `json:"mx"`
 }
 
 type Resolver interface {
@@ -160,6 +165,9 @@ func checkDMARC(ctx context.Context, r Resolver, domain string) Record {
 		if v, ok := rec.Tags[k]; ok && v != "r" && v != "s" {
 			addFix(SeverityError, "dmarc_alignment_invalid", "tag", k, "value", v)
 		}
+	}
+	if policyRank(rec.Tags["p"]) >= 0 {
+		rec.Findings = append(rec.Findings, subdomainFindings(domain, txts[0], rec.Tags)...)
 	}
 	return rec
 }

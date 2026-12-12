@@ -42,8 +42,9 @@ export function Findings({ findings, name, className }: { findings: DNSFinding[]
         <SuggestedRecord
           key={`${f.fix_name}\n${f.fix_old}\n${f.fix}`}
           name={f.fix_name ?? name}
+          type={f.fix_type}
           value={f.fix!}
-          actions={f.fix_name && <ApplyFix name={f.fix_name} old={f.fix_old ?? ''} value={f.fix!} />}
+          actions={f.fix_name && !f.fix_type && <ApplyFix name={f.fix_name} old={f.fix_old ?? ''} value={f.fix!} />}
         />
       ))}
     </div>
