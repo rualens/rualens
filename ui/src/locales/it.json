@@ -172,7 +172,17 @@
         "create": "Selettore DKIM aggiunto",
         "delete": "Selettore DKIM rimosso"
       },
+      "dns_connection": {
+        "check": "Provider DNS verificato",
+        "create": "Provider DNS collegato",
+        "delete": "Provider DNS rimosso",
+        "update": "Provider DNS modificato"
+      },
+      "dns_record": {
+        "apply": "Record DNS modificato"
+      },
       "domain": {
+        "bulk_add": "Domini aggiunti in blocco",
         "create": "Dominio aggiunto",
         "delete": "Dominio eliminato"
       },
@@ -210,6 +220,9 @@
       "report": {
         "upload": "Report caricati"
       },
+      "rollout": {
+        "apply": "Passo della policy applicato"
+      },
       "settings": {
         "privacy_update": "Privacy modificata",
         "retention_update": "Conservazione dei dati modificata"
@@ -234,6 +247,8 @@
       "approved_sender": "Tutti i mittenti approvati",
       "channel": "Tutti i canali di notifica",
       "dkim_selector": "Tutti i selettori DKIM",
+      "dns_connection": "Tutti i provider DNS",
+      "dns_record": "Tutti i record DNS",
       "domain": "Tutti i domini",
       "group_mapping": "Tutte le mappature di gruppo",
       "instance_admin": "Tutti gli amministratori dell’istanza",
@@ -242,11 +257,13 @@
       "member": "Tutti i membri",
       "org": "Tutte le azioni sull’organizzazione",
       "report": "Tutti i report",
+      "rollout": "Tutti i passi della policy",
       "settings": "Tutte le impostazioni",
       "source": "Tutte le sorgenti"
     },
     "apiToken": "Token API",
     "clearFilters": "Azzera filtri",
+    "domains": "{count, plural, one {# dominio} other {# domini}}",
     "empty": "Ancora nessun evento",
     "emptyHelp": "Qui compariranno le modifiche a domini, sorgenti, membri e impostazioni.",
     "emptyHelpInstance": "Qui compariranno le modifiche agli amministratori e alle impostazioni dell’istanza.",
@@ -260,6 +277,8 @@
       "approved_sender": "Mittenti approvati",
       "channel": "Canali di notifica",
       "dkim_selector": "Selettori DKIM",
+      "dns_connection": "Provider DNS",
+      "dns_record": "Record DNS",
       "domain": "Domini",
       "group_mapping": "Mappature di gruppo",
       "instance_admin": "Amministratori dell’istanza",
@@ -268,6 +287,7 @@
       "member": "Membri",
       "org": "Organizzazione",
       "report": "Report",
+      "rollout": "Rollout della policy",
       "settings": "Impostazioni",
       "source": "Sorgenti"
     },

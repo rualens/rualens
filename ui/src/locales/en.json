@@ -172,7 +172,17 @@
         "create": "DKIM selector added",
         "delete": "DKIM selector removed"
       },
+      "dns_connection": {
+        "check": "DNS provider checked",
+        "create": "DNS provider connected",
+        "delete": "DNS provider removed",
+        "update": "DNS provider changed"
+      },
+      "dns_record": {
+        "apply": "DNS record changed"
+      },
       "domain": {
+        "bulk_add": "Domains added in bulk",
         "create": "Domain added",
         "delete": "Domain deleted"
       },
@@ -210,6 +220,9 @@
       "report": {
         "upload": "Reports uploaded"
       },
+      "rollout": {
+        "apply": "Policy step applied"
+      },
       "settings": {
         "privacy_update": "Privacy changed",
         "retention_update": "Data retention changed"
@@ -234,6 +247,8 @@
       "approved_sender": "All approved senders",
       "channel": "All notification channels",
       "dkim_selector": "All DKIM selectors",
+      "dns_connection": "All DNS providers",
+      "dns_record": "All DNS records",
       "domain": "All domains",
       "group_mapping": "All group mappings",
       "instance_admin": "All instance administrators",
@@ -242,11 +257,13 @@
       "member": "All members",
       "org": "All organization actions",
       "report": "All reports",
+      "rollout": "All policy steps",
       "settings": "All settings",
       "source": "All sources"
     },
     "apiToken": "API token",
     "clearFilters": "Clear filters",
+    "domains": "{count, plural, one {# domain} other {# domains}}",
     "empty": "No events yet",
     "emptyHelp": "Changes to domains, sources, members and settings will show here.",
     "emptyHelpInstance": "Changes to the instance administrators and settings will show here.",
@@ -260,6 +277,8 @@
       "approved_sender": "Approved senders",
       "channel": "Notification channels",
       "dkim_selector": "DKIM selectors",
+      "dns_connection": "DNS providers",
+      "dns_record": "DNS records",
       "domain": "Domains",
       "group_mapping": "Group mappings",
       "instance_admin": "Instance administrators",
@@ -268,6 +287,7 @@
       "member": "Members",
       "org": "Organization",
       "report": "Reports",
+      "rollout": "Policy rollout",
       "settings": "Settings",
       "source": "Sources"
     },

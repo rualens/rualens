@@ -10,8 +10,11 @@ export const auditGroups: { type: string; actions: string[] }[] = [
   { type: 'invitation', actions: ['invitation.create', 'invitation.resend', 'invitation.delete', 'invitation.decline'] },
   { type: 'group_mapping', actions: ['group_mapping.create', 'group_mapping.update', 'group_mapping.delete'] },
   { type: 'api_token', actions: ['api_token.create', 'api_token.revoke'] },
-  { type: 'domain', actions: ['domain.create', 'domain.delete'] },
+  { type: 'domain', actions: ['domain.create', 'domain.bulk_add', 'domain.delete'] },
+  { type: 'dns_record', actions: ['dns_record.apply'] },
+  { type: 'rollout', actions: ['rollout.apply'] },
   { type: 'dkim_selector', actions: ['dkim_selector.create', 'dkim_selector.delete'] },
+  { type: 'dns_connection', actions: ['dns_connection.create', 'dns_connection.update', 'dns_connection.delete', 'dns_connection.check'] },
   { type: 'approved_sender', actions: ['approved_sender.create', 'approved_sender.delete'] },
   { type: 'source', actions: ['source.create', 'source.oauth_start', 'source.reconnect', 'source.update', 'source.delete', 'source.test', 'source.sync'] },
   { type: 'channel', actions: ['channel.create', 'channel.update', 'channel.delete', 'channel.test'] },
@@ -66,6 +69,9 @@ export function auditTarget(e: AuditEvent): string {
   // Removals name what they removed outside the request.
   if (typeof e.details.email === 'string' && e.details.email) return e.details.email
   if (e.action.startsWith('instance_setting.') && instanceSections[e.target_id]) return tr(instanceSections[e.target_id])
+  if (e.action === 'domain.bulk_add' && Array.isArray(req.domains)) return i18n.t('audit.domains', { count: req.domains.length })
+  // A policy step names the record it published.
+  if (e.action === 'rollout.apply' && typeof req.record === 'string' && req.record) return req.record
   if (e.action === 'report.upload' && Array.isArray(e.details.files)) {
     const n = e.details.files.length
     return n === 1 ? String((e.details.files[0] as { file?: string }).file ?? i18n.t('audit.oneFile')) : i18n.t('audit.files', { count: n })
