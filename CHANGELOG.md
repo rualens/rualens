@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-12
+
 ### Added
 
 - The DNS checks flag a domain with no MX host and no mail passing DMARC in the last 30 days as parked, and suggest its records: `v=spf1 -all`, a DMARC policy of reject and a null MX; the SPF and DMARC records can be applied through a connected DNS provider. The domain's DNS tab shows its MX records.
@@ -246,7 +248,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Docker Compose stack with Caddy, PostgreSQL, Valkey and Zitadel.
 - Fixed top bar with organization breadcrumb switcher, search (Cmd/Ctrl+K) over pages, domains and reporters, and a user menu with theme (system, light, dark), language and sign out.
 
-[Unreleased]: https://github.com/rualens/rualens/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/rualens/rualens/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/rualens/rualens/releases/tag/v0.10.0
 [0.9.0]: https://github.com/rualens/rualens/releases/tag/v0.9.0
 [0.8.0]: https://github.com/rualens/rualens/releases/tag/v0.8.0
 [0.7.0]: https://github.com/rualens/rualens/releases/tag/v0.7.0
