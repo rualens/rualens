@@ -316,8 +316,8 @@
       "password": "Password"
     },
     "disabled": {
-      "title": "Registration disabled",
-      "description": "Registrazione disabilitata. Contatta l'amministratore di sistema per assistenza."
+      "title": "Registrazione disabilitata",
+      "description": "Contatta l'amministratore di sistema per assistenza."
     },
     "missingdata": {
       "title": "Registrazione",
