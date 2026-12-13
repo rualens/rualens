@@ -51,6 +51,11 @@ func LocalSummary(l notify.Lang, typ string, details json.RawMessage, fallback s
 			return l.T("alert.summary.sourceFailure", "name", d.Name, "date", l.DateTime(*d.LastSuccessAt),
 				"error", string(lastErr))
 		}
+	case TypeTokenExpiry:
+		var d TokenExpiryDetails
+		if decode(&d) {
+			return l.T("alert.summary.tokenExpiry", "name", d.Name, "date", l.DateTime(d.ExpiresAt))
+		}
 	case TypeDNSChange:
 		var d DNSChangeDetails
 		if decode(&d) {

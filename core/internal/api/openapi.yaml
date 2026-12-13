@@ -4352,7 +4352,7 @@ components:
     AlertType:
       type: string
       enum: [new_failing_sender, pass_rate_drop, missing_reports, source_failure, dns_change, rollout_ready, tls_failures,
-        first_report_missing, dkim_rotation]
+        first_report_missing, dkim_rotation, token_expiry]
 
     AlertState:
       type: string
@@ -4374,6 +4374,7 @@ components:
             `tls_failures` failure_percent and min_sessions; `dkim_rotation`
             months (a key may stay unchanged, 1 to 60, also used by the DNS
             checks) and gone_days (without the selector in reports, 7 to 60);
+            `token_expiry` days (before an API token expires, 1 to 60);
             none for `rollout_ready`.
         channel_ids:
           type: array

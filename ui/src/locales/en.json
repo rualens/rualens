@@ -13,7 +13,8 @@
       "minFailing": "Minimum failing messages in a day",
       "minMessages": "Minimum messages in the day and the week before",
       "minSessions": "Minimum sessions in the day",
-      "sourceHours": "Hours without a successful fetch"
+      "sourceHours": "Hours without a successful fetch",
+      "tokenDays": "Days before the expiry"
     },
     "story": {
       "dkimKeyOld": "The DKIM key of {selector} for {domain} has not changed since {date}, more than {months, plural, one {# month} other {# months}} ago. Publish a new key under a new selector, sign with it, then revoke the old one.",
@@ -32,6 +33,7 @@
       "rolloutReadyPct": "{domain} meets the criteria for the next step of its DMARC policy rollout: p={policy} on {pct, number}% of the mail.",
       "sourceFailure": "The source {name} has not fetched reports since {date}: every check since failed.",
       "sourceNever": "The source {name} has never fetched reports: every check failed.",
+      "tokenExpiry": "The API token {name} expires on {date}: the scripts and integrations that use it will then be refused. Create a new token, use it in their place and revoke this one.",
       "tlsFailures": "{count, plural, one {On {day}, # TLS session of {sessions, number} to {domain} failed ({rate}), so those senders could not deliver mail over TLS.} other {On {day}, # TLS sessions of {sessions, number} to {domain} failed ({rate}), so those senders could not deliver mail over TLS.}}"
     },
     "summary": {
@@ -47,6 +49,7 @@
       "rolloutReady": "{domain} is ready for p={policy} at pct={pct, number}",
       "sourceFailure": "Source {name} has been failing since {date}",
       "sourceNever": "Source {name} has never fetched reports",
+      "tokenExpiry": "API token {name} expires on {date}",
       "tlsFailures": "{rate} of TLS sessions to {domain} failed on {day}"
     },
     "target": {
@@ -56,6 +59,7 @@
       "findSender": "Find sender",
       "sender": "Open sender",
       "source": "Open source",
+      "tokens": "Open API tokens",
       "tls": "Open TLS reports"
     },
     "type": {
@@ -67,7 +71,8 @@
       "rollout_ready": "Ready for the next policy step",
       "source_failure": "Source failure",
       "tls_failures": "TLS failures",
-      "dkim_rotation": "DKIM key rotation"
+      "dkim_rotation": "DKIM key rotation",
+      "token_expiry": "API token expiry"
     },
     "typeHelp": {
       "dns_change": "The DMARC or SPF record of a domain changes, appears or disappears.",
@@ -78,7 +83,8 @@
       "rollout_ready": "A domain meets the criteria for the next step of its DMARC policy rollout.",
       "source_failure": "A report source keeps failing, e.g. because of expired credentials.",
       "tls_failures": "Too many senders could not deliver mail to a domain over TLS on the last complete day, according to TLS reports.",
-      "dkim_rotation": "A DKIM key has not changed for many months, or a selector stopped appearing in reports while its key is still published."
+      "dkim_rotation": "A DKIM key has not changed for many months, or a selector stopped appearing in reports while its key is still published.",
+      "token_expiry": "An API token of the organization expires soon, so the scripts and integrations that use it would stop working."
     }
   },
   "alertsPage": {
@@ -106,6 +112,8 @@
       "lastReportCovers": "Last report covers",
       "lastSeen": "Last seen in reports",
       "lastSuccess": "Last success",
+      "token": "API token",
+      "expiresAt": "Expires",
       "likelyCauses": "Likely causes",
       "network": "Network",
       "never": "Never",
@@ -119,6 +127,7 @@
       "record": "Record",
       "sessionsOf": "{failed, number} of {count, number} ({rate})",
       "sourceThreshold": "{count, plural, one {# hour without a successful fetch} other {# hours without a successful fetch}}",
+      "tokenThreshold": "{count, plural, one {# day before the expiry} other {# days before the expiry}}",
       "threshold": "Threshold",
       "unknown": "Unknown"
     },
@@ -2004,7 +2013,7 @@
       "data": "DMARC data",
       "dataHelp": "What the reports and DNS records of your domains show: senders, pass rates, missing reports, records and the rollout.",
       "system": "System",
-      "systemHelp": "RuaLens itself: sources that cannot be read."
+      "systemHelp": "RuaLens itself: sources that cannot be read and API tokens about to expire."
     },
     "rulesHelp": "Which alerts are raised, their thresholds and the channels they notify.",
     "saved": "Channel saved",
@@ -2690,6 +2699,7 @@
     "description": "Let scripts and other tools call the API of this organization.",
     "empty": "No API tokens",
     "expires": "Expires",
+    "expiresIn": "{count, plural, =0 {Expires today} one {Expires in # day} other {Expires in # days}}",
     "expiryDate": "Expiry date",
     "howTo": "How to use them",
     "lastUsed": "Last used",

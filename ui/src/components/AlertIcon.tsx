@@ -4,6 +4,7 @@ import {
   FileDiff,
   Inbox,
   KeyRound,
+  KeySquare,
   LockKeyholeOpen,
   MailClock,
   MailX,
@@ -26,6 +27,7 @@ const typeIcons: Record<string, LucideIcon> = {
   tls_failures: LockKeyholeOpen,
   first_report_missing: MailClock,
   dkim_rotation: KeyRound,
+  token_expiry: KeySquare,
 }
 
 /** AlertIcon shows an alert's type, colored by its severity while it is open. */

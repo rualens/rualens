@@ -54,6 +54,7 @@
       "missingReports": "No DMARC aggregate reports for {domain} since {date}",
       "sourceFailure": "Source {name} has not fetched reports successfully since {date}: {error}",
       "sourceNever": "Source {name} has never fetched reports successfully: {error}",
+      "tokenExpiry": "API token {name} expires on {date}",
       "dnsPublished": "{record} record of {domain} was published",
       "dnsRemoved": "{record} record of {domain} was removed",
       "dnsChanged": "{record} record of {domain} changed",

@@ -15,6 +15,9 @@ import { CopyButton } from './CopyButton'
 import { RoleChip, RoleChoice } from './settings/Roles'
 import { Badge, Button, Card, CardHeader, DocsLink, EmptyState, ErrorBox, Field, Input, Modal, Select, Spinner, Table, Td, Th } from './ui'
 
+/** Tokens expiring within this many days get a badge in the list. */
+const expiringDays = 14
+
 const expiryPresets = [
   { value: '30', label: () => retentionLabel(30) },
   { value: '90', label: () => retentionLabel(90) },
@@ -80,6 +83,8 @@ export function APITokens() {
           <tbody>
             {tokens.data.map((tok) => {
               const expired = !!tok.expires_at && Date.parse(tok.expires_at) <= now
+              // Tokens that stop working within two weeks are marked.
+              const daysLeft = tok.expires_at ? Math.ceil((Date.parse(tok.expires_at) - now) / 864e5) : Infinity
               return (
                 <tr key={tok.id}>
                   <Td>
@@ -97,7 +102,10 @@ export function APITokens() {
                     {expired ? (
                       <Badge tone="warning">{t('members.expired')}</Badge>
                     ) : tok.expires_at ? (
-                      fmtDate(tok.expires_at)
+                      <div className="flex items-center gap-2">
+                        {fmtDate(tok.expires_at)}
+                        {daysLeft <= expiringDays && <Badge tone="notice">{t('tokens.expiresIn', { count: daysLeft })}</Badge>}
+                      </div>
                     ) : (
                       t('alertsPage.ev.never')
                     )}

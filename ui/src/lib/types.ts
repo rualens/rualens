@@ -745,6 +745,13 @@ export interface SourceFailureDetails {
   last_success_at: string | null
 }
 
+export interface TokenExpiryDetails {
+  token_id: string
+  name: string
+  prefix: string
+  expires_at: string
+}
+
 export interface DNSChangeDetails {
   domain_id: string
   domain: string

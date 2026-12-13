@@ -26,6 +26,8 @@ func TestLocalSummary(t *testing.T) {
 			"Source Inbox has not fetched reports successfully since Nov 1, 2026, 08:30 UTC: auth failed"},
 		{TypeSourceFailure, `{"name": "Inbox", "last_error": "auth failed", "last_success_at": null}`,
 			"Source Inbox has never fetched reports successfully: auth failed"},
+		{TypeTokenExpiry, `{"name": "CI", "prefix": "rl_abc", "expires_at": "2026-11-08T09:15:00Z"}`,
+			"API token CI expires on Nov 8, 2026, 09:15 UTC"},
 		{TypeDNSChange, `{"domain": "example.com", "record_type": "dmarc", "previous": [], "current": ["v=DMARC1"]}`,
 			"DMARC record of example.com was published"},
 		{TypeDNSChange, `{"domain": "example.com", "record_type": "dkim", "name": "s1", "previous": ["a"], "current": []}`,

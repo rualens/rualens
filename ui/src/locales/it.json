@@ -13,7 +13,8 @@
       "minFailing": "Messaggi non conformi minimi in un giorno",
       "minMessages": "Messaggi minimi nel giorno e nella settimana precedente",
       "minSessions": "Sessioni minime nel giorno",
-      "sourceHours": "Ore senza un recupero riuscito"
+      "sourceHours": "Ore senza un recupero riuscito",
+      "tokenDays": "Giorni prima della scadenza"
     },
     "story": {
       "dkimKeyOld": "La chiave DKIM di {selector} per {domain} non cambia dal {date}, più di {months, plural, one {# mese} other {# mesi}} fa. Pubblica una nuova chiave con un nuovo selettore, firma con quella, poi revoca la vecchia.",
@@ -32,6 +33,7 @@
       "rolloutReadyPct": "{domain} soddisfa i criteri per il passo successivo del rollout della policy DMARC: p={policy} su una quota del {pct, number}% della posta.",
       "sourceFailure": "La sorgente {name} non recupera report dal {date}: da allora ogni controllo è fallito.",
       "sourceNever": "La sorgente {name} non ha mai recuperato report: ogni controllo è fallito.",
+      "tokenExpiry": "Il token API {name} scade il {date}: da allora gli script e le integrazioni che lo usano verranno rifiutati. Crea un nuovo token, usalo al suo posto e revoca questo.",
       "tlsFailures": "{count, plural, one {Il {day}, # sessione TLS su {sessions, number} verso {domain} è fallita ({rate}): quei mittenti non hanno potuto consegnare la posta tramite TLS.} other {Il {day}, # sessioni TLS su {sessions, number} verso {domain} sono fallite ({rate}): quei mittenti non hanno potuto consegnare la posta tramite TLS.}}"
     },
     "summary": {
@@ -47,6 +49,7 @@
       "rolloutReady": "{domain} è pronto per p={policy} con pct={pct, number}",
       "sourceFailure": "La sorgente {name} fallisce dal {date}",
       "sourceNever": "La sorgente {name} non ha mai recuperato report",
+      "tokenExpiry": "Il token API {name} scade il {date}",
       "tlsFailures": "Sessioni TLS verso {domain} fallite il {day}: {rate}"
     },
     "target": {
@@ -56,6 +59,7 @@
       "findSender": "Trova mittente",
       "sender": "Apri mittente",
       "source": "Apri sorgente",
+      "tokens": "Apri token API",
       "tls": "Apri report TLS"
     },
     "type": {
@@ -67,7 +71,8 @@
       "rollout_ready": "Pronto per il passo successivo della policy",
       "source_failure": "Errore di una sorgente",
       "tls_failures": "Errori TLS",
-      "dkim_rotation": "Rotazione delle chiavi DKIM"
+      "dkim_rotation": "Rotazione delle chiavi DKIM",
+      "token_expiry": "Scadenza di un token API"
     },
     "typeHelp": {
       "dns_change": "Il record DMARC o SPF di un dominio cambia, compare o scompare.",
@@ -78,7 +83,8 @@
       "rollout_ready": "Un dominio soddisfa i criteri per il passo successivo del rollout della policy DMARC.",
       "source_failure": "Una sorgente di report continua a fallire, ad esempio per credenziali scadute.",
       "tls_failures": "Troppi mittenti non hanno potuto consegnare posta a un dominio tramite TLS nell’ultimo giorno completo, secondo i report TLS.",
-      "dkim_rotation": "Una chiave DKIM non cambia da molti mesi, o un selettore non compare più nei report mentre la sua chiave è ancora pubblicata."
+      "dkim_rotation": "Una chiave DKIM non cambia da molti mesi, o un selettore non compare più nei report mentre la sua chiave è ancora pubblicata.",
+      "token_expiry": "Un token API dell’organizzazione sta per scadere: gli script e le integrazioni che lo usano smetterebbero di funzionare."
     }
   },
   "alertsPage": {
@@ -106,6 +112,8 @@
       "lastReportCovers": "L’ultimo report copre fino al",
       "lastSeen": "Ultima volta nei report",
       "lastSuccess": "Ultimo successo",
+      "token": "Token API",
+      "expiresAt": "Scadenza",
       "likelyCauses": "Cause probabili",
       "network": "Rete",
       "never": "Mai",
@@ -119,6 +127,7 @@
       "record": "Record",
       "sessionsOf": "{failed, number} su {count, number} ({rate})",
       "sourceThreshold": "{count, plural, one {# ora senza un recupero riuscito} other {# ore senza un recupero riuscito}}",
+      "tokenThreshold": "{count, plural, one {# giorno prima della scadenza} other {# giorni prima della scadenza}}",
       "threshold": "Soglia",
       "unknown": "Sconosciuto"
     },
@@ -2004,7 +2013,7 @@
       "data": "Dati DMARC",
       "dataHelp": "Cosa mostrano i report e i record DNS dei tuoi domini: mittenti, tassi di superamento, report mancanti, record e rollout.",
       "system": "Sistema",
-      "systemHelp": "RuaLens stesso: le sorgenti che non si riescono a leggere."
+      "systemHelp": "RuaLens stesso: le sorgenti che non si riescono a leggere e i token API in scadenza."
     },
     "rulesHelp": "Quali avvisi vengono generati, le loro soglie e i canali che notificano.",
     "saved": "Canale salvato",
@@ -2690,6 +2699,7 @@
     "description": "Permetti a script e altri strumenti di chiamare l’API di questa organizzazione.",
     "empty": "Nessun token API",
     "expires": "Scadenza",
+    "expiresIn": "{count, plural, =0 {Scade oggi} one {Scade tra # giorno} other {Scade tra # giorni}}",
     "expiryDate": "Data di scadenza",
     "howTo": "Come usarli",
     "lastUsed": "Ultimo uso",

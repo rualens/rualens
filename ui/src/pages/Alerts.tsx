@@ -52,6 +52,7 @@ import type {
   PassRateDropDetails,
   RolloutReadyDetails,
   SourceFailureDetails,
+  TokenExpiryDetails,
   TLSFailureDetails,
 } from '../lib/types'
 
@@ -435,6 +436,15 @@ function Evidence({ a, params }: { a: Alert; params: Record<string, number> }) {
         [t('alertsPage.ev.lastCheck'), fmtDateTime(d.last_run_at)],
         [t('alertsPage.ev.lastSuccess'), d.last_success_at ? fmtDateTime(d.last_success_at) : t('alertsPage.ev.never')],
         [t('alertsPage.ev.threshold'), t('alertsPage.ev.sourceThreshold', { count: params.hours ?? 0 })],
+      ]
+      break
+    }
+    case 'token_expiry': {
+      const d = alertDetails<TokenExpiryDetails>(a)
+      rows = [
+        [t('alertsPage.ev.token'), <span key="token">{d.name} <span className="font-mono text-xs text-ink-3">rl_{d.prefix}_…</span></span>],
+        [t('alertsPage.ev.expiresAt'), fmtDateTime(d.expires_at)],
+        [t('alertsPage.ev.threshold'), t('alertsPage.ev.tokenThreshold', { count: params.days ?? 0 })],
       ]
       break
     }

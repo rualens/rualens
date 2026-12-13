@@ -54,6 +54,7 @@
       "missingReports": "Nessun report aggregato DMARC per {domain} dal {date}",
       "sourceFailure": "La sorgente {name} non recupera report dal {date}: {error}",
       "sourceNever": "La sorgente {name} non ha mai recuperato report: {error}",
+      "tokenExpiry": "Il token API {name} scade il {date}",
       "dnsPublished": "Il record {record} di {domain} è stato pubblicato",
       "dnsRemoved": "Il record {record} di {domain} è stato rimosso",
       "dnsChanged": "Il record {record} di {domain} è cambiato",

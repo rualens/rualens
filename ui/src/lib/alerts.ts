@@ -18,6 +18,7 @@ import type {
   RolloutReadyDetails,
   SourceFailureDetails,
   TLSFailureDetails,
+  TokenExpiryDetails,
 } from './types'
 
 /** The names of the alert types, in display order. */
@@ -31,6 +32,7 @@ const typeLabels: Record<string, MessageKey> = {
   tls_failures: msg('alerts.type.tls_failures'),
   first_report_missing: msg('alerts.type.first_report_missing'),
   dkim_rotation: msg('alerts.type.dkim_rotation'),
+  token_expiry: msg('alerts.type.token_expiry'),
 }
 
 /** The alert types, in display order. */
@@ -52,6 +54,7 @@ const alertGroups: Record<string, AlertGroup> = {
   dkim_rotation: 'data',
   rollout_ready: 'data',
   source_failure: 'system',
+  token_expiry: 'system',
 }
 
 export const alertGroup = (type: string): AlertGroup => alertGroups[type] ?? 'data'
@@ -67,6 +70,7 @@ const descriptions: Record<string, MessageKey> = {
   tls_failures: msg('alerts.typeHelp.tls_failures'),
   first_report_missing: msg('alerts.typeHelp.first_report_missing'),
   dkim_rotation: msg('alerts.typeHelp.dkim_rotation'),
+  token_expiry: msg('alerts.typeHelp.token_expiry'),
 }
 
 export const alertDescription = (type: string) => (descriptions[type] ? i18n.t(descriptions[type]) : '')
@@ -101,6 +105,7 @@ export const alertParams: Record<string, AlertParam[]> = {
     { key: 'months', label: msg('alerts.param.keyMonths'), min: 1, max: 60 },
     { key: 'gone_days', label: msg('alerts.param.goneDays'), min: 7, max: 60 },
   ],
+  token_expiry: [{ key: 'days', label: msg('alerts.param.tokenDays'), min: 1, max: 60 }],
 }
 
 /** How serious each alert type is while open. */
@@ -114,6 +119,7 @@ export const alertSeverity: Record<string, Tone> = {
   dns_change: 'info',
   rollout_ready: 'info',
   dkim_rotation: 'info',
+  token_expiry: 'warning',
 }
 
 /** alertDetails returns the details of an alert as its type's shape. */
@@ -122,7 +128,7 @@ export const alertDetails = <T>(a: Alert) => a.details as unknown as T
 /** alertObject names what an alert is about: a domain, a source or the domains a sender used. */
 export function alertObject(a: Alert): string {
   const d = a.details as { domain?: string; domains?: string[]; name?: string }
-  if (a.type === 'source_failure') return d.name ?? ''
+  if (a.type === 'source_failure' || a.type === 'token_expiry') return d.name ?? ''
   return d.domain ?? d.domains?.join(', ') ?? ''
 }
 
@@ -153,6 +159,10 @@ export function alertSummary(a: Alert): string {
       return d.last_success_at
         ? i18n.t('alerts.summary.sourceFailure', { name: d.name, date: fmtDate(d.last_success_at) })
         : i18n.t('alerts.summary.sourceNever', { name: d.name })
+    }
+    case 'token_expiry': {
+      const d = alertDetails<TokenExpiryDetails>(a)
+      return i18n.t('alerts.summary.tokenExpiry', { name: d.name, date: fmtDate(d.expires_at) })
     }
     case 'dns_change': {
       const d = alertDetails<DNSChangeDetails>(a)
@@ -214,6 +224,10 @@ export function alertStory(a: Alert): string {
         ? i18n.t('alerts.story.sourceFailure', { name: d.name, date: fmtDateTime(d.last_success_at) })
         : i18n.t('alerts.story.sourceNever', { name: d.name })
     }
+    case 'token_expiry': {
+      const d = alertDetails<TokenExpiryDetails>(a)
+      return i18n.t('alerts.story.tokenExpiry', { name: d.name, date: fmtDateTime(d.expires_at) })
+    }
     case 'dns_change': {
       const d = alertDetails<DNSChangeDetails>(a)
       const record = d.name
@@ -266,6 +280,8 @@ export function alertTarget(orgId: string, a: Alert): { label: string; to: strin
     }
     case 'source_failure':
       return { label: i18n.t('alerts.target.source'), to: `${orgPath(orgId, 'sources')}?edit=${alertDetails<SourceFailureDetails>(a).source_id}` }
+    case 'token_expiry':
+      return { label: i18n.t('alerts.target.tokens'), to: orgPath(orgId, 'settings/access') }
     case 'dns_change':
       return { label: i18n.t('alerts.target.dnsHistory'), to: `${orgPath(orgId, `domains/${alertDetails<DNSChangeDetails>(a).domain_id}`)}?tab=history` }
     case 'dkim_rotation':
