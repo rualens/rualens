@@ -23,6 +23,9 @@ const (
 	// KeyZitadelBranding is the version of the RuaLens branding last
 	// applied to Zitadel.
 	KeyZitadelBranding = "zitadel.branding"
+	// KeyZitadelPolicies is "true" once bootstrap-zitadel has set the
+	// lockout and password policies, which it then leaves to the console.
+	KeyZitadelPolicies = "zitadel.policies"
 	// KeyProvidersVersion is the version of the provider catalog the
 	// stored IP matches were made with.
 	KeyProvidersVersion = "providers.version"

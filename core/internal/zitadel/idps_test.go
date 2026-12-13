@@ -35,6 +35,10 @@ type fakeAdmin struct {
 	label       map[string]any
 	assets      map[string]string
 	activations int
+	// The lockout and password complexity policies, as Zitadel sends them,
+	// and how many times each was updated.
+	lockout, complexity map[string]any
+	policyPuts          map[string]int
 }
 
 func newFakeAdmin(t *testing.T) (*fakeAdmin, *client) {
@@ -48,6 +52,10 @@ func newFakeAdmin(t *testing.T) (*fakeAdmin, *client) {
 		targets:    map[string]map[string]any{},
 		executions: map[string][]any{},
 		assets:     map[string]string{},
+
+		lockout:    map[string]any{"isDefault": true},
+		complexity: map[string]any{"minLength": "8", "hasUppercase": true, "hasLowercase": true, "hasNumber": true, "hasSymbol": true},
+		policyPuts: map[string]int{},
 	}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
@@ -82,6 +90,18 @@ func (f *fakeAdmin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("{}"))
 	case p == "/admin/v1/policies/label/_activate" && r.Method == http.MethodPost:
 		f.activations++
+		_, _ = w.Write([]byte("{}"))
+	case p == "/admin/v1/policies/lockout" && r.Method == http.MethodGet:
+		_ = json.NewEncoder(w).Encode(map[string]any{"policy": f.lockout})
+	case p == "/admin/v1/policies/password/complexity" && r.Method == http.MethodGet:
+		_ = json.NewEncoder(w).Encode(map[string]any{"policy": f.complexity})
+	case (p == "/admin/v1/policies/password/lockout" || p == "/admin/v1/policies/password/complexity") && r.Method == http.MethodPut:
+		if p == "/admin/v1/policies/password/lockout" {
+			f.lockout = body
+		} else {
+			f.complexity = body
+		}
+		f.policyPuts[p]++
 		_, _ = w.Write([]byte("{}"))
 	case p == "/admin/v1/policies/login" && r.Method == http.MethodGet:
 		_ = json.NewEncoder(w).Encode(map[string]any{"policy": f.policy})

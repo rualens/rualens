@@ -435,6 +435,10 @@ func bootstrapZitadel(ctx context.Context, cfg *config.Config, pool *pgxpool.Poo
 	if err != nil {
 		return err
 	}
+	policies, err := st.Get(ctx, settings.KeyZitadelPolicies)
+	if err != nil {
+		return err
+	}
 	res, err := zitadel.Bootstrap(ctx, zitadel.Options{
 		Issuer:         cfg.OIDC.Issuer,
 		Client:         httpClient,
@@ -448,6 +452,7 @@ func bootstrapZitadel(ctx context.Context, cfg *config.Config, pool *pgxpool.Poo
 		ManagedActions: actions,
 		KnownUsers:     known,
 		Branding:       branding,
+		Policies:       policies == "true",
 	})
 	// Providers no longer configured stay managed, so a later run can offer
 	// them again without creating duplicates. They are recorded even on
@@ -468,6 +473,11 @@ func bootstrapZitadel(ctx context.Context, cfg *config.Config, pool *pgxpool.Poo
 	}
 	if res.Branding != "" && res.Branding != branding {
 		if serr := st.Set(ctx, settings.KeyZitadelBranding, res.Branding); serr != nil {
+			return errors.Join(err, serr)
+		}
+	}
+	if res.Policies && policies != "true" {
+		if serr := st.Set(ctx, settings.KeyZitadelPolicies, "true"); serr != nil {
 			return errors.Join(err, serr)
 		}
 	}

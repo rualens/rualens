@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The API limits the endpoints that test connections, sync sources, check DNS records or upload reports, per user or token and per organization, with `429 rate_limited` and `Retry-After`. The counts are kept in Valkey, so the limits hold across API replicas; they are far above what using the app needs.
 - The released images are signed with cosign keyless signing by the release workflow, for each architecture too, and carry a build provenance attestation that names the workflow, its commit and the tag. `SECURITY.md` describes how to verify them.
 - `rualens rotate-key` reseals the credentials of sources, notification channels and DNS provider connections and the secrets of instance settings with the key in `RUALENS_NEW_ENCRYPTION_KEY`, in one transaction that changes nothing when a value does not open with the current key; `--dry-run` only checks them. `docs/architecture.md` describes the procedure.
+- The bundled Zitadel locks an account after 10 failed passwords or one-time codes, until an administrator unlocks it or the password is reset, and requires passwords of at least 12 characters. `bootstrap` sets these policies once, when they still have Zitadel's defaults, so policies changed in the Zitadel console are kept.
 
 ### Changed
 

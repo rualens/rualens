@@ -49,6 +49,9 @@ type Options struct {
 	// Branding is the branding version applied by an earlier run, from
 	// Result.Branding; empty when none was.
 	Branding string
+	// Policies reports that an earlier run set the lockout and password
+	// policies, from Result.Policies; they are then left to the console.
+	Policies bool
 }
 
 // Result identifies the provisioned application, identity providers and
@@ -67,6 +70,9 @@ type Result struct {
 	// Branding is the version of the branding applied, to pass back in
 	// Options.Branding.
 	Branding string
+	// Policies reports that the lockout and password policies are set, to
+	// pass back in Options.Policies.
+	Policies bool
 }
 
 // Bootstrap idempotently creates (or updates) the RuaLens project and its
@@ -102,6 +108,9 @@ func Bootstrap(ctx context.Context, o Options) (Result, error) {
 	}
 	res := Result{ProjectID: projectID, ClientID: clientID, ConfirmedUsers: confirmed}
 	if res.Branding, err = c.ensureBranding(ctx, o.Branding); err != nil {
+		return res, err
+	}
+	if res.Policies, err = c.ensurePolicies(ctx, o.Policies); err != nil {
 		return res, err
 	}
 	res.IdPs, err = c.ensureIdPs(ctx, o.IdPs, o.ManagedIdPs, o.IdPOnly)
