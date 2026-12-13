@@ -12,7 +12,7 @@ import { dnsGroupLabel, dnsProviderName, parseZones } from '../lib/dns'
 import { fmtRelative } from '../lib/format'
 import { useDNSProviders, useOrg } from '../lib/hooks'
 import { useDialogParam } from '../lib/navigation'
-import type { DNSConnection, DNSProvider, DNSProviderGroup } from '../lib/types'
+import type { DNSConnection, DNSProvider, DNSProviderField, DNSProviderGroup } from '../lib/types'
 
 export default function DNSProvidersPage() {
   const { t } = useTranslation()
@@ -180,6 +180,9 @@ function ConnectionForm({
   const [values, setValues] = useState<Record<string, string>>(conn?.config ?? {})
   const [zones, setZones] = useState(conn?.zones.join('\n') ?? '')
   const set = (key: string, v: string) => setValues((x) => ({ ...x, [key]: v }))
+  // A required select shows its default, or its first option, before the user picks one: use it as the value.
+  const valueOf = (f: DNSProviderField) =>
+    values[f.key] ?? (f.type === 'select' && !f.optional ? (f.default ?? f.options?.[0] ?? '') : '')
 
   const save = useMutation({
     mutationFn: () => {
@@ -187,7 +190,7 @@ function ConnectionForm({
       const config: Record<string, string> = {}
       const secret: Record<string, string> = {}
       for (const f of p.fields) {
-        const v = (values[f.key] ?? '').trim()
+        const v = valueOf(f).trim()
         if (f.secret) {
           if (v) secret[f.key] = v
         } else if (v) config[f.key] = v
@@ -295,7 +298,7 @@ function ConnectionForm({
               const hint = kept ? t('dnsPage.secretKept') : f.help
               const props = {
                 id,
-                value: values[f.key] ?? '',
+                value: valueOf(f),
                 required: !f.optional && !kept,
                 placeholder: f.placeholder ?? f.default,
                 autoComplete: 'off',
