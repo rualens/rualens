@@ -41,7 +41,7 @@ const instanceSections: Record<string, string> = {
 }
 
 // Types and actions are snake_case, which the key types read as i18next contexts.
-const tr = i18n.t as (key: string, params?: Record<string, unknown>) => string
+const tr = i18n.t as unknown as (key: string, params?: Record<string, unknown>) => string
 
 /** auditGroupLabel names a target type; allOf names the filter of all its actions. */
 export function auditGroupLabel(type: string, allOf = false): string {
