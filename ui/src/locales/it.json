@@ -2000,6 +2000,12 @@
     "ruleOff": "{rule} disattivata",
     "ruleOn": "{rule} attivata",
     "ruleSaved": "Regola di avviso salvata",
+    "ruleGroup": {
+      "data": "Dati DMARC",
+      "dataHelp": "Cosa mostrano i report e i record DNS dei tuoi domini: mittenti, tassi di superamento, report mancanti, record e rollout.",
+      "system": "Sistema",
+      "systemHelp": "RuaLens stesso: le sorgenti che non si riescono a leggere."
+    },
     "rulesHelp": "Quali avvisi vengono generati, le loro soglie e i canali che notificano.",
     "saved": "Canale salvato",
     "secret": "Segreto di firma",

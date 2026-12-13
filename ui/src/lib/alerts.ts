@@ -38,6 +38,24 @@ export const alertTypes = Object.keys(typeLabels)
 
 export const alertTypeLabel = (type: string) => (typeLabels[type] ? i18n.t(typeLabels[type]) : type)
 
+/** The sections of the rules page: what the reports and DNS records show, or RuaLens itself. */
+export type AlertGroup = 'data' | 'system'
+
+/** The section of each alert type; a type missing here, as from a newer API, is shown with the data. */
+const alertGroups: Record<string, AlertGroup> = {
+  new_failing_sender: 'data',
+  pass_rate_drop: 'data',
+  missing_reports: 'data',
+  first_report_missing: 'data',
+  tls_failures: 'data',
+  dns_change: 'data',
+  dkim_rotation: 'data',
+  rollout_ready: 'data',
+  source_failure: 'system',
+}
+
+export const alertGroup = (type: string): AlertGroup => alertGroups[type] ?? 'data'
+
 /** What each alert type watches, for the rule settings. */
 const descriptions: Record<string, MessageKey> = {
   new_failing_sender: msg('alerts.typeHelp.new_failing_sender'),

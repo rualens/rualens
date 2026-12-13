@@ -6,13 +6,13 @@ import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 
 import { useConfirm } from '../lib/confirm'
-import { alertDescription, alertParams, alertTypeLabel } from '../lib/alerts'
+import { alertDescription, alertGroup, alertParams, alertTypeLabel, type AlertGroup } from '../lib/alerts'
 import { channelKindHelp, channelKindLabel, channelKinds, chatUrlHelp, chatUrlPlaceholder, isChat } from '../lib/channels'
 import { ChannelIcon } from './ChannelIcon'
 import { api } from '../lib/api'
 import { fmtNumber, fmtRelative } from '../lib/format'
 import { useConfig, useOrg } from '../lib/hooks'
-import { languages } from '../lib/i18n'
+import { languages, msg, type MessageKey } from '../lib/i18n'
 import { useDialogParam } from '../lib/navigation'
 import type { AlertRule, ChannelTestResult, NotificationChannel, SavedNotificationChannel } from '../lib/types'
 import { CopyButton } from './CopyButton'
@@ -476,6 +476,12 @@ function ChannelModal({ channel, onClose }: { channel: NotificationChannel | nul
   )
 }
 
+/** The sections of the rules page, in order. */
+const ruleGroups: { group: AlertGroup; title: MessageKey; description: MessageKey }[] = [
+  { group: 'data', title: msg('notif.ruleGroup.data'), description: msg('notif.ruleGroup.dataHelp') },
+  { group: 'system', title: msg('notif.ruleGroup.system'), description: msg('notif.ruleGroup.systemHelp') },
+]
+
 export function AlertRules() {
   const { t } = useTranslation()
   const { orgId, base, canAdmin } = useOrg()
@@ -496,11 +502,25 @@ export function AlertRules() {
         </div>
       ) : (
         <>
-          <ul className="divide-y divide-line border-t border-line">
-            {rules.data.map((r) => (
-              <RuleRow key={r.type} rule={r} channels={channels.data} onEdit={() => ruleParam.open(r.type)} />
-            ))}
-          </ul>
+          {ruleGroups.map((g) => {
+            const groupRules = rules.data.filter((r) => alertGroup(r.type) === g.group)
+            if (groupRules.length === 0) return null
+            return (
+              <section key={g.group} aria-labelledby={`rules-${g.group}`} className="border-t border-line">
+                <div className="bg-surface-2 px-5 py-3">
+                  <h3 id={`rules-${g.group}`} className="text-sm font-semibold">
+                    {t(g.title)}
+                  </h3>
+                  <p className="text-xs text-ink-3">{t(g.description)}</p>
+                </div>
+                <ul className="divide-y divide-line border-t border-line">
+                  {groupRules.map((r) => (
+                    <RuleRow key={r.type} rule={r} channels={channels.data} onEdit={() => ruleParam.open(r.type)} />
+                  ))}
+                </ul>
+              </section>
+            )
+          })}
           <RuleSheet
             key={editing ? `${editing.type}-${editing.updated_at}` : 'none'}
             rule={editing}

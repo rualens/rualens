@@ -2000,6 +2000,12 @@
     "ruleOff": "{rule} disabled",
     "ruleOn": "{rule} enabled",
     "ruleSaved": "Alert rule saved",
+    "ruleGroup": {
+      "data": "DMARC data",
+      "dataHelp": "What the reports and DNS records of your domains show: senders, pass rates, missing reports, records and the rollout.",
+      "system": "System",
+      "systemHelp": "RuaLens itself: sources that cannot be read."
+    },
     "rulesHelp": "Which alerts are raised, their thresholds and the channels they notify.",
     "saved": "Channel saved",
     "secret": "Signing secret",
