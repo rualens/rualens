@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestLoadSMTP(t *testing.T) {
 	tests := []struct {
@@ -92,5 +95,16 @@ func TestAdminEmail(t *testing.T) {
 		if _, err := Load(); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
+	}
+}
+
+func TestSecurityNotifyEmails(t *testing.T) {
+	t.Setenv("RUALENS_SECURITY_NOTIFY_EMAILS", " a@example.com, ,b@example.com ")
+	if c, err := Load(); err != nil || !slices.Equal(c.SecurityNotifyEmails, []string{"a@example.com", "b@example.com"}) {
+		t.Errorf("security notify emails: %v, %v", c, err)
+	}
+	t.Setenv("RUALENS_SECURITY_NOTIFY_EMAILS", "a@example.com, admin")
+	if _, err := Load(); err == nil {
+		t.Error("an invalid address is accepted")
 	}
 }

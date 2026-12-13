@@ -37,6 +37,10 @@ type Config struct {
 	// UpdateCheck lets the scheduler read the releases the RuaLens website
 	// publishes every hour.
 	UpdateCheck bool
+	// SecurityNotifyEmails, when set, are the instance administrators who
+	// receive an email about each security release, in place of those
+	// chosen in the app.
+	SecurityNotifyEmails []string
 	// WebhookAllowPrivate allows webhook deliveries to private, loopback and
 	// link-local addresses.
 	WebhookAllowPrivate bool
@@ -130,23 +134,24 @@ func (c SMTPConfig) Enabled() bool { return c.Host != "" }
 // Load reads the configuration from the environment.
 func Load() (*Config, error) {
 	c := &Config{
-		DatabaseURL:         env("RUALENS_DATABASE_URL", "postgres://rualens:rualens@localhost:5432/rualens?sslmode=disable"),
-		RedisURL:            env("RUALENS_REDIS_URL", "redis://localhost:6379/0"),
-		ListenAddr:          env("RUALENS_LISTEN_ADDR", ":8000"),
-		PublicURL:           strings.TrimRight(env("RUALENS_PUBLIC_URL", "http://localhost:8080"), "/"),
-		AutoMigrate:         envBool("RUALENS_AUTO_MIGRATE", true),
-		AdminEmail:          strings.TrimSpace(os.Getenv("RUALENS_ADMIN_EMAIL")),
-		UpdateCheck:         envBool("RUALENS_UPDATE_CHECK", true),
-		WebhookAllowPrivate: envBool("RUALENS_WEBHOOK_ALLOW_PRIVATE", false),
-		DNSAllowPrivate:     envBool("RUALENS_DNS_ALLOW_PRIVATE", false),
-		GeoIPCountryDB:      os.Getenv("RUALENS_GEOIP_COUNTRY_DB"),
-		GeoIPASNDB:          os.Getenv("RUALENS_GEOIP_ASN_DB"),
-		WorkerConcurrency:   envInt("RUALENS_WORKER_CONCURRENCY", 10),
-		SchedulerInterval:   envDuration("RUALENS_SCHEDULER_INTERVAL", 30*time.Second),
-		AlertInterval:       envDuration("RUALENS_ALERT_INTERVAL", time.Hour),
-		DNSCheckInterval:    envDuration("RUALENS_DNS_CHECK_INTERVAL", 6*time.Hour),
-		LogLevel:            env("RUALENS_LOG_LEVEL", "info"),
-		LogFormat:           env("RUALENS_LOG_FORMAT", "json"),
+		DatabaseURL:          env("RUALENS_DATABASE_URL", "postgres://rualens:rualens@localhost:5432/rualens?sslmode=disable"),
+		RedisURL:             env("RUALENS_REDIS_URL", "redis://localhost:6379/0"),
+		ListenAddr:           env("RUALENS_LISTEN_ADDR", ":8000"),
+		PublicURL:            strings.TrimRight(env("RUALENS_PUBLIC_URL", "http://localhost:8080"), "/"),
+		AutoMigrate:          envBool("RUALENS_AUTO_MIGRATE", true),
+		AdminEmail:           strings.TrimSpace(os.Getenv("RUALENS_ADMIN_EMAIL")),
+		UpdateCheck:          envBool("RUALENS_UPDATE_CHECK", true),
+		SecurityNotifyEmails: splitList(os.Getenv("RUALENS_SECURITY_NOTIFY_EMAILS")),
+		WebhookAllowPrivate:  envBool("RUALENS_WEBHOOK_ALLOW_PRIVATE", false),
+		DNSAllowPrivate:      envBool("RUALENS_DNS_ALLOW_PRIVATE", false),
+		GeoIPCountryDB:       os.Getenv("RUALENS_GEOIP_COUNTRY_DB"),
+		GeoIPASNDB:           os.Getenv("RUALENS_GEOIP_ASN_DB"),
+		WorkerConcurrency:    envInt("RUALENS_WORKER_CONCURRENCY", 10),
+		SchedulerInterval:    envDuration("RUALENS_SCHEDULER_INTERVAL", 30*time.Second),
+		AlertInterval:        envDuration("RUALENS_ALERT_INTERVAL", time.Hour),
+		DNSCheckInterval:     envDuration("RUALENS_DNS_CHECK_INTERVAL", 6*time.Hour),
+		LogLevel:             env("RUALENS_LOG_LEVEL", "info"),
+		LogFormat:            env("RUALENS_LOG_FORMAT", "json"),
 		OIDC: OIDCConfig{
 			Issuer:      strings.TrimRight(os.Getenv("RUALENS_OIDC_ISSUER"), "/"),
 			InternalURL: strings.TrimRight(os.Getenv("RUALENS_OIDC_INTERNAL_URL"), "/"),
@@ -182,6 +187,11 @@ func Load() (*Config, error) {
 	if c.AdminEmail != "" {
 		if a, err := mail.ParseAddress(c.AdminEmail); err != nil || a.Address != c.AdminEmail {
 			return nil, fmt.Errorf("config: RUALENS_ADMIN_EMAIL must be an email address")
+		}
+	}
+	for _, e := range c.SecurityNotifyEmails {
+		if a, err := mail.ParseAddress(e); err != nil || a.Address != e {
+			return nil, fmt.Errorf("config: RUALENS_SECURITY_NOTIFY_EMAILS must be a comma-separated list of email addresses")
 		}
 	}
 	if c.AlertInterval < time.Minute {

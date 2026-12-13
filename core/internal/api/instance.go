@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -60,23 +61,123 @@ type instanceAdmin struct {
 	// AddedBy is the email of who added them, empty when unknown.
 	AddedBy   string    `json:"added_by"`
 	CreatedAt time.Time `json:"created_at"`
+	// SecurityEmails is whether they receive an email about each security
+	// release.
+	SecurityEmails bool `json:"security_emails"`
+}
+
+// securityEnv is the variable that, when set, decides who receives the
+// security emails.
+const securityEnv = "RUALENS_SECURITY_NOTIFY_EMAILS"
+
+// inSecurityEnv reports whether RUALENS_SECURITY_NOTIFY_EMAILS names email.
+func (s *Server) inSecurityEnv(email string) bool {
+	return slices.ContainsFunc(s.cfg.SecurityNotifyEmails, func(e string) bool { return strings.EqualFold(e, email) })
 }
 
 func (s *Server) listInstanceAdmins(w http.ResponseWriter, r *http.Request) error {
 	admins, err := collect(r.Context(), s, func(row pgx.Rows) (instanceAdmin, error) {
 		var a instanceAdmin
-		return a, row.Scan(&a.UserID, &a.Email, &a.Name, &a.AddedBy, &a.CreatedAt)
-	}, `SELECT u.id, u.email, u.name, coalesce(b.email, ''), a.created_at
+		return a, row.Scan(&a.UserID, &a.Email, &a.Name, &a.AddedBy, &a.CreatedAt, &a.SecurityEmails)
+	}, `SELECT u.id, u.email, u.name, coalesce(b.email, ''), a.created_at, a.security_emails
 		FROM instance_admins a JOIN users u ON u.id = a.user_id LEFT JOIN users b ON b.id = a.added_by
 		ORDER BY u.email, u.id`)
 	if err != nil {
 		return err
 	}
+	locked := len(s.cfg.SecurityNotifyEmails) > 0
+	adminSecurity := false
+	if s.cfg.AdminEmail != "" {
+		if locked {
+			adminSecurity = s.inSecurityEnv(s.cfg.AdminEmail)
+		} else if adminSecurity, err = updates.AdminEmailSecurity(r.Context(), s.db); err != nil {
+			return err
+		}
+	}
+	if locked {
+		for i := range admins {
+			admins[i].SecurityEmails = s.inSecurityEnv(admins[i].Email)
+		}
+	}
 	return writeJSON(w, http.StatusOK, map[string]any{
 		// AdminEmail is always an administrator and cannot be removed.
-		"admin_email": s.cfg.AdminEmail,
-		"admins":      admins,
+		"admin_email":                 s.cfg.AdminEmail,
+		"admin_email_security_emails": adminSecurity,
+		"admins":                      admins,
+		// The variable decides who receives the security emails when set.
+		"security_emails_locked": locked,
+		"security_emails_env":    securityEnv,
 	})
+}
+
+// securityEmailsInput is the body of the requests that choose whether an
+// administrator receives the security emails.
+type securityEmailsInput struct {
+	SecurityEmails *bool `json:"security_emails"`
+}
+
+func (s *Server) readSecurityEmails(r *http.Request) (bool, error) {
+	if len(s.cfg.SecurityNotifyEmails) > 0 {
+		return false, &apiError{Status: http.StatusConflict, Code: "locked",
+			Message: securityEnv + " decides who receives the security emails"}
+	}
+	var in securityEmailsInput
+	if err := readJSON(r, &in); err != nil {
+		return false, err
+	}
+	if in.SecurityEmails == nil {
+		return false, badRequest("security_emails is required")
+	}
+	return *in.SecurityEmails, nil
+}
+
+// updateInstanceAdmin chooses whether an added administrator receives the
+// security emails.
+func (s *Server) updateInstanceAdmin(w http.ResponseWriter, r *http.Request) error {
+	userID, err := pathUUID(r, "userID")
+	if err != nil {
+		return err
+	}
+	on, err := s.readSecurityEmails(r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	var email string
+	err = s.db.QueryRow(ctx, `UPDATE instance_admins a SET security_emails = $2 FROM users u
+		WHERE a.user_id = $1 AND u.id = a.user_id RETURNING u.email`, userID, on).Scan(&email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errNotFound
+	}
+	if err != nil {
+		return err
+	}
+	s.recordInstanceAudit(ctx, requestActor(ctx), "instance_admin.security_emails", userID.String(),
+		map[string]any{"email": email, "security_emails": on}, clientIP(r))
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// updateAdminEmail chooses whether the administrator of RUALENS_ADMIN_EMAIL
+// receives the security emails.
+func (s *Server) updateAdminEmail(w http.ResponseWriter, r *http.Request) error {
+	if s.cfg.AdminEmail == "" {
+		return errNotFound
+	}
+	on, err := s.readSecurityEmails(r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	if _, err := s.db.Exec(ctx, `INSERT INTO settings (key, value) VALUES ($1, $2)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = now()`,
+		updates.AdminEmailSecurityKey, strconv.FormatBool(on)); err != nil {
+		return err
+	}
+	s.recordInstanceAudit(ctx, requestActor(ctx), "instance_admin.security_emails", "admin_email",
+		map[string]any{"email": s.cfg.AdminEmail, "security_emails": on}, clientIP(r))
+	w.WriteHeader(http.StatusNoContent)
+	return nil
 }
 
 // addInstanceAdmin makes the users with a verified email instance

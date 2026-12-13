@@ -415,6 +415,29 @@ paths:
   /api/v1/instance/admins/{userID}:
     parameters:
       - $ref: '#/components/parameters/UserID'
+    patch:
+      operationId: updateInstanceAdmin
+      tags: [Instance administration]
+      summary: Choose whether an administrator receives security emails
+      description: |
+        Sets whether the administrator receives an email about each security
+        release newer than the running version. Answers `409 locked` when
+        `RUALENS_SECURITY_NOTIFY_EMAILS` decides the recipients.
+      x-rualens-instance-admin: true
+      security:
+        - oidc: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SecurityEmailsInput'}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
     delete:
       operationId: removeInstanceAdmin
       tags: [Instance administration]
@@ -427,6 +450,32 @@ paths:
         - oidc: []
       responses:
         '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+
+  /api/v1/instance/admin-email:
+    patch:
+      operationId: updateAdminEmail
+      tags: [Instance administration]
+      summary: Choose whether the RUALENS_ADMIN_EMAIL administrator receives security emails
+      description: |
+        The administrator of `RUALENS_ADMIN_EMAIL` receives the security
+        emails until they are turned off here. Answers `404` when the
+        variable is unset and `409 locked` when
+        `RUALENS_SECURITY_NOTIFY_EMAILS` decides the recipients.
+      x-rualens-instance-admin: true
+      security:
+        - oidc: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SecurityEmailsInput'}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
@@ -2981,14 +3030,34 @@ components:
 
     InstanceAdmins:
       type: object
-      required: [admin_email, admins]
+      required: [admin_email, admin_email_security_emails, admins, security_emails_locked, security_emails_env]
       properties:
         admin_email:
           type: string
           description: The email of `RUALENS_ADMIN_EMAIL`, always an administrator; empty when unset.
+        admin_email_security_emails:
+          type: boolean
+          description: Whether the `admin_email` administrator receives the security emails.
         admins:
           type: array
           items: {$ref: '#/components/schemas/InstanceAdmin'}
+        security_emails_locked:
+          type: boolean
+          description: |
+            `security_emails_env` is set and decides who receives the
+            security emails; they cannot be chosen here.
+        security_emails_env:
+          type: string
+          description: The variable that decides the recipients, `RUALENS_SECURITY_NOTIFY_EMAILS`.
+
+    SecurityEmailsInput:
+      type: object
+      required: [security_emails]
+      additionalProperties: false
+      properties:
+        security_emails:
+          type: boolean
+          description: Whether the administrator receives an email about each security release.
 
     InstanceSettings:
       type: object
@@ -3162,13 +3231,14 @@ components:
 
     InstanceAdmin:
       type: object
-      required: [user_id, email, name, added_by, created_at]
+      required: [user_id, email, name, added_by, created_at, security_emails]
       properties:
         user_id: {type: string, format: uuid}
         email: {type: string}
         name: {type: string}
         added_by: {type: string, description: The email of who added them; empty when unknown.}
         created_at: {$ref: '#/components/schemas/DateTime'}
+        security_emails: {type: boolean, description: Whether they receive an email about each security release.}
 
     Org:
       allOf:

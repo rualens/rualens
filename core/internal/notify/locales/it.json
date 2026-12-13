@@ -82,5 +82,15 @@
     "noAlerts": "Nessun avviso aperto.",
     "button": "Apri la dashboard",
     "dashboard": "Dashboard: {url}"
+  },
+  "securityUpdate": {
+    "subject": "Aggiornamento di sicurezza per RuaLens: {version} ({severity})",
+    "intro": "È disponibile RuaLens {latest}, che corregge vulnerabilità di sicurezza della {current}, la versione di questa istanza. Aggiorna il prima possibile.",
+    "release": "RuaLens {version}",
+    "notes": "Note di rilascio",
+    "advisory": "Advisory",
+    "upgrade": "Guida all’aggiornamento",
+    "why": "Ricevi questa email come amministratore di questa istanza di RuaLens. I destinatari si scelgono nella sezione Amministratori della pagina dell’istanza.",
+    "severity": {"critical": "Critica", "high": "Alta", "medium": "Media", "low": "Bassa", "unspecified": "Sicurezza"}
   }
 }

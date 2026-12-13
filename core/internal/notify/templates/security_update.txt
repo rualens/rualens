@@ -1,0 +1,10 @@
+{{define "subject"}}{{$.T "securityUpdate.subject" "version" .Data.Latest "severity" ($.T (printf "securityUpdate.severity.%s" .Data.Severity))}}{{end}}
+{{define "content"}}{{$.T "securityUpdate.intro" "current" .Data.Current "latest" .Data.Latest}}
+{{range .Data.Releases}}
+{{$.T "securityUpdate.release" "version" .Version}}{{with .Date}} ({{$.Day .}}){{end}}: {{$.T (printf "securityUpdate.severity.%s" .Level)}}
+{{range .Security}}- [{{$.T (printf "securityUpdate.severity.%s" .Severity)}}] {{.Text}}{{with .URL}} ({{.}}){{end}}
+{{end}}{{with .URL}}{{$.T "securityUpdate.notes"}}: {{.}}
+{{end}}{{end}}
+{{$.T "securityUpdate.upgrade"}}: {{.Data.UpgradeURL}}
+
+{{$.T "securityUpdate.why"}}{{end}}

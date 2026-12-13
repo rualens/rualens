@@ -82,5 +82,15 @@
     "noAlerts": "No open alerts.",
     "button": "Open the dashboard",
     "dashboard": "Dashboard: {url}"
+  },
+  "securityUpdate": {
+    "subject": "Security update for RuaLens: {version} ({severity})",
+    "intro": "RuaLens {latest} is available and fixes security vulnerabilities in {current}, the version this instance runs. Update as soon as possible.",
+    "release": "RuaLens {version}",
+    "notes": "Release notes",
+    "advisory": "Advisory",
+    "upgrade": "Upgrade guide",
+    "why": "You receive this email as an administrator of this RuaLens instance. Who receives it is chosen in the Administrators section of the instance page.",
+    "severity": {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low", "unspecified": "Security"}
   }
 }

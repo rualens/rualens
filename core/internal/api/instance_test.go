@@ -20,6 +20,7 @@ import (
 	"github.com/rualens/rualens/core/internal/notify/notifytest"
 	"github.com/rualens/rualens/core/internal/settings"
 	"github.com/rualens/rualens/core/internal/sources"
+	"github.com/rualens/rualens/core/internal/updates"
 	"github.com/rualens/rualens/core/internal/version"
 )
 
@@ -532,5 +533,98 @@ func TestZitadelConsoleURL(t *testing.T) {
 	external := &config.Config{AdminEmail: rootEmail, OIDC: config.OIDCConfig{Issuer: "https://idp.example.com", ClientID: "rualens"}}
 	if got := console(external, root, rootEmail); got != "" {
 		t.Errorf("another OIDC provider: %q", got)
+	}
+}
+
+func TestInstanceSecurityEmails(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	suffix := uuid.NewString()[:8]
+	rootEmail := "root-" + suffix + "@example.com"
+	otherEmail := "other-" + suffix + "@example.com"
+	root := testUser(t, pool, rootEmail)
+	other := testUser(t, pool, otherEmail)
+	if _, err := pool.Exec(ctx, `INSERT INTO instance_admins (user_id) VALUES ($1) ON CONFLICT DO NOTHING`, other); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		bg := context.Background()
+		pool.Exec(bg, `DELETE FROM settings WHERE key = $1`, updates.AdminEmailSecurityKey)
+		pool.Exec(bg, `DELETE FROM audit_events WHERE org_id IS NULL AND action = 'instance_admin.security_emails'
+			AND details->>'email' = ANY($1)`, []string{rootEmail, otherEmail})
+	})
+	pool.Exec(ctx, `DELETE FROM settings WHERE key = $1`, updates.AdminEmailSecurityKey)
+	h := testServer(t, pool, &config.Config{AdminEmail: rootEmail})
+
+	type list struct {
+		AdminEmailSecurity bool            `json:"admin_email_security_emails"`
+		Admins             []instanceAdmin `json:"admins"`
+		Locked             bool            `json:"security_emails_locked"`
+		Env                string          `json:"security_emails_env"`
+	}
+	get := func(h http.Handler) (list, instanceAdmin) {
+		t.Helper()
+		code, body := doAs(t, h, root, rootEmail, http.MethodGet, "/api/v1/instance/admins", ``)
+		if code != http.StatusOK {
+			t.Fatalf("list: %d %s", code, body)
+		}
+		var l list
+		if err := json.Unmarshal([]byte(body), &l); err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range l.Admins {
+			if a.UserID == other {
+				return l, a
+			}
+		}
+		t.Fatalf("other admin missing: %s", body)
+		return l, instanceAdmin{}
+	}
+
+	// By default only the RUALENS_ADMIN_EMAIL administrator receives them.
+	l, o := get(h)
+	if !l.AdminEmailSecurity || o.SecurityEmails || l.Locked || l.Env != "RUALENS_SECURITY_NOTIFY_EMAILS" {
+		t.Errorf("default: %+v %+v", l, o)
+	}
+	for _, c := range []struct{ path, body string }{
+		{"/api/v1/instance/admin-email", `{"security_emails":false}`},
+		{"/api/v1/instance/admins/" + other.String(), `{"security_emails":true}`},
+	} {
+		if code, body := doAs(t, h, root, rootEmail, http.MethodPatch, c.path, c.body); code != http.StatusNoContent {
+			t.Fatalf("%s: %d %s", c.path, code, body)
+		}
+	}
+	l, o = get(h)
+	if l.AdminEmailSecurity || !o.SecurityEmails {
+		t.Errorf("changed: %+v %+v", l, o)
+	}
+	if code, _ := doAs(t, h, root, rootEmail, http.MethodPatch, "/api/v1/instance/admins/"+other.String(), `{}`); code != http.StatusBadRequest {
+		t.Errorf("no value: %d, want 400", code)
+	}
+	if code, _ := doAs(t, h, root, rootEmail, http.MethodPatch, "/api/v1/instance/admins/"+root.String(), `{"security_emails":true}`); code != http.StatusNotFound {
+		t.Errorf("not an added admin: %d, want 404", code)
+	}
+	var page auditPage
+	if code, body := doJSON(t, h, other, http.MethodGet, "/api/v1/instance/audit-log?action=instance_admin.security_emails&actor="+root.String(), ``, &page); code != http.StatusOK {
+		t.Fatalf("audit log: %d %s", code, body)
+	}
+	if len(page.Items) != 2 {
+		t.Errorf("audit events = %+v", page.Items)
+	}
+
+	// The variable decides and locks the switches.
+	locked := testServer(t, pool, &config.Config{AdminEmail: rootEmail, SecurityNotifyEmails: []string{strings.ToUpper(rootEmail)}})
+	l, o = get(locked)
+	if !l.Locked || !l.AdminEmailSecurity || o.SecurityEmails {
+		t.Errorf("locked: %+v %+v", l, o)
+	}
+	if code, body := doAs(t, locked, root, rootEmail, http.MethodPatch, "/api/v1/instance/admin-email", `{"security_emails":true}`); code != http.StatusConflict ||
+		!strings.Contains(body, "locked") {
+		t.Errorf("locked change: %d %s", code, body)
+	}
+	// Without RUALENS_ADMIN_EMAIL there is no such administrator.
+	if code, _ := doAs(t, testServer(t, pool, &config.Config{}), other, otherEmail, http.MethodPatch, "/api/v1/instance/admin-email",
+		`{"security_emails":true}`); code != http.StatusNotFound {
+		t.Errorf("no RUALENS_ADMIN_EMAIL: %d, want 404", code)
 	}
 }

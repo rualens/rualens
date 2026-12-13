@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Instance administrators see how urgent an update is: a coloured chip with an icon (Critical, High, Medium, Low, Security, or Update without security fixes), a notice in its tone that asks to update as soon as possible and comes back a day after it is hidden, and the list of missing releases with their security fixes in the Status tab of the Instance page.
+- Instance administrators can receive an email about each security release newer than the running version, with its severity, its security fixes and links to the release notes and the upgrade guide, in their language. A switch per administrator in the Administrators tab of the Instance page chooses who receives it, the `RUALENS_ADMIN_EMAIL` administrator by default; `RUALENS_SECURITY_NOTIFY_EMAILS` sets the recipients from the environment instead. It needs an SMTP server.
 - The API limits the endpoints that test connections, sync sources, check DNS records or upload reports, per user or token and per organization, with `429 rate_limited` and `Retry-After`. The counts are kept in Valkey, so the limits hold across API replicas; they are far above what using the app needs.
 
 ### Changed

@@ -213,7 +213,16 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 			return ret.AuditDays, err
 		}
 		if cfg.UpdateCheck {
-			s.CheckUpdates = updates.NewChecker(settings.New(pool), &http.Client{}, updates.FeedURL).Run
+			checker := updates.NewChecker(settings.New(pool), &http.Client{}, updates.FeedURL)
+			notifier := updates.NewNotifier(pool, jobClient, mailer.Enabled,
+				notify.NewRendererFrom(cfg.PublicURL, instanceSettings.LocaleFunc()),
+				cfg.AdminEmail, cfg.SecurityNotifyEmails, version.Version)
+			s.CheckUpdates = func(ctx context.Context) error {
+				// The releases already found are emailed even when the feed
+				// cannot be read.
+				err := checker.Run(ctx)
+				return errors.Join(err, notifier.Run(ctx))
+			}
 		}
 		g.Go(func() error { return s.Run(ctx) })
 	}
