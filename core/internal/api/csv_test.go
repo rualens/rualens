@@ -68,6 +68,7 @@ func getCSV(t *testing.T, h http.Handler, user uuid.UUID, path string) (*httptes
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET %s: %d %s", path, rec.Code, rec.Body)
 	}
+	checkDownloadHeaders(t, rec)
 	rows, err := csv.NewReader(rec.Body).ReadAll()
 	if err != nil {
 		t.Fatalf("GET %s: parse csv: %v", path, err)

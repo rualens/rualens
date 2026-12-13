@@ -36,8 +36,7 @@ const csvFlushEvery = 500
 // the given header row.
 func newCSVFile(w http.ResponseWriter, r *http.Request, kind string, f filters, header ...string) *csvFile {
 	name := fmt.Sprintf("rualens-%s-%s-%s.csv", kind, f.From.Format(dateLayout), f.To.Format(dateLayout))
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
+	setDownloadHeaders(w.Header(), "text/csv; charset=utf-8", name)
 	c := &csvFile{w: csv.NewWriter(w), r: r}
 	c.row(header...)
 	return c

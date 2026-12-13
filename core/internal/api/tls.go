@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/netip"
@@ -165,8 +164,7 @@ func (s *Server) getTLSReportRaw(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer zr.Close()
-	w.Header().Set("Content-Type", "application/tlsrpt+json")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", safeFilename(reporter+"_"+reportID)+".json"))
+	setDownloadHeaders(w.Header(), "application/tlsrpt+json", safeFilename(reporter+"_"+reportID)+".json")
 	_, err = io.Copy(w, zr)
 	return err
 }

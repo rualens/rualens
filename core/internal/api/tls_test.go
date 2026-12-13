@@ -80,6 +80,7 @@ func TestTLSReports(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Body.String() != string(doc) || !strings.HasSuffix(rec.Header().Get("Content-Disposition"), `.json"`) {
 		t.Errorf("raw: %d %q", rec.Code, rec.Header().Get("Content-Disposition"))
 	}
+	checkDownloadHeaders(t, rec)
 
 	var stats struct {
 		Successful int64 `json:"successful"`

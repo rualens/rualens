@@ -340,10 +340,19 @@ func (s *Server) getReportRaw(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer zr.Close()
-	w.Header().Set("Content-Type", "application/xml")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", safeFilename(reporter+"_"+reportID)+".xml"))
+	setDownloadHeaders(w.Header(), "application/xml", safeFilename(reporter+"_"+reportID)+".xml")
 	_, err = io.Copy(w, zr)
 	return err
+}
+
+// setDownloadHeaders makes a response a download of stored content: sent
+// with its type, never sniffed, and unable to load or run anything even when
+// opened on its own.
+func setDownloadHeaders(h http.Header, contentType, filename string) {
+	h.Set("Content-Type", contentType)
+	h.Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filename))
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 }
 
 func safeFilename(s string) string {
