@@ -85,9 +85,12 @@ type Release struct {
 // State is the last answer of the feed.
 type State struct {
 	// Releases are the stable releases, newest first.
-	Releases  []Release `json:"releases"`
-	ETag      string    `json:"etag,omitempty"`
-	CheckedAt time.Time `json:"checked_at"`
+	Releases []Release `json:"releases"`
+	// ETag and LastModified validate the answer in the next request; the
+	// website's hosting sends Last-Modified only.
+	ETag         string    `json:"etag,omitempty"`
+	LastModified string    `json:"last_modified,omitempty"`
+	CheckedAt    time.Time `json:"checked_at"`
 }
 
 // Checker reads the feed when the stored answer is an hour old.
@@ -110,8 +113,9 @@ func NewChecker(st *settings.Store, client *http.Client, url string) *Checker {
 }
 
 // Run reads the feed when the stored answer is older than an hour, sending
-// the stored ETag so that an unchanged feed is not downloaded again. Several
-// schedulers may run it: they share the stored answer.
+// the stored ETag and Last-Modified so that an unchanged feed is not
+// downloaded again. Several schedulers may run it: they share the stored
+// answer.
 func (c *Checker) Run(ctx context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -125,11 +129,11 @@ func (c *Checker) Run(ctx context.Context) error {
 	if st != nil && time.Since(st.CheckedAt) < checkEvery {
 		return nil
 	}
-	etag := ""
+	var prev validators
 	if st != nil {
-		etag = st.ETag
+		prev = validators{st.ETag, st.LastModified}
 	}
-	releases, newTag, err := c.fetch(ctx, etag)
+	releases, next, err := c.fetch(ctx, prev)
 	if err != nil {
 		c.next = time.Now().Add(retryAfter)
 		return err
@@ -138,7 +142,7 @@ func (c *Checker) Run(ctx context.Context) error {
 		// Not modified.
 		st.CheckedAt = time.Now().UTC()
 	} else {
-		st = &State{Releases: releases, ETag: newTag, CheckedAt: time.Now().UTC()}
+		st = &State{Releases: releases, ETag: next.etag, LastModified: next.lastModified, CheckedAt: time.Now().UTC()}
 	}
 	b, err := json.Marshal(st)
 	if err != nil {
@@ -151,44 +155,50 @@ func (c *Checker) Run(ctx context.Context) error {
 	return nil
 }
 
+// validators are the ETag and Last-Modified of an answer.
+type validators struct{ etag, lastModified string }
+
 // fetch reads the feed. It returns nil releases when the feed has not
-// changed since etag.
-func (c *Checker) fetch(ctx context.Context, etag string) ([]Release, string, error) {
+// changed since the answer with the validators prev.
+func (c *Checker) fetch(ctx context.Context, prev validators) ([]Release, validators, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url, nil)
 	if err != nil {
-		return nil, "", err
+		return nil, validators{}, err
 	}
 	req.Header.Set("Accept", "application/json")
 	// The product only: nothing about the instance.
 	req.Header.Set("User-Agent", "RuaLens")
-	if etag != "" {
-		req.Header.Set("If-None-Match", etag)
+	if prev.etag != "" {
+		req.Header.Set("If-None-Match", prev.etag)
+	}
+	if prev.lastModified != "" {
+		req.Header.Set("If-Modified-Since", prev.lastModified)
 	}
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return nil, "", fmt.Errorf("updates: %w", err)
+		return nil, validators{}, fmt.Errorf("updates: %w", err)
 	}
 	defer resp.Body.Close()
 	switch {
-	case resp.StatusCode == http.StatusNotModified && etag != "":
-		return nil, etag, nil
+	case resp.StatusCode == http.StatusNotModified && prev != (validators{}):
+		return nil, prev, nil
 	case resp.StatusCode != http.StatusOK:
-		return nil, "", fmt.Errorf("updates: the release feed answered %s", resp.Status)
+		return nil, validators{}, fmt.Errorf("updates: the release feed answered %s", resp.Status)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxFeed+1))
 	if err != nil {
-		return nil, "", fmt.Errorf("updates: %w", err)
+		return nil, validators{}, fmt.Errorf("updates: %w", err)
 	}
 	if len(body) > maxFeed {
-		return nil, "", errors.New("updates: the release feed is too large")
+		return nil, validators{}, errors.New("updates: the release feed is too large")
 	}
 	releases, err := Parse(body)
 	if err != nil {
-		return nil, "", err
+		return nil, validators{}, err
 	}
-	return releases, resp.Header.Get("ETag"), nil
+	return releases, validators{resp.Header.Get("ETag"), resp.Header.Get("Last-Modified")}, nil
 }
 
 // Parse reads a feed in the v1 format, keeping only what the instance can

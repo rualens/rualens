@@ -161,7 +161,9 @@ func TestChecker(t *testing.T) {
 	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM settings WHERE key = $1`, key) })
 
 	var calls, downloads atomic.Int32
-	var fail atomic.Bool
+	var fail, withETag atomic.Bool
+	withETag.Store(true)
+	const modified = "Sat, 30 Jan 2027 10:00:00 GMT"
 	body := `{"releases":[{"version":"v9.1.0","date":"2027-01-31","url":"https://www.rualens.app/changelog#v9.1.0","severity":"medium",
 		"security":[{"severity":"medium","text":"A fix."}]}]}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -173,12 +175,17 @@ func TestChecker(t *testing.T) {
 			w.WriteHeader(http.StatusBadGateway)
 			return
 		}
-		if r.Header.Get("If-None-Match") == `"v1"` {
+		// The ETag stands for a server that sends one, Last-Modified for
+		// one that does not, like the website's hosting.
+		if r.Header.Get("If-None-Match") == `"v1"` || r.Header.Get("If-Modified-Since") == modified {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
 		downloads.Add(1)
-		w.Header().Set("ETag", `"v1"`)
+		if withETag.Load() {
+			w.Header().Set("ETag", `"v1"`)
+		}
+		w.Header().Set("Last-Modified", modified)
 		w.Write([]byte(body))
 	}))
 	t.Cleanup(srv.Close)
@@ -190,7 +197,7 @@ func TestChecker(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := load(ctx, st, key)
-	if err != nil || s == nil || len(s.Releases) != 1 || s.ETag != `"v1"` || s.CheckedAt.IsZero() {
+	if err != nil || s == nil || len(s.Releases) != 1 || s.ETag != `"v1"` || s.LastModified != modified || s.CheckedAt.IsZero() {
 		t.Fatalf("state = %+v, %v", s, err)
 	}
 	if r := s.Releases[0]; r.Version != "v9.1.0" || r.Severity == nil || *r.Severity != SeverityMedium {
@@ -220,6 +227,21 @@ func TestChecker(t *testing.T) {
 		t.Errorf("state after 304 = %+v", s)
 	}
 
+	// Without an ETag, Last-Modified spares the download.
+	pool.Exec(ctx, `DELETE FROM settings WHERE key = $1`, key)
+	withETag.Store(false)
+	// The store caches what it read: start from a new one.
+	st = settings.New(pool)
+	other = NewChecker(st, srv.Client(), srv.URL)
+	other.key = key
+	if err := other.Run(ctx); err != nil || downloads.Load() != 2 {
+		t.Fatalf("run without ETag: %v, %d downloads", err, downloads.Load())
+	}
+	age()
+	if err := other.Run(ctx); err != nil || downloads.Load() != 2 {
+		t.Errorf("run with Last-Modified: %v, %d downloads", err, downloads.Load())
+	}
+
 	// A failure keeps the stored releases and waits an hour before the next
 	// attempt.
 	age()
@@ -227,8 +249,8 @@ func TestChecker(t *testing.T) {
 	if err := other.Run(ctx); err == nil {
 		t.Error("failure not reported")
 	}
-	if err := other.Run(ctx); err != nil || calls.Load() != 3 {
-		t.Errorf("retry: %v, %d calls, want 3", err, calls.Load())
+	if err := other.Run(ctx); err != nil || calls.Load() != 5 {
+		t.Errorf("retry: %v, %d calls, want 5", err, calls.Load())
 	}
 	if s, _ := load(ctx, st, key); len(s.Releases) != 1 {
 		t.Errorf("state after a failure = %+v", s)
