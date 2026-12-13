@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"strconv"
 	"strings"
@@ -28,6 +29,10 @@ const (
 	imapDialTimeout = 20 * time.Second
 	imapBatchSize   = 25
 )
+
+// imapMaxMessageSize is the size above which messages are skipped without
+// being downloaded; reports are far smaller. Tests lower it.
+var imapMaxMessageSize int64 = 64 << 20
 
 // IMAPConfig holds the non-secret settings of an IMAP source.
 type IMAPConfig struct {
@@ -327,12 +332,19 @@ func (c *imapConnector) Fetch(ctx context.Context, rawState json.RawMessage, han
 	section := &imap.FetchItemBodySection{Peek: true}
 	for start := 0; start < len(uids); start += imapBatchSize {
 		batch := uids[start:min(start+imapBatchSize, len(uids))]
-		msgs, err := client.Fetch(imap.UIDSetNum(batch...), &imap.FetchOptions{
-			UID:         true,
-			BodySection: []*imap.FetchItemBodySection{section},
-		}).Collect()
+		wanted, err := c.withinSize(client, batch)
 		if err != nil {
-			return save(), fmt.Errorf("fetch: %w", err)
+			return save(), err
+		}
+		var msgs []*imapclient.FetchMessageBuffer
+		if len(wanted) > 0 {
+			msgs, err = client.Fetch(imap.UIDSetNum(wanted...), &imap.FetchOptions{
+				UID:         true,
+				BodySection: []*imap.FetchItemBodySection{section},
+			}).Collect()
+			if err != nil {
+				return save(), fmt.Errorf("fetch: %w", err)
+			}
 		}
 		// Servers may return messages in any order.
 		byUID := make(map[imap.UID][]byte, len(msgs))
@@ -357,7 +369,7 @@ func (c *imapConnector) Fetch(ctx context.Context, rawState json.RawMessage, han
 					reports = append(reports, uid)
 				}
 			}
-			// Messages deleted concurrently are skipped as well.
+			// Messages deleted concurrently, or too large, are skipped as well.
 			state.LastUID = uint32(uid)
 		}
 		if err := c.apply(client, handled, reports, deleted); err != nil {
@@ -366,6 +378,25 @@ func (c *imapConnector) Fetch(ctx context.Context, rawState json.RawMessage, han
 	}
 	_ = client.Logout().Wait()
 	return save(), nil
+}
+
+// withinSize returns the messages of uids whose size is at most
+// imapMaxMessageSize; the others are left in the mailbox and logged.
+func (c *imapConnector) withinSize(client *imapclient.Client, uids []imap.UID) ([]imap.UID, error) {
+	msgs, err := client.Fetch(imap.UIDSetNum(uids...), &imap.FetchOptions{UID: true, RFC822Size: true}).Collect()
+	if err != nil {
+		return nil, fmt.Errorf("fetch sizes: %w", err)
+	}
+	var out []imap.UID
+	for _, m := range msgs {
+		if m.RFC822Size > imapMaxMessageSize {
+			slog.Warn("imap: message too large, skipped", "host", c.cfg.Host, "folder", c.folder, "uid", m.UID,
+				"size", m.RFC822Size, "limit", imapMaxMessageSize)
+			continue
+		}
+		out = append(out, m.UID)
+	}
+	return out, nil
 }
 
 // apply marks the handled messages as read, moves the messages with reports

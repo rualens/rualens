@@ -20,8 +20,30 @@ import (
 // to, protecting against compression bombs.
 const MaxDecompressedSize = 64 << 20
 
+// MaxExtractedSize bounds how much data a single input may expand to in
+// all, across its archive entries, attachments and nesting levels.
+const MaxExtractedSize = 128 << 20
+
+// maxEntries bounds how many archive entries and attachments a single input
+// may contain.
+const maxEntries = 1000
+
 // maxNesting bounds recursion through nested archives and messages.
 const maxNesting = 4
+
+// budget is what remains of the limits of one input while it is extracted.
+type budget struct {
+	bytes   int64
+	entries int
+}
+
+// entry counts one more archive entry or attachment.
+func (b *budget) entry() error {
+	if b.entries++; b.entries > maxEntries {
+		return fmt.Errorf("more than %d archive entries or attachments", maxEntries)
+	}
+	return nil
+}
 
 // PayloadKind identifies the kind of report found in an input.
 type PayloadKind int
@@ -51,7 +73,8 @@ var ErrNoReports = errors.New("dmarc: no reports found")
 // carrying any of these as attachments (or a failure report).
 func Extract(name string, data []byte) ([]Payload, error) {
 	var out []Payload
-	if err := extract(name, data, 0, &out); err != nil {
+	b := &budget{bytes: MaxExtractedSize}
+	if err := extract(name, data, 0, b, &out); err != nil {
 		return nil, err
 	}
 	if len(out) == 0 {
@@ -60,19 +83,19 @@ func Extract(name string, data []byte) ([]Payload, error) {
 	return out, nil
 }
 
-func extract(name string, data []byte, depth int, out *[]Payload) error {
+func extract(name string, data []byte, depth int, b *budget, out *[]Payload) error {
 	if depth > maxNesting {
 		return fmt.Errorf("dmarc: %s: too deeply nested", name)
 	}
 	switch {
 	case isGzip(data):
-		dec, err := gunzip(data)
+		dec, err := gunzip(data, b)
 		if err != nil {
 			return fmt.Errorf("dmarc: %s: %w", name, err)
 		}
-		return extract(strings.TrimSuffix(name, ".gz"), dec, depth+1, out)
+		return extract(strings.TrimSuffix(name, ".gz"), dec, depth+1, b, out)
 	case isZip(data):
-		return extractZip(name, data, depth, out)
+		return extractZip(name, data, depth, b, out)
 	case LooksLikeAggregate(data) && !looksLikeEmail(data):
 		*out = append(*out, Payload{Kind: KindAggregate, Name: name, Data: data})
 		return nil
@@ -80,12 +103,12 @@ func extract(name string, data []byte, depth int, out *[]Payload) error {
 		*out = append(*out, Payload{Kind: KindTLS, Name: name, Data: data})
 		return nil
 	case looksLikeEmail(data):
-		return extractEmail(data, depth, out)
+		return extractEmail(data, depth, b, out)
 	}
 	return nil
 }
 
-func extractZip(name string, data []byte, depth int, out *[]Payload) error {
+func extractZip(name string, data []byte, depth int, b *budget, out *[]Payload) error {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return fmt.Errorf("dmarc: %s: open zip: %w", name, err)
@@ -94,23 +117,26 @@ func extractZip(name string, data []byte, depth int, out *[]Payload) error {
 		if f.FileInfo().IsDir() {
 			continue
 		}
+		if err := b.entry(); err != nil {
+			return fmt.Errorf("dmarc: %s: %w", name, err)
+		}
 		rc, err := f.Open()
 		if err != nil {
 			return fmt.Errorf("dmarc: %s: open %s: %w", name, f.Name, err)
 		}
-		entry, err := readLimited(rc)
+		entry, err := readLimited(rc, b)
 		rc.Close()
 		if err != nil {
 			return fmt.Errorf("dmarc: %s: read %s: %w", name, f.Name, err)
 		}
-		if err := extract(f.Name, entry, depth+1, out); err != nil {
+		if err := extract(f.Name, entry, depth+1, b, out); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func extractEmail(data []byte, depth int, out *[]Payload) error {
+func extractEmail(data []byte, depth int, b *budget, out *[]Payload) error {
 	msg, err := mail.ReadMessage(bytes.NewReader(data))
 	if err != nil {
 		return nil // not an email after all; nothing to extract
@@ -124,10 +150,10 @@ func extractEmail(data []byte, depth int, out *[]Payload) error {
 		return nil
 	}
 	return walkEntity(msg.Header.Get("Content-Type"), msg.Header.Get("Content-Disposition"),
-		msg.Header.Get("Content-Transfer-Encoding"), msg.Body, depth, out)
+		msg.Header.Get("Content-Transfer-Encoding"), msg.Body, depth, b, out)
 }
 
-func walkEntity(contentType, disposition, cte string, body io.Reader, depth int, out *[]Payload) error {
+func walkEntity(contentType, disposition, cte string, body io.Reader, depth int, b *budget, out *[]Payload) error {
 	mediaType, params, err := mime.ParseMediaType(contentType)
 	if err != nil {
 		mediaType = "application/octet-stream"
@@ -143,7 +169,7 @@ func walkEntity(contentType, disposition, cte string, body io.Reader, depth int,
 				return fmt.Errorf("dmarc: read mime part: %w", err)
 			}
 			if err := walkEntity(part.Header.Get("Content-Type"), part.Header.Get("Content-Disposition"),
-				part.Header.Get("Content-Transfer-Encoding"), part, depth, out); err != nil {
+				part.Header.Get("Content-Transfer-Encoding"), part, depth, b, out); err != nil {
 				return err
 			}
 		}
@@ -153,11 +179,14 @@ func walkEntity(contentType, disposition, cte string, body io.Reader, depth int,
 	if !isCandidate(mediaType, name) {
 		return nil
 	}
-	data, err := readLimited(DecodeTransferEncoding(cte, body))
+	if err := b.entry(); err != nil {
+		return fmt.Errorf("dmarc: %w", err)
+	}
+	data, err := readLimited(DecodeTransferEncoding(cte, body), b)
 	if err != nil {
 		return fmt.Errorf("dmarc: read attachment %q: %w", name, err)
 	}
-	return extract(name, data, depth+1, out)
+	return extract(name, data, depth+1, b, out)
 }
 
 // isCandidate reports whether a MIME entity may contain a report.
@@ -228,22 +257,29 @@ func looksLikeEmail(b []byte) bool {
 			bytes.Contains(lower, []byte("mime-version:")))
 }
 
-func gunzip(data []byte) ([]byte, error) {
+func gunzip(data []byte, b *budget) ([]byte, error) {
 	zr, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
 	}
 	defer zr.Close()
-	return readLimited(zr)
+	return readLimited(zr, b)
 }
 
-func readLimited(r io.Reader) ([]byte, error) {
-	data, err := io.ReadAll(io.LimitReader(r, MaxDecompressedSize+1))
+// readLimited reads r up to MaxDecompressedSize and what remains of the
+// budget, and takes what it read from the budget.
+func readLimited(r io.Reader, b *budget) ([]byte, error) {
+	limit := min(int64(MaxDecompressedSize), b.bytes)
+	data, err := io.ReadAll(io.LimitReader(r, limit+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(data) > MaxDecompressedSize {
+	if int64(len(data)) > limit {
+		if limit < MaxDecompressedSize {
+			return nil, fmt.Errorf("the input expands to more than %d bytes", MaxExtractedSize)
+		}
 		return nil, fmt.Errorf("content exceeds %d bytes", MaxDecompressedSize)
 	}
+	b.bytes -= int64(len(data))
 	return data, nil
 }

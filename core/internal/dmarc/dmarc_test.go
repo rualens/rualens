@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -186,5 +187,72 @@ func TestExtractNoReports(t *testing.T) {
 	_, err := Extract("x", []byte("From: a@b\r\nContent-Type: text/plain\r\n\r\nhello\r\n"))
 	if !errors.Is(err, ErrNoReports) {
 		t.Fatalf("err = %v, want ErrNoReports", err)
+	}
+}
+
+// zipOf returns a zip archive with the given entries.
+func zipOf(t *testing.T, entries map[string][]byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, data := range entries {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Write(data)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func gzipOf(data []byte) []byte {
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	zw.Write(data)
+	zw.Close()
+	return buf.Bytes()
+}
+
+func TestExtractBudget(t *testing.T) {
+	// Each entry is within MaxDecompressedSize, all of them are not.
+	big := bytes.Repeat([]byte("<feedback>"), (MaxDecompressedSize-1024)/10)
+	entries := map[string][]byte{}
+	for i := range MaxExtractedSize/len(big) + 1 {
+		entries[fmt.Sprintf("r%d.xml", i)] = big
+	}
+	archive := zipOf(t, entries)
+	if _, err := Extract("bomb.zip", archive); err == nil || !strings.Contains(err.Error(), "expands to more than") {
+		t.Errorf("many large entries: %v", err)
+	}
+
+	// The budget is shared across nesting levels.
+	nested := map[string][]byte{}
+	for i := range MaxExtractedSize/len(big) + 1 {
+		nested[fmt.Sprintf("r%d.xml.gz", i)] = gzipOf(big)
+	}
+	if _, err := Extract("nested.zip", zipOf(t, map[string][]byte{"inner.zip": zipOf(t, nested)})); err == nil ||
+		!strings.Contains(err.Error(), "expands to more than") {
+		t.Errorf("nested entries: %v", err)
+	}
+
+	// Too many entries, however small.
+	small := map[string][]byte{}
+	for i := range maxEntries + 1 {
+		small[fmt.Sprintf("e%d.txt", i)] = nil
+	}
+	if _, err := Extract("many.zip", zipOf(t, small)); err == nil || !strings.Contains(err.Error(), "archive entries") {
+		t.Errorf("many entries: %v", err)
+	}
+
+	// Within the limits, every report is extracted.
+	ok := map[string][]byte{}
+	for i := range 2 {
+		ok[fmt.Sprintf("r%d.xml", i)] = big
+	}
+	if p, err := Extract("ok.zip", zipOf(t, ok)); err != nil || len(p) != 2 {
+		t.Errorf("within limits: %d payloads, %v", len(p), err)
 	}
 }

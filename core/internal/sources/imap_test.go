@@ -281,3 +281,34 @@ func TestIMAPConnectErrors(t *testing.T) {
 		t.Errorf("closed port: %v", err)
 	}
 }
+
+func TestIMAPSkipsLargeMessages(t *testing.T) {
+	defer func(n int64) { imapMaxMessageSize = n }(imapMaxMessageSize)
+	imapMaxMessageSize = 200
+
+	addr := imapTestServer(t, "s1", "big"+strings.Repeat("x", 300), "s2")
+	cfg, sec := imapConfig(t, addr, nil)
+	c, err := newIMAP(cfg, sec, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen []string
+	state, err := c.Fetch(context.Background(), nil, func(_ context.Context, m Message) (Result, error) {
+		seen = append(seen, subjectRe.FindStringSubmatch(string(m.Data))[1])
+		return ResultReport, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(seen, []string{"s1", "s2"}) {
+		t.Errorf("handled %v, want [s1 s2]", seen)
+	}
+	// The large message is not fetched again.
+	var st imapState
+	if json.Unmarshal(state, &st); st.LastUID != 3 {
+		t.Errorf("last UID = %d, want 3", st.LastUID)
+	}
+	if inbox, _ := folderState(t, addr, "INBOX"); len(inbox) != 3 {
+		t.Errorf("inbox = %v, want the three messages", inbox)
+	}
+}
