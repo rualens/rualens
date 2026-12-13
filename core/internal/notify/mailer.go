@@ -122,6 +122,10 @@ func (m *Mailer) Send(ctx context.Context, msg Message) error {
 	return c.Quit()
 }
 
+// dial connects to the SMTP server of the instance settings. Unlike the
+// addresses organizations configure (webhooks, IMAP sources), private
+// addresses are allowed: only instance administrators set the server, and it
+// is often a relay on the same network.
 func (m *Mailer) dial(ctx context.Context, cfg config.SMTPConfig) (*smtp.Client, error) {
 	addr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
 	var conn net.Conn

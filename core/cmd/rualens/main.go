@@ -182,6 +182,7 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 	ingestor := ingest.New(pool, jobClient)
 	alertTypes := alerts.Builtin()
 	sourceKinds := sources.NewRegistryFrom(cfg.PublicURL+"/api/v1/oauth/callback", instanceSettings.OAuthOptions)
+	sourceKinds.SetIMAPAllowPrivate(cfg.IMAPAllowPrivate)
 
 	g, ctx := errgroup.WithContext(ctx)
 	if runAPI {

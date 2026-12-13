@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
@@ -133,7 +137,7 @@ func fetchIMAP(t *testing.T, addr string, extra map[string]any) {
 	if err := validateIMAP(cfg, sec); err != nil {
 		t.Fatal(err)
 	}
-	c, err := newIMAP(cfg, sec)
+	c, err := newIMAP(cfg, sec, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,5 +204,80 @@ func TestIMAPFolderSeparator(t *testing.T) {
 		if got := mailboxPath(c.path, c.delim); got != c.want {
 			t.Errorf("mailboxPath(%q, %q) = %q, want %q", c.path, c.delim, got, c.want)
 		}
+	}
+}
+
+// fakeService listens on 127.0.0.1 and answers every connection with reply,
+// or keeps it open in silence when reply is empty.
+func fakeService(t *testing.T, reply string) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			if reply != "" {
+				conn.Write([]byte(reply))
+			}
+			// Keep the connection until the client closes it.
+			go func() {
+				io.Copy(io.Discard, conn)
+				conn.Close()
+			}()
+		}
+	}()
+	return ln.Addr().String()
+}
+
+func TestIMAPConnectErrors(t *testing.T) {
+	defer func(d time.Duration) { imapGreetingTimeout = d }(imapGreetingTimeout)
+	imapGreetingTimeout = 500 * time.Millisecond
+
+	test := func(addr string, allowPrivate bool, security string) error {
+		t.Helper()
+		cfg, sec := imapConfig(t, addr, map[string]any{"security": security})
+		c, err := newIMAP(cfg, sec, allowPrivate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Test(context.Background())
+	}
+
+	// A private address is refused unless allowed, without revealing it.
+	addr := imapTestServer(t)
+	err := test(addr, false, "none")
+	if err == nil || !strings.Contains(err.Error(), "address is not public;") {
+		t.Errorf("private address: %v", err)
+	}
+	if err := test(addr, true, "none"); err != nil {
+		t.Errorf("private address allowed: %v", err)
+	}
+
+	// Other services get a generic error, without what they answered.
+	for _, c := range []struct{ name, reply, security string }{
+		{"redis", "-ERR secret banner\r\n", "none"},
+		{"http", "HTTP/1.1 400 secret banner\r\n\r\n", "none"},
+		{"silent", "", "none"},
+		{"starttls", "-ERR secret banner\r\n", "starttls"},
+		{"tls", "-ERR secret banner\r\n", "tls"},
+	} {
+		err := test(fakeService(t, c.reply), true, c.security)
+		if !errors.Is(err, errNotIMAP) || strings.Contains(err.Error(), "secret") {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+
+	// A closed port says so.
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	closed := ln.Addr().String()
+	ln.Close()
+	if err := test(closed, true, "none"); err == nil || !strings.HasSuffix(err.Error(), "connection refused") {
+		t.Errorf("closed port: %v", err)
 	}
 }

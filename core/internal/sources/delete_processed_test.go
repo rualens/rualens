@@ -29,7 +29,7 @@ func TestIMAPDeleteProcessed(t *testing.T) {
 	// A failed ingest keeps the message and the ones after it.
 	addr = imapTestServer(t, "r1", "r2", "r3")
 	cfg, sec := imapConfig(t, addr, map[string]any{"delete_processed": true})
-	c, err := newIMAP(cfg, sec)
+	c, err := newIMAP(cfg, sec, true)
 	if err != nil {
 		t.Fatal(err)
 	}

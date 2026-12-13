@@ -3,19 +3,26 @@ package sources
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 
 	"github.com/rualens/rualens/core/internal/apimsg"
+	"github.com/rualens/rualens/core/internal/safehttp"
 )
+
+// imapGreetingTimeout bounds the TLS handshake and the wait for the server's
+// greeting; tests shorten it.
+var imapGreetingTimeout = 20 * time.Second
 
 const (
 	imapDialTimeout = 20 * time.Second
@@ -56,6 +63,8 @@ type imapState struct {
 type imapConnector struct {
 	cfg      IMAPConfig
 	password string
+	// allowPrivate lets the connector reach non-public addresses.
+	allowPrivate bool
 	// folder and moveTo are the configured folders with / replaced by the
 	// server's hierarchy delimiter, set by connect.
 	folder, moveTo string
@@ -119,43 +128,99 @@ func validateIMAP(config, secret json.RawMessage) error {
 	return validateDeleteProcessed(cfg.DeleteProcessed, cfg.MarkRead, cfg.MoveTo, cfg.DeleteNonReports)
 }
 
-func newIMAP(config, secret json.RawMessage) (*imapConnector, error) {
+func newIMAP(config, secret json.RawMessage, allowPrivate bool) (*imapConnector, error) {
 	cfg, sec, err := parseIMAP(config, secret)
 	if err != nil {
 		return nil, err
 	}
-	return &imapConnector{cfg: cfg, password: sec.Password}, nil
+	return &imapConnector{cfg: cfg, password: sec.Password, allowPrivate: allowPrivate}, nil
+}
+
+// errNotIMAP is returned when the server does not greet like an IMAP server.
+// Nothing the server sent is included: users choose the host and port, so
+// what another kind of service answers must not reach them.
+var errNotIMAP = errors.New("the server did not answer as an IMAP server; check the host, the port and the security setting")
+
+// dialError describes a failed connection without the resolved address or
+// the details of the network error.
+func dialError(addr string, err error) error {
+	var dnsErr *net.DNSError
+	var netErr net.Error
+	switch {
+	case errors.Is(err, safehttp.ErrBlockedAddress):
+		return fmt.Errorf("connect to %s: the address is not public; an instance administrator can allow private "+
+			"addresses with RUALENS_IMAP_ALLOW_PRIVATE", addr)
+	case errors.As(err, &dnsErr):
+		return fmt.Errorf("connect to %s: the host name cannot be resolved", addr)
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return fmt.Errorf("connect to %s: connection refused", addr)
+	case errors.As(err, &netErr) && netErr.Timeout():
+		return fmt.Errorf("connect to %s: connection timed out", addr)
+	}
+	return fmt.Errorf("connect to %s: cannot connect", addr)
+}
+
+// tlsError keeps the reason of a failed TLS handshake when it is about the
+// certificate, and hides anything else.
+func tlsError(err error) error {
+	var verr *tls.CertificateVerificationError
+	var herr x509.HostnameError
+	var aerr x509.UnknownAuthorityError
+	var cerr x509.CertificateInvalidError
+	if errors.As(err, &verr) || errors.As(err, &herr) || errors.As(err, &aerr) || errors.As(err, &cerr) {
+		return err
+	}
+	return errNotIMAP
 }
 
 func (c *imapConnector) connect(ctx context.Context) (*imapclient.Client, error) {
 	addr := net.JoinHostPort(c.cfg.Host, strconv.Itoa(c.cfg.Port))
-	dialer := &net.Dialer{Timeout: imapDialTimeout}
-	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	conn, err := safehttp.Dialer(c.allowPrivate, imapDialTimeout).DialContext(ctx, "tcp", addr)
 	if err != nil {
-		return nil, fmt.Errorf("connect to %s: %w", addr, err)
+		return nil, dialError(addr, err)
 	}
 	tlsCfg := &tls.Config{ServerName: c.cfg.Host, InsecureSkipVerify: c.cfg.SkipTLSVerify} //nolint:gosec // opt-in for self-signed servers
 	opts := &imapclient.Options{TLSConfig: tlsCfg}
 
+	// A service that never answers is not an IMAP server either.
+	hctx, cancel := context.WithTimeout(ctx, imapGreetingTimeout)
+	defer cancel()
+	stopHandshake := context.AfterFunc(hctx, func() { conn.Close() })
 	var client *imapclient.Client
 	switch c.cfg.Security {
 	case "tls":
 		tlsConn := tls.Client(conn, tlsCfg)
-		hctx, cancel := context.WithTimeout(ctx, imapDialTimeout)
-		err = tlsConn.HandshakeContext(hctx)
-		cancel()
-		if err != nil {
+		if err := tlsConn.HandshakeContext(hctx); err != nil {
 			conn.Close()
-			return nil, fmt.Errorf("tls handshake with %s: %w", addr, err)
+			return nil, fmt.Errorf("tls handshake with %s: %w", addr, tlsError(err))
 		}
 		client = imapclient.New(tlsConn, opts)
 	case "starttls":
 		if client, err = imapclient.NewStartTLS(conn, opts); err != nil {
 			conn.Close()
-			return nil, fmt.Errorf("starttls with %s: %w", addr, err)
+			var ierr *imap.Error
+			if errors.As(err, &ierr) {
+				// An IMAP server answered the command.
+				return nil, fmt.Errorf("starttls with %s: %w", addr, err)
+			}
+			return nil, fmt.Errorf("starttls with %s: %w", addr, tlsError(err))
 		}
 	default:
 		client = imapclient.New(conn, opts)
+	}
+	err = client.WaitGreeting()
+	if !stopHandshake() {
+		// The deadline closed the connection.
+		err = errNotIMAP
+	}
+	if err != nil {
+		client.Close()
+		var ierr *imap.Error
+		if errors.As(err, &ierr) && ierr.Type == imap.StatusResponseTypeBye {
+			// An IMAP server refusing the connection says why.
+			return nil, fmt.Errorf("the server refused the connection: %s", ierr.Text)
+		}
+		return nil, errNotIMAP
 	}
 
 	// Abort blocking network calls when the context is cancelled.

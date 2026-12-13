@@ -95,7 +95,14 @@ type Registry struct {
 	redirectURL string
 	// client sends token requests and connector API calls.
 	client *http.Client
+	// imapAllowPrivate lets IMAP sources connect to private, loopback and
+	// link-local addresses.
+	imapAllowPrivate bool
 }
+
+// SetIMAPAllowPrivate lets IMAP sources connect to private, loopback and
+// link-local addresses, for mail servers on the same network.
+func (r *Registry) SetIMAPAllowPrivate(allow bool) { r.imapAllowPrivate = allow }
 
 // Kinds returns the source kinds that can be created.
 func (r *Registry) Kinds(ctx context.Context) ([]string, error) {
@@ -116,7 +123,7 @@ func (r *Registry) Kinds(ctx context.Context) ([]string, error) {
 func (r *Registry) New(ctx context.Context, kind string, config, secret json.RawMessage) (Connector, error) {
 	switch kind {
 	case KindIMAP:
-		return newIMAP(config, secret)
+		return newIMAP(config, secret, r.imapAllowPrivate)
 	case KindGmail, KindMSGraph:
 		p, err := r.oauthProvider(ctx, kind)
 		if err != nil {

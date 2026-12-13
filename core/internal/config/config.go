@@ -47,6 +47,9 @@ type Config struct {
 	// DNSAllowPrivate allows DNS provider connections to private, loopback
 	// and link-local addresses, for DNS servers run in house.
 	DNSAllowPrivate bool
+	// IMAPAllowPrivate allows IMAP sources to connect to private, loopback
+	// and link-local addresses, for mail servers on the same network.
+	IMAPAllowPrivate bool
 
 	// GeoIP databases in MaxMind DB format (optional).
 	GeoIPCountryDB string
@@ -144,6 +147,7 @@ func Load() (*Config, error) {
 		SecurityNotifyEmails: splitList(os.Getenv("RUALENS_SECURITY_NOTIFY_EMAILS")),
 		WebhookAllowPrivate:  envBool("RUALENS_WEBHOOK_ALLOW_PRIVATE", false),
 		DNSAllowPrivate:      envBool("RUALENS_DNS_ALLOW_PRIVATE", false),
+		IMAPAllowPrivate:     envBool("RUALENS_IMAP_ALLOW_PRIVATE", false),
 		GeoIPCountryDB:       os.Getenv("RUALENS_GEOIP_COUNTRY_DB"),
 		GeoIPASNDB:           os.Getenv("RUALENS_GEOIP_ASN_DB"),
 		WorkerConcurrency:    envInt("RUALENS_WORKER_CONCURRENCY", 10),

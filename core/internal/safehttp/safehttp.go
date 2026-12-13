@@ -1,6 +1,6 @@
-// Package safehttp builds HTTP transports for requests to URLs that users
-// control, such as webhooks or the MTA-STS policy of a domain, refusing
-// connections to private networks.
+// Package safehttp builds dialers and HTTP transports for connections to
+// addresses that users control, such as webhooks, the MTA-STS policy of a
+// domain or an IMAP server, refusing connections to private networks.
 package safehttp
 
 import (
@@ -17,12 +17,12 @@ import (
 // or link-local address and those are not allowed.
 var ErrBlockedAddress = errors.New("address is not public")
 
-// Transport returns a transport that, unless allowPrivate is set, refuses
+// Dialer returns a dialer that, unless allowPrivate is set, refuses
 // connections to non-public addresses. The check runs on the resolved IP at
 // connection time, so a DNS name cannot be rebound to an internal address
 // after validation.
-func Transport(allowPrivate bool, responseHeaderTimeout time.Duration) *http.Transport {
-	dialer := &net.Dialer{Timeout: 10 * time.Second}
+func Dialer(allowPrivate bool, timeout time.Duration) *net.Dialer {
+	dialer := &net.Dialer{Timeout: timeout}
 	if !allowPrivate {
 		dialer.Control = func(_, address string, _ syscall.RawConn) error {
 			ap, err := netip.ParseAddrPort(address)
@@ -32,6 +32,12 @@ func Transport(allowPrivate bool, responseHeaderTimeout time.Duration) *http.Tra
 			return nil
 		}
 	}
+	return dialer
+}
+
+// Transport returns a transport whose connections go through Dialer.
+func Transport(allowPrivate bool, responseHeaderTimeout time.Duration) *http.Transport {
+	dialer := Dialer(allowPrivate, 10*time.Second)
 	return &http.Transport{
 		// A proxy would hide the destination from the address check.
 		Proxy:                 nil,
