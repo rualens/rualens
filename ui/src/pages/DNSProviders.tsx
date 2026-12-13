@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { Badge, Button, DocsLink, Dropdown, ErrorBox, Field, Input, MenuItem, Modal, PageHeader, Select, Spinner } from '../components/ui'
 import { useConfirm } from '../lib/confirm'
 import { api } from '../lib/api'
+import { dnsFieldHelp, dnsFieldLabel } from '../lib/dnsFields'
 import { dnsGroupLabel, dnsProviderName, parseZones } from '../lib/dns'
 import { fmtRelative } from '../lib/format'
 import { useDNSProviders, useOrg } from '../lib/hooks'
@@ -327,8 +328,9 @@ function ConnectionForm({
             {provider.fields.map((f) => {
               const id = `dns-${f.key}`
               const kept = !!conn && f.secret
-              const label = f.optional ? t('dnsPage.optional', { label: f.label }) : f.label
-              const hint = kept ? t('dnsPage.secretKept') : f.help
+              const fieldLabel = dnsFieldLabel(provider.id, f)
+              const label = f.optional ? t('dnsPage.optional', { label: fieldLabel }) : fieldLabel
+              const hint = kept ? t('dnsPage.secretKept') : dnsFieldHelp(provider.id, f)
               const props = {
                 id,
                 value: valueOf(f),

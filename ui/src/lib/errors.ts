@@ -3,7 +3,8 @@ import i18n from './i18n'
 
 /**
  * errorMessage says what went wrong in the current language. The API's own messages, about the
- * request, are shown as they come; server and network failures get a translated sentence.
+ * request, are translated when the UI knows their key (see apiMessage) and shown as they come otherwise;
+ * server and network failures get a translated sentence.
  */
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {

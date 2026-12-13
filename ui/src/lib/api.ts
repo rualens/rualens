@@ -1,15 +1,23 @@
 import type { UserManager } from 'oidc-client-ts'
 
+import { apiMessage } from './apiMessage'
 import type { PublicConfig } from './types'
 
 export class ApiError extends Error {
   status: number
   code: string
+  /** key names the message in the apiError catalog; message is then translated, and apiMessage is the API's. */
+  key?: string
+  params?: Record<string, unknown>
+  apiMessage: string
 
-  constructor(status: number, code: string, message: string) {
-    super(message)
+  constructor(status: number, code: string, message: string, key?: string, params?: Record<string, unknown>) {
+    super(apiMessage(key, params, message))
     this.status = status
     this.code = code
+    this.key = key
+    this.params = params
+    this.apiMessage = message
   }
 }
 
@@ -45,14 +53,18 @@ async function request(method: string, path: string, body?: BodyInit, headers: H
   if (!res.ok) {
     let code = 'error'
     let message = res.statusText
+    let key: string | undefined
+    let params: Record<string, unknown> | undefined
     try {
       const data = await res.json()
       code = data.error?.code ?? code
       message = data.error?.message ?? message
+      key = data.error?.key
+      params = data.error?.params
     } catch {
       // Non-JSON error body.
     }
-    throw new ApiError(res.status, code, message)
+    throw new ApiError(res.status, code, message, key, params)
   }
   return res
 }

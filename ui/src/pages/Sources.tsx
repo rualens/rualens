@@ -56,6 +56,7 @@ import type {
   GraphSource,
   IMAPConfig,
   Source,
+  SourceLink,
   SourceLinkReason,
 } from "../lib/types";
 
@@ -251,6 +252,15 @@ const linkReasons: Record<SourceLinkReason, MessageKey> = {
 };
 const linkReason = (r: SourceLinkReason) => i18n.t(linkReasons[r]);
 
+/** linkWarning translates the warning of a link from its code, or returns the API's English text for an unknown one. */
+const linkWarning = (l: SourceLink) =>
+  l.warning_code === "no_recent_reports"
+    ? i18n.t("sourcesPage.linkWarning.noRecentReports", {
+        domain: l.warning_params?.domain ?? l.domain_name,
+        days: l.warning_params?.days ?? 30,
+      })
+    : l.warning;
+
 function CardItem({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
@@ -360,7 +370,7 @@ function SourceCard({
                   to={`/o/${orgId}/domains/${l.domain_id}`}
                   className="max-w-full truncate hover:underline"
                   title={
-                    l.warning ??
+                    linkWarning(l) ??
                     `${l.domain_name}: ${l.reasons.map(linkReason).join(", ")}`
                   }
                 >
@@ -1089,7 +1099,7 @@ function DomainsField({
   const warnings = new Map(
     source?.domains
       .filter((l) => l.warning)
-      .map((l) => [l.domain_id, l.warning]),
+      .map((l) => [l.domain_id, linkWarning(l)]),
   );
   const available =
     domains.data?.filter(

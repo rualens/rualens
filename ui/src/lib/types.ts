@@ -331,8 +331,11 @@ export interface SourceLink {
   domain_id: string
   domain_name: string
   reasons: SourceLinkReason[]
-  /** Set for a domain linked by hand whose reports did not arrive from the source recently. */
+  /** Set for a domain linked by hand whose reports did not arrive from the source recently, in English. */
   warning?: string
+  /** Names the warning for translation, with its params. */
+  warning_code?: 'no_recent_reports'
+  warning_params?: { domain: string; days: number }
 }
 
 export interface DNSFinding {

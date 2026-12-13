@@ -157,6 +157,119 @@
     "type": "Tipo",
     "whatHappened": "Cosa è successo"
   },
+  "apiError": {
+    "account_no_email": "Il tuo account non ha un indirizzo email.",
+    "already_admin": "Questo utente è già amministratore dell’istanza.",
+    "brand_color_invalid": "Il colore del marchio dev’essere un colore come #1d4ed8.",
+    "chat_url_invalid": "L’URL dev’essere l’URL di un webhook in ingresso di {service}.",
+    "client_secret_required": "Con un client ID serve anche il client secret.",
+    "delete_processed_combined": "L’eliminazione dei messaggi elaborati non si può combinare con segnarli come letti, spostarli o eliminare gli altri messaggi.",
+    "dns_field_required": "{field}: campo obbligatorio.",
+    "dns_field_too_long": "{field}: valore troppo lungo.",
+    "dns_value_akamai_host": "{field} dev’essere l’host di un client API, che termina con .akamaiapis.net.",
+    "dns_value_https_url": "{field} dev’essere un URL https.",
+    "dns_value_ip": "{field} dev’essere un indirizzo IP.",
+    "dns_value_name": "{field} può contenere solo lettere, cifre, punti, trattini e trattini bassi.",
+    "dns_value_ocid": "{field} dev’essere un OCID come ocid1.user.oc1..aaaa.",
+    "dns_value_pem": "{field} dev’essere una chiave PEM, che inizia con -----BEGIN.",
+    "dns_value_transip_key": "{field} deve iniziare con -----BEGIN PRIVATE KEY-----.",
+    "dns_value_uuid": "{field} dev’essere un ID come 00000000-0000-0000-0000-000000000000.",
+    "domain_exists": "Questo dominio è già stato aggiunto.",
+    "domain_invalid": "Non è un nome di dominio valido.",
+    "domains_count": "Inserisci da 1 a {max} domini.",
+    "email_disabled": "L’email non è configurata su questa istanza.",
+    "email_invalid": "Non è un indirizzo email valido.",
+    "email_required": "Inserisci un indirizzo email.",
+    "email_unverified": "Prima verifica il tuo indirizzo email.",
+    "expiry_past": "La data di scadenza dev’essere futura.",
+    "fix_not_suggested": "Il controllo DNS non suggerisce più questa modifica: controlla di nuovo il dominio.",
+    "folder_empty_segment": "La cartella {folder} ha un segmento vuoto.",
+    "forbidden": "Non hai i permessi per farlo.",
+    "gone": "Il report originale è stato eliminato dalle impostazioni di conservazione dei dati.",
+    "group_length": "Il gruppo deve avere da 1 a 256 caratteri.",
+    "group_mapped": "Questo gruppo è già associato.",
+    "host_required": "Inserisci l’host del server.",
+    "invitation_resend_wait": "L’email d’invito si può reinviare una volta {minutes, plural, one {al minuto} other {ogni # minuti}}.",
+    "ip_range_invalid": "Inserisci un indirizzo IP o un intervallo CIDR.",
+    "last_admin": "L’istanza ha bisogno di un amministratore: aggiungine prima un altro, oppure imposta RUALENS_ADMIN_EMAIL.",
+    "last_owner": "Un’organizzazione deve avere almeno un proprietario.",
+    "locked": "Queste impostazioni sono definite da variabili d’ambiente: modificale lì.",
+    "logo_doctype": "Il logo non deve contenere un DOCTYPE.",
+    "logo_empty": "Il logo è vuoto.",
+    "logo_invalid_image": "Il logo non è un’immagine {format} valida.",
+    "logo_invalid_svg": "Il logo non è un documento SVG valido.",
+    "logo_not_svg": "Il logo non è un documento SVG.",
+    "logo_too_large": "Il logo deve pesare al massimo {kb} KB.",
+    "logo_type": "Il logo dev’essere un’immagine PNG, JPEG o SVG.",
+    "mailbox_invalid": "La casella dev’essere un indirizzo email.",
+    "manual_domains_too_many": "Troppi domini collegati a mano.",
+    "max_upload_range": "Il caricamento massimo dev’essere tra 1 e {max} MB.",
+    "membership_managed": "Questa appartenenza deriva da un gruppo del provider di identità: modifica il gruppo o la sua associazione.",
+    "move_to_same_folder": "La cartella in cui spostare i messaggi dev’essere diversa da quella letta.",
+    "move_to_same_label": "L’etichetta in cui spostare i messaggi dev’essere diversa da quella letta.",
+    "name_length": "Il nome deve avere da 1 a 100 caratteri.",
+    "name_required": "Inserisci un nome.",
+    "no_dns_connection": "Nessun provider DNS collegato gestisce la zona di {name}.",
+    "no_next_step": "Il percorso non ha record da pubblicare.",
+    "not_found": "Non trovato.",
+    "not_ready": "Il prossimo passo non è ancora sicuro: risolvi ciò che lo blocca, oppure applicalo comunque.",
+    "note_too_long": "La nota può avere al massimo 500 caratteri.",
+    "oauth_denied": "L’accesso non è stato concesso.",
+    "oauth_expired": "La richiesta di autorizzazione è scaduta: ricomincia.",
+    "oauth_failed": "Non è stato possibile completare l’autorizzazione: {error}",
+    "oauth_other_browser": "L’autorizzazione è stata avviata in un altro browser: ricomincia.",
+    "oauth_provider_error": "Il provider ha restituito un errore: {error}",
+    "org_creation_disabled": "La creazione di organizzazioni è disattivata.",
+    "password_required": "Inserisci la password.",
+    "poll_interval_range": "L’intervallo di controllo dev’essere tra 1 minuto e 24 ore.",
+    "port_range": "La porta dev’essere tra 1 e 65535.",
+    "ptr_domain_invalid": "Inserisci un dominio come mail.example.com.",
+    "range_reversed": "La data d’inizio non può essere successiva a quella di fine.",
+    "range_too_long": "Il periodo non può superare tre anni.",
+    "rate_limited": "Troppe richieste: riprova tra {seconds, plural, one {# secondo} other {# secondi}}.",
+    "recipient_invalid": "{recipient} non è un destinatario valido.",
+    "recipients_required": "Inserisci almeno un destinatario.",
+    "recipients_too_many": "Sono ammessi al massimo {max} destinatari.",
+    "retention_days_null_range": "{field} dev’essere tra {min} e {max} giorni, oppure per sempre.",
+    "retention_days_range": "{field} dev’essere tra {min} e {max} giorni, oppure 0 per conservare per sempre.",
+    "rua_invalid": "L’indirizzo dei report dev’essere un indirizzo email.",
+    "rua_required": "Per pubblicare serve un indirizzo dei report.",
+    "security_emails_locked": "{name} stabilisce chi riceve le email sugli aggiornamenti di sicurezza.",
+    "selector_exists": "Questo selettore è già stato aggiunto.",
+    "selector_invalid": "Non è un selettore valido.",
+    "sender_approved": "Questo mittente è già approvato.",
+    "signing_secret_length": "Il segreto di firma deve avere da {min} a {max} caratteri.",
+    "smtp_from_invalid": "Il mittente dev’essere un indirizzo email, eventualmente con un nome, come dmarc@example.com.",
+    "smtp_port_range": "La porta dev’essere tra 1 e 65535.",
+    "source_deleted": "La sorgente è stata eliminata.",
+    "step_changed": "Il percorso ora suggerisce un altro record: controlla di nuovo il dominio.",
+    "tenant_required": "Inserisci il tenant: un ID o dominio del tenant, oppure common, organizations o consumers.",
+    "token_forbidden": "I token API non possono usare questo endpoint: accedi con il tuo account.",
+    "upload_no_files": "Nessun file caricato.",
+    "upload_too_large": "Il caricamento supera {mb} MB.",
+    "upload_too_many_files": "Carica al massimo {max} file alla volta.",
+    "url_credentials": "L’URL non deve contenere credenziali.",
+    "url_fragment": "L’URL non deve contenere un frammento (#).",
+    "url_invalid": "Non è un URL valido.",
+    "url_no_host": "L’URL deve contenere un host.",
+    "url_required": "Inserisci l’URL.",
+    "url_scheme": "L’URL deve usare http o https.",
+    "url_too_long": "L’URL è troppo lungo.",
+    "user_not_found": "Nessun utente con questo indirizzo email verificato ha ancora effettuato l’accesso.",
+    "username_required": "Inserisci il nome utente.",
+    "webhook_url_required": "Inserisci l’URL del webhook in ingresso.",
+    "zone_invalid": "{zone} non è una zona valida.",
+    "zones_empty": "Inserisci almeno una zona.",
+    "zones_required": "{provider} non può elencare le sue zone: inseriscile.",
+    "zones_too_many": "Troppe zone."
+  },
+  "apiField": {
+    "aggregate_days": "Report aggregati",
+    "forensic_days": "Report di errore",
+    "raw_days": "Report originali",
+    "stats_days": "Statistiche giornaliere",
+    "audit_days": "Registro attività"
+  },
   "attention": {
     "andMore": "{names} e {count, plural, one {un altro} other {altri #}}",
     "spfNote": "Un basso allineamento SPF qui è normale",
@@ -528,6 +641,555 @@
     "testMode": "modalità di test",
     "unknownType": "Tipo sconosciuto",
     "warningCount": "{count, plural, one {# avviso} other {# avvisi}}"
+  },
+  "dnsField": {
+    "akamai": {
+      "host": {
+        "label": "Host",
+        "help": "L’host di un client API con accesso READ-WRITE all’Edge DNS API (DNS—Zone Record Management)."
+      },
+      "client_token": {
+        "label": "Token del client"
+      },
+      "access_token": {
+        "label": "Token di accesso"
+      },
+      "client_secret": {
+        "label": "Client secret"
+      }
+    },
+    "azure": {
+      "tenant_id": {
+        "label": "ID del tenant",
+        "help": "L’ID della directory (tenant) della registrazione dell’app."
+      },
+      "client_id": {
+        "label": "Client ID",
+        "help": "L’ID dell’applicazione (client) della registrazione dell’app."
+      },
+      "client_secret": {
+        "label": "Client secret",
+        "help": "Un segreto client della registrazione dell’app."
+      },
+      "subscription_id": {
+        "label": "ID della sottoscrizione"
+      },
+      "resource_group": {
+        "label": "Gruppo di risorse",
+        "help": "Il gruppo di risorse delle zone; lascialo vuoto per usare tutte le zone della sottoscrizione. Assegna all’app il ruolo DNS Zone Contributor sul gruppo o sulla sottoscrizione."
+      }
+    },
+    "oraclecloud": {
+      "tenancy_ocid": {
+        "label": "OCID della tenancy"
+      },
+      "user_ocid": {
+        "label": "OCID dell’utente",
+        "help": "Un utente di un gruppo la cui policy consente \"manage dns\" nel compartment delle zone."
+      },
+      "fingerprint": {
+        "label": "Impronta della chiave",
+        "help": "L’impronta della chiave API aggiunta all’utente."
+      },
+      "private_key": {
+        "label": "Chiave privata",
+        "help": "La chiave privata PEM della chiave API."
+      },
+      "private_key_passphrase": {
+        "label": "Passphrase della chiave privata"
+      },
+      "region": {
+        "label": "Regione"
+      },
+      "compartment_ocid": {
+        "label": "OCID del compartment",
+        "help": "Il compartment delle zone; se vuoto, la tenancy."
+      }
+    },
+    "alidns": {
+      "access_key_id": {
+        "label": "AccessKey ID",
+        "help": "L’AccessKey di un utente RAM con la policy AliyunDNSFullAccess."
+      },
+      "access_key_secret": {
+        "label": "AccessKey secret"
+      },
+      "region": {
+        "label": "Regione"
+      }
+    },
+    "tencentcloud": {
+      "secret_id": {
+        "label": "SecretId",
+        "help": "Una chiave API di un utente CAM con la policy QcloudDNSPodFullAccess."
+      },
+      "secret_key": {
+        "label": "SecretKey"
+      }
+    },
+    "huaweicloud": {
+      "access_key_id": {
+        "label": "ID della chiave di accesso",
+        "help": "La chiave di accesso di un utente IAM con la policy DNS FullAccess."
+      },
+      "secret_access_key": {
+        "label": "Chiave di accesso segreta"
+      },
+      "region": {
+        "label": "Regione"
+      }
+    },
+    "cloudflare": {
+      "api_token": {
+        "label": "Token API",
+        "help": "Un token API con i permessi Zone:Read e DNS:Edit, per tutte le zone o per quelle dei tuoi domini."
+      }
+    },
+    "constellix": {
+      "api_key": {
+        "label": "Chiave API",
+        "help": "Da Edit My Info nel portale Constellix."
+      },
+      "secret_key": {
+        "label": "Chiave segreta"
+      }
+    },
+    "designate": {
+      "auth_url": {
+        "label": "URL dell’Identity (Keystone)",
+        "help": "L’endpoint dell’Identity API v3 del cloud, come nel suo file clouds.yaml o openrc."
+      },
+      "application_credential_id": {
+        "label": "ID della credenziale dell’applicazione",
+        "help": "Una credenziale dell’applicazione del progetto che contiene le zone, con un ruolo che può modificare i record."
+      },
+      "application_credential_secret": {
+        "label": "Segreto della credenziale dell’applicazione"
+      },
+      "region": {
+        "label": "Regione",
+        "help": "La regione del servizio DNS, quando il cloud ne ha più di una."
+      }
+    },
+    "exoscale": {
+      "api_key": {
+        "label": "Chiave API",
+        "help": "Una chiave API il cui ruolo consente le operazioni DNS (list-dns-domains, list-dns-domain-records, create-dns-domain-record, delete-dns-domain-record)."
+      },
+      "api_secret": {
+        "label": "Segreto API"
+      }
+    },
+    "linode": {
+      "api_token": {
+        "label": "Token di accesso personale",
+        "help": "Un token di accesso personale con accesso Read/Write a Domains."
+      }
+    },
+    "vultr": {
+      "api_key": {
+        "label": "Chiave API",
+        "help": "La chiave API di accesso personale; consenti l’indirizzo IP di questo server nel suo controllo degli accessi."
+      }
+    },
+    "netlify": {
+      "api_token": {
+        "label": "Token di accesso personale",
+        "help": "Un token di accesso personale di un membro del team proprietario delle zone DNS."
+      }
+    },
+    "google": {
+      "service_account_key": {
+        "label": "Chiave dell’account di servizio",
+        "help": "La chiave JSON di un account di servizio con il ruolo DNS Administrator, o un ruolo personalizzato con dns.managedZones.list, dns.resourceRecordSets.* e dns.changes.create."
+      },
+      "project": {
+        "label": "ID del progetto",
+        "help": "Il progetto delle zone, quando non è quello dell’account di servizio."
+      }
+    },
+    "ovh": {
+      "endpoint": {
+        "label": "Endpoint"
+      },
+      "application_key": {
+        "label": "Chiave dell’applicazione",
+        "help": "Da un’applicazione creata nella pagina createToken dell’endpoint, con GET, POST e DELETE su /domain/zone/* (o sulle zone dei tuoi domini)."
+      },
+      "application_secret": {
+        "label": "Segreto dell’applicazione"
+      },
+      "consumer_key": {
+        "label": "Consumer key"
+      }
+    },
+    "digitalocean": {
+      "api_token": {
+        "label": "Token API",
+        "help": "Un token di accesso personale con gli scope domain:read, domain:create, domain:update e domain:delete."
+      }
+    },
+    "scaleway": {
+      "secret_key": {
+        "label": "Chiave segreta",
+        "help": "La chiave segreta di una chiave API la cui policy ha il set di permessi DomainsDNSFullAccess."
+      },
+      "organization_id": {
+        "label": "ID dell’organizzazione"
+      }
+    },
+    "ionos": {
+      "api_key": {
+        "label": "Chiave API",
+        "help": "Una chiave dell’API DNS di IONOS, nella forma prefisso.segreto, dal portale sviluppatori di IONOS."
+      }
+    },
+    "infomaniak": {
+      "api_token": {
+        "label": "Token API",
+        "help": "Un token dell’API Infomaniak con gli scope domain:read e dns:write."
+      }
+    },
+    "netcup": {
+      "customer_number": {
+        "label": "Numero cliente"
+      },
+      "api_key": {
+        "label": "Chiave API",
+        "help": "Dalla sezione API del Customer Control Panel."
+      },
+      "api_password": {
+        "label": "Password API"
+      }
+    },
+    "transip": {
+      "login": {
+        "label": "Nome di accesso"
+      },
+      "private_key": {
+        "label": "Chiave privata",
+        "help": "La chiave privata di una coppia di chiavi creata nelle impostazioni API del pannello di controllo."
+      }
+    },
+    "vercel": {
+      "api_token": {
+        "label": "Token di accesso",
+        "help": "Un token di accesso dell’account proprietario dei domini."
+      }
+    },
+    "hetzner": {
+      "api_token": {
+        "label": "Token API",
+        "help": "Un token API Read & Write del progetto della Hetzner Console che contiene le zone. Le zone ancora sulla vecchia DNS Console vanno prima spostate nel progetto."
+      }
+    },
+    "dreamhost": {
+      "api_key": {
+        "label": "Chiave API",
+        "help": "Una chiave API con le funzioni dns-list_records, dns-add_record e dns-remove_record."
+      }
+    },
+    "leaseweb": {
+      "api_key": {
+        "label": "Chiave API",
+        "help": "Una chiave API del Customer Portal, in API Keys."
+      }
+    },
+    "hostinger": {
+      "api_token": {
+        "label": "Token API",
+        "help": "Un token API dalla pagina API delle impostazioni dell’account di hPanel."
+      }
+    },
+    "cloudns": {
+      "auth_id": {
+        "label": "Auth ID",
+        "help": "L’ID di un utente API; oppure lascialo vuoto e indica qui sotto l’ID di un sotto-utente."
+      },
+      "sub_auth_id": {
+        "label": "Auth ID del sotto-utente",
+        "help": "L’ID di un sotto-utente API limitato alle zone dei tuoi domini."
+      },
+      "auth_password": {
+        "label": "Password"
+      }
+    },
+    "bunny": {
+      "access_key": {
+        "label": "Chiave API",
+        "help": "La chiave API dell’account, in Account settings."
+      }
+    },
+    "gcore": {
+      "api_key": {
+        "label": "Token API",
+        "help": "Un token API permanente di un utente con il ruolo Engineers o superiore."
+      }
+    },
+    "easydns": {
+      "api_token": {
+        "label": "Token API",
+        "help": "Dalla sezione REST API dell’account."
+      },
+      "api_key": {
+        "label": "Chiave API"
+      }
+    },
+    "luadns": {
+      "email": {
+        "label": "Email dell’account"
+      },
+      "api_key": {
+        "label": "Chiave API",
+        "help": "Una chiave API dalle impostazioni dell’account."
+      }
+    },
+    "dnsimple": {
+      "api_access_token": {
+        "label": "Token di accesso dell’account",
+        "help": "Un token di accesso dell’account, non un token utente."
+      },
+      "account_id": {
+        "label": "ID dell’account",
+        "help": "Se vuoto, si ricava dal token."
+      }
+    },
+    "desec": {
+      "token": {
+        "label": "Token",
+        "help": "Un token con il permesso di gestire i domini, eventualmente limitato da una token policy."
+      }
+    },
+    "dnsmadeeasy": {
+      "api_key": {
+        "label": "Chiave API"
+      },
+      "secret_key": {
+        "label": "Chiave segreta"
+      }
+    },
+    "ns1": {
+      "api_key": {
+        "label": "Chiave API",
+        "help": "Una chiave API con i permessi View zones e Manage zones, eventualmente limitata alle zone dei tuoi domini."
+      }
+    },
+    "gandi": {
+      "token": {
+        "label": "Token di accesso personale",
+        "help": "Un token di accesso personale con il permesso Manage domain name technical configurations."
+      }
+    },
+    "namedotcom": {
+      "user": {
+        "label": "Nome utente"
+      },
+      "token": {
+        "label": "Token API",
+        "help": "Un token API di produzione dell’account."
+      }
+    },
+    "namesilo": {
+      "api_key": {
+        "label": "Chiave API",
+        "help": "Dall’API Manager dell’account."
+      }
+    },
+    "inwx": {
+      "username": {
+        "label": "Nome utente",
+        "help": "Preferibilmente un sotto-account limitato al DNS dei tuoi domini."
+      },
+      "password": {
+        "label": "Password"
+      },
+      "shared_secret": {
+        "label": "Segreto condiviso dell’autenticazione a due fattori",
+        "help": "Il segreto dell’autenticazione a due fattori dell’account, se attiva."
+      }
+    },
+    "spaceship": {
+      "api_key": {
+        "label": "Chiave API",
+        "help": "Una chiave API con i permessi di lettura e scrittura dei record DNS."
+      },
+      "api_secret": {
+        "label": "Segreto API"
+      }
+    },
+    "loopia": {
+      "username": {
+        "label": "Nome utente API",
+        "help": "Un utente API con getZoneRecords, addZoneRecord e removeZoneRecord."
+      },
+      "password": {
+        "label": "Password API"
+      }
+    },
+    "mythicbeasts": {
+      "key_id": {
+        "label": "ID della chiave API",
+        "help": "Una chiave API con accesso DNS API alle tue zone."
+      },
+      "secret": {
+        "label": "Segreto della chiave API"
+      }
+    },
+    "godaddy": {
+      "api_key": {
+        "label": "Chiave API",
+        "help": "Una chiave API di produzione. GoDaddy apre la sua API DNS solo agli account con almeno 10 domini o un piano Discount Domain Club."
+      },
+      "api_secret": {
+        "label": "Segreto API"
+      }
+    },
+    "namecheap": {
+      "user": {
+        "label": "Nome utente",
+        "help": "Namecheap apre la sua API agli account che soddisfano i suoi requisiti, e solo da indirizzi IP in allowlist."
+      },
+      "api_key": {
+        "label": "Chiave API"
+      },
+      "client_ip": {
+        "label": "Indirizzo IP pubblico di questo server",
+        "help": "Aggiungilo all’allowlist dell’API nel profilo dell’account."
+      }
+    },
+    "porkbun": {
+      "api_key": {
+        "label": "Chiave API",
+        "help": "Una chiave API; attiva API Access per ogni dominio nella pagina di gestione dei domini."
+      },
+      "secret_api_key": {
+        "label": "Chiave API segreta"
+      }
+    },
+    "domeneshop": {
+      "token": {
+        "label": "Token API",
+        "help": "Dalla pagina API del pannello di controllo."
+      },
+      "secret": {
+        "label": "Segreto API"
+      }
+    },
+    "route53": {
+      "access_key_id": {
+        "label": "ID della chiave di accesso",
+        "help": "La chiave di accesso di un utente IAM autorizzato a route53:ListHostedZones, route53:ListResourceRecordSets e route53:ChangeResourceRecordSets."
+      },
+      "secret_access_key": {
+        "label": "Chiave di accesso segreta"
+      }
+    },
+    "rfc2136": {
+      "server": {
+        "label": "Server",
+        "help": "Il server primario delle zone, con la sua porta."
+      },
+      "key_name": {
+        "label": "Nome della chiave TSIG",
+        "help": "Una chiave TSIG autorizzata ad aggiornare le zone e a trasferirle (AXFR), il modo in cui si leggono i record."
+      },
+      "key_alg": {
+        "label": "Algoritmo TSIG"
+      },
+      "key": {
+        "label": "Segreto TSIG",
+        "help": "Il segreto base64 della chiave."
+      }
+    },
+    "bluecat": {
+      "server_url": {
+        "label": "URL di Address Manager"
+      },
+      "username": {
+        "label": "Nome utente API",
+        "help": "Un utente con accesso API e diritti di modifica sulle zone."
+      },
+      "password": {
+        "label": "Password"
+      },
+      "configuration": {
+        "label": "Configurazione"
+      },
+      "view": {
+        "label": "Vista DNS"
+      }
+    },
+    "directadmin": {
+      "server_url": {
+        "label": "URL di DirectAdmin"
+      },
+      "user": {
+        "label": "Nome utente"
+      },
+      "login_key": {
+        "label": "Login key",
+        "help": "Una login key autorizzata a eseguire CMD_API_DNS_CONTROL e CMD_API_SHOW_DOMAINS."
+      }
+    },
+    "powerdns": {
+      "server_url": {
+        "label": "URL dell’API",
+        "help": "L’URL del web server di PowerDNS Authoritative, con l’API attiva. Preferisci https, tramite un reverse proxy, perché la chiave viaggia con ogni richiesta."
+      },
+      "server_id": {
+        "label": "ID del server"
+      },
+      "api_key": {
+        "label": "Chiave API",
+        "help": "L’api-key della configurazione del server."
+      }
+    },
+    "mailinabox": {
+      "server_url": {
+        "label": "URL del box"
+      },
+      "email": {
+        "label": "Email dell’amministratore",
+        "help": "Un amministratore senza autenticazione a due fattori, perché l’API non accetta codici monouso."
+      },
+      "password": {
+        "label": "Password"
+      }
+    },
+    "cpanel": {
+      "server_url": {
+        "label": "URL di cPanel"
+      },
+      "username": {
+        "label": "Nome utente",
+        "help": "L’account cPanel proprietario dei domini."
+      },
+      "api_token": {
+        "label": "Token API",
+        "help": "Da Security, Manage API Tokens."
+      }
+    },
+    "plesk": {
+      "server_url": {
+        "label": "URL di Plesk"
+      },
+      "api_key": {
+        "label": "Chiave API",
+        "help": "Una chiave segreta creata con plesk bin secret_key --create, o tramite la REST API."
+      }
+    },
+    "ispconfig": {
+      "server_url": {
+        "label": "URL della Remote API"
+      },
+      "username": {
+        "label": "Utente remoto",
+        "help": "Un utente remoto con le funzioni DNS zone functions e DNS txt functions."
+      },
+      "password": {
+        "label": "Password"
+      }
+    }
   },
   "dnsFix": {
     "added": "Aggiunto",
@@ -1828,6 +2490,9 @@
     },
     "label": "Etichetta",
     "lastErrorResume": "{error}. I controlli riprendono quando la connessione funziona.",
+    "linkWarning": {
+      "noRecentReports": "Collegato a mano, ma {days, plural, one {nell’ultimo giorno} other {negli ultimi # giorni}} non sono arrivati report di {domain} da questa sorgente. Controlla che l’indirizzo rua del suo record DMARC inoltri a questa casella."
+    },
     "markRead": "Segna come letti i messaggi elaborati",
     "markReadHelp": "Ogni messaggio che RuaLens ha controllato, con o senza report.",
     "more": "+{count, number} altri",

@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A new OVHcloud connection uses the `ovh-eu` endpoint the form shows, instead of being refused until another endpoint is picked.
 - A DNS provider connection can be removed from its card, through a "More actions" menu as on source cards, besides its edit dialog.
 - The DMARC record suggested for a domain without one, or with one that has no `rua` tag, sends aggregate reports to the address of the organization's first source, with a field to choose another address or none, and the authorization record an address on another domain needs. Applying it through a DNS provider follows the address chosen.
+- The messages of the API are shown in the language of the app: validation errors, such as an SMTP sender that is not an email address, the warning about a domain linked by hand to a source without recent reports, and the labels and help texts of the DNS provider fields. Errors in the API carry `key` and `params` next to the English `message`, and source links carry `warning_code` and `warning_params`.
 
 ## [0.10.0] - 2026-12-12
 

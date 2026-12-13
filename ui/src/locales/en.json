@@ -157,6 +157,119 @@
     "type": "Type",
     "whatHappened": "What happened"
   },
+  "apiError": {
+    "account_no_email": "Your account has no email address.",
+    "already_admin": "This user is already an instance administrator.",
+    "brand_color_invalid": "The brand colour must be a colour such as #1d4ed8.",
+    "chat_url_invalid": "The URL must be an incoming webhook URL of {service}.",
+    "client_secret_required": "The client secret is required with a client ID.",
+    "delete_processed_combined": "Deleting processed messages cannot be combined with marking them as read, moving them or deleting other messages.",
+    "dns_field_required": "{field} is required.",
+    "dns_field_too_long": "{field} is too long.",
+    "dns_value_akamai_host": "{field} must be the host of an API client, ending in .akamaiapis.net.",
+    "dns_value_https_url": "{field} must be an https URL.",
+    "dns_value_ip": "{field} must be an IP address.",
+    "dns_value_name": "{field} may only contain letters, digits, dots, dashes and underscores.",
+    "dns_value_ocid": "{field} must be an OCID such as ocid1.user.oc1..aaaa.",
+    "dns_value_pem": "{field} must be a PEM key, starting with -----BEGIN.",
+    "dns_value_transip_key": "{field} must start with -----BEGIN PRIVATE KEY-----.",
+    "dns_value_uuid": "{field} must be an ID such as 00000000-0000-0000-0000-000000000000.",
+    "domain_exists": "This domain has already been added.",
+    "domain_invalid": "This is not a valid domain name.",
+    "domains_count": "Enter between 1 and {max} domains.",
+    "email_disabled": "Email is not configured on this instance.",
+    "email_invalid": "This is not a valid email address.",
+    "email_required": "Enter an email address.",
+    "email_unverified": "Verify your email address first.",
+    "expiry_past": "The expiry date must be in the future.",
+    "fix_not_suggested": "The DNS check no longer suggests this change: check the domain again.",
+    "folder_empty_segment": "The folder {folder} has an empty segment.",
+    "forbidden": "You do not have permission to do this.",
+    "gone": "The original report was deleted by the data retention settings.",
+    "group_length": "The group must have between 1 and 256 characters.",
+    "group_mapped": "This group is already mapped.",
+    "host_required": "Enter the server host.",
+    "invitation_resend_wait": "The invitation email can be resent once every {minutes, plural, one {minute} other {# minutes}}.",
+    "ip_range_invalid": "Enter an IP address or a CIDR range.",
+    "last_admin": "The instance needs an administrator: add another one first, or set RUALENS_ADMIN_EMAIL.",
+    "last_owner": "An organization must keep at least one owner.",
+    "locked": "These settings are set by environment variables; change them there.",
+    "logo_doctype": "The logo must not contain a DOCTYPE.",
+    "logo_empty": "The logo is empty.",
+    "logo_invalid_image": "The logo is not a valid {format} image.",
+    "logo_invalid_svg": "The logo is not a valid SVG document.",
+    "logo_not_svg": "The logo is not an SVG document.",
+    "logo_too_large": "The logo must be at most {kb} KB.",
+    "logo_type": "The logo must be a PNG, JPEG or SVG image.",
+    "mailbox_invalid": "The mailbox must be an email address.",
+    "manual_domains_too_many": "Too many domains are linked by hand.",
+    "max_upload_range": "The largest upload must be between 1 and {max} MB.",
+    "membership_managed": "This membership comes from an identity provider group; change the group or its mapping instead.",
+    "move_to_same_folder": "The folder to move messages to must differ from the folder read.",
+    "move_to_same_label": "The label to move messages to must differ from the label read.",
+    "name_length": "The name must have between 1 and 100 characters.",
+    "name_required": "Enter a name.",
+    "no_dns_connection": "No connected DNS provider serves the zone of {name}.",
+    "no_next_step": "The rollout has no record to publish.",
+    "not_found": "Not found.",
+    "not_ready": "The next step is not safe yet: resolve what blocks it, or apply it anyway.",
+    "note_too_long": "The note must have at most 500 characters.",
+    "oauth_denied": "Access was not granted.",
+    "oauth_expired": "The authorization request expired; start again.",
+    "oauth_failed": "The authorization could not be completed: {error}",
+    "oauth_other_browser": "The authorization was started in another browser; start again.",
+    "oauth_provider_error": "The provider returned an error: {error}",
+    "org_creation_disabled": "Creating organizations is disabled.",
+    "password_required": "Enter the password.",
+    "poll_interval_range": "The check interval must be between 1 minute and 24 hours.",
+    "port_range": "The port must be between 1 and 65535.",
+    "ptr_domain_invalid": "Enter a domain such as mail.example.com.",
+    "range_reversed": "The start date must not be after the end date.",
+    "range_too_long": "The period must not exceed three years.",
+    "rate_limited": "Too many requests: try again in {seconds, plural, one {# second} other {# seconds}}.",
+    "recipient_invalid": "{recipient} is not a valid recipient.",
+    "recipients_required": "Enter at least one recipient.",
+    "recipients_too_many": "At most {max} recipients are allowed.",
+    "retention_days_null_range": "{field} must be between {min} and {max} days, or kept forever.",
+    "retention_days_range": "{field} must be between {min} and {max} days, or 0 to keep forever.",
+    "rua_invalid": "The report address must be an email address.",
+    "rua_required": "Publishing needs a report address.",
+    "security_emails_locked": "{name} decides who receives the security update emails.",
+    "selector_exists": "This selector has already been added.",
+    "selector_invalid": "This is not a valid selector.",
+    "sender_approved": "This sender is already approved.",
+    "signing_secret_length": "The signing secret must have between {min} and {max} characters.",
+    "smtp_from_invalid": "The sender must be an email address, optionally with a name, such as dmarc@example.com.",
+    "smtp_port_range": "The port must be between 1 and 65535.",
+    "source_deleted": "The source was deleted.",
+    "step_changed": "The rollout now suggests another record: check the domain again.",
+    "tenant_required": "Enter the tenant: a tenant ID or domain, or common, organizations or consumers.",
+    "token_forbidden": "API tokens cannot use this endpoint; sign in instead.",
+    "upload_no_files": "No files were uploaded.",
+    "upload_too_large": "The upload exceeds {mb} MB.",
+    "upload_too_many_files": "Upload at most {max} files at once.",
+    "url_credentials": "The URL must not include credentials.",
+    "url_fragment": "The URL must not include a fragment.",
+    "url_invalid": "This is not a valid URL.",
+    "url_no_host": "The URL must include a host.",
+    "url_required": "Enter the URL.",
+    "url_scheme": "The URL must use http or https.",
+    "url_too_long": "The URL is too long.",
+    "user_not_found": "No user with this verified email address has signed in yet.",
+    "username_required": "Enter the username.",
+    "webhook_url_required": "Enter the URL of the incoming webhook.",
+    "zone_invalid": "{zone} is not a valid zone.",
+    "zones_empty": "Enter at least one zone.",
+    "zones_required": "{provider} cannot list its zones: enter them.",
+    "zones_too_many": "Too many zones."
+  },
+  "apiField": {
+    "aggregate_days": "Aggregate reports",
+    "forensic_days": "Failure reports",
+    "raw_days": "Original reports",
+    "stats_days": "Daily statistics",
+    "audit_days": "Audit log"
+  },
   "attention": {
     "andMore": "{names} and {count, plural, other {# more}}",
     "spfNote": "Low SPF alignment is expected here",
@@ -528,6 +641,555 @@
     "testMode": "test mode",
     "unknownType": "Unknown type",
     "warningCount": "{count, plural, one {# warning} other {# warnings}}"
+  },
+  "dnsField": {
+    "akamai": {
+      "host": {
+        "label": "Host",
+        "help": "The host of an API client with READ-WRITE access to the Edge DNS API (DNS—Zone Record Management)."
+      },
+      "client_token": {
+        "label": "Client token"
+      },
+      "access_token": {
+        "label": "Access token"
+      },
+      "client_secret": {
+        "label": "Client secret"
+      }
+    },
+    "azure": {
+      "tenant_id": {
+        "label": "Tenant ID",
+        "help": "The Directory (tenant) ID of the app registration."
+      },
+      "client_id": {
+        "label": "Client ID",
+        "help": "The Application (client) ID of the app registration."
+      },
+      "client_secret": {
+        "label": "Client secret",
+        "help": "A client secret of the app registration."
+      },
+      "subscription_id": {
+        "label": "Subscription ID"
+      },
+      "resource_group": {
+        "label": "Resource group",
+        "help": "The resource group of the zones; leave empty to use every zone of the subscription. Give the app the DNS Zone Contributor role on it, or on the subscription."
+      }
+    },
+    "oraclecloud": {
+      "tenancy_ocid": {
+        "label": "Tenancy OCID"
+      },
+      "user_ocid": {
+        "label": "User OCID",
+        "help": "A user in a group whose policy allows \"manage dns\" in the compartment of the zones."
+      },
+      "fingerprint": {
+        "label": "Key fingerprint",
+        "help": "The fingerprint of the API key added to the user."
+      },
+      "private_key": {
+        "label": "Private key",
+        "help": "The PEM private key of the API key."
+      },
+      "private_key_passphrase": {
+        "label": "Private key passphrase"
+      },
+      "region": {
+        "label": "Region"
+      },
+      "compartment_ocid": {
+        "label": "Compartment OCID",
+        "help": "The compartment of the zones; the tenancy when left empty."
+      }
+    },
+    "alidns": {
+      "access_key_id": {
+        "label": "AccessKey ID",
+        "help": "The AccessKey of a RAM user with the AliyunDNSFullAccess policy."
+      },
+      "access_key_secret": {
+        "label": "AccessKey secret"
+      },
+      "region": {
+        "label": "Region"
+      }
+    },
+    "tencentcloud": {
+      "secret_id": {
+        "label": "SecretId",
+        "help": "An API key of a CAM user with the QcloudDNSPodFullAccess policy."
+      },
+      "secret_key": {
+        "label": "SecretKey"
+      }
+    },
+    "huaweicloud": {
+      "access_key_id": {
+        "label": "Access key ID",
+        "help": "The access key of an IAM user with the DNS FullAccess policy."
+      },
+      "secret_access_key": {
+        "label": "Secret access key"
+      },
+      "region": {
+        "label": "Region"
+      }
+    },
+    "cloudflare": {
+      "api_token": {
+        "label": "API token",
+        "help": "An API token with the Zone:Read and DNS:Edit permissions, for all zones or the zones of your domains."
+      }
+    },
+    "constellix": {
+      "api_key": {
+        "label": "API key",
+        "help": "From Edit My Info in the Constellix portal."
+      },
+      "secret_key": {
+        "label": "Secret key"
+      }
+    },
+    "designate": {
+      "auth_url": {
+        "label": "Identity (Keystone) URL",
+        "help": "The Identity API v3 endpoint of the cloud, as in its clouds.yaml or openrc file."
+      },
+      "application_credential_id": {
+        "label": "Application credential ID",
+        "help": "An application credential of the project that holds the zones, with a role allowed to change records."
+      },
+      "application_credential_secret": {
+        "label": "Application credential secret"
+      },
+      "region": {
+        "label": "Region",
+        "help": "The region of the DNS service, when the cloud has more than one."
+      }
+    },
+    "exoscale": {
+      "api_key": {
+        "label": "API key",
+        "help": "An API key whose role allows the DNS operations (list-dns-domains, list-dns-domain-records, create-dns-domain-record, delete-dns-domain-record)."
+      },
+      "api_secret": {
+        "label": "API secret"
+      }
+    },
+    "linode": {
+      "api_token": {
+        "label": "Personal access token",
+        "help": "A personal access token with Read/Write access to Domains."
+      }
+    },
+    "vultr": {
+      "api_key": {
+        "label": "API key",
+        "help": "The personal access API key; allow the IP address of this server in its access control."
+      }
+    },
+    "netlify": {
+      "api_token": {
+        "label": "Personal access token",
+        "help": "A personal access token of a member of the team that owns the DNS zones."
+      }
+    },
+    "google": {
+      "service_account_key": {
+        "label": "Service account key",
+        "help": "The JSON key of a service account with the DNS Administrator role, or a custom role with dns.managedZones.list, dns.resourceRecordSets.* and dns.changes.create."
+      },
+      "project": {
+        "label": "Project ID",
+        "help": "The project of the zones, when it is not the project of the service account."
+      }
+    },
+    "ovh": {
+      "endpoint": {
+        "label": "Endpoint"
+      },
+      "application_key": {
+        "label": "Application key",
+        "help": "From an application created at the endpoint's createToken page, with GET, POST and DELETE on /domain/zone/* (or the zones of your domains)."
+      },
+      "application_secret": {
+        "label": "Application secret"
+      },
+      "consumer_key": {
+        "label": "Consumer key"
+      }
+    },
+    "digitalocean": {
+      "api_token": {
+        "label": "API token",
+        "help": "A personal access token with the domain:read, domain:create, domain:update and domain:delete scopes."
+      }
+    },
+    "scaleway": {
+      "secret_key": {
+        "label": "Secret key",
+        "help": "The secret key of an API key whose policy has the DomainsDNSFullAccess permission set."
+      },
+      "organization_id": {
+        "label": "Organization ID"
+      }
+    },
+    "ionos": {
+      "api_key": {
+        "label": "API key",
+        "help": "A key of the IONOS DNS API, in the form prefix.secret, from the IONOS developer portal."
+      }
+    },
+    "infomaniak": {
+      "api_token": {
+        "label": "API token",
+        "help": "A token of the Infomaniak API with the domain:read and dns:write scopes."
+      }
+    },
+    "netcup": {
+      "customer_number": {
+        "label": "Customer number"
+      },
+      "api_key": {
+        "label": "API key",
+        "help": "From the API section of the Customer Control Panel."
+      },
+      "api_password": {
+        "label": "API password"
+      }
+    },
+    "transip": {
+      "login": {
+        "label": "Login name"
+      },
+      "private_key": {
+        "label": "Private key",
+        "help": "The private key of a key pair created in the control panel's API settings."
+      }
+    },
+    "vercel": {
+      "api_token": {
+        "label": "Access token",
+        "help": "An access token of the account that owns the domains."
+      }
+    },
+    "hetzner": {
+      "api_token": {
+        "label": "API token",
+        "help": "A Read & Write API token of the Hetzner Console project that holds the zones. Zones still on the old DNS Console must be moved to the project first."
+      }
+    },
+    "dreamhost": {
+      "api_key": {
+        "label": "API key",
+        "help": "An API key with the dns-list_records, dns-add_record and dns-remove_record functions."
+      }
+    },
+    "leaseweb": {
+      "api_key": {
+        "label": "API key",
+        "help": "An API key from the Customer Portal, under API Keys."
+      }
+    },
+    "hostinger": {
+      "api_token": {
+        "label": "API token",
+        "help": "An API token from the API page of hPanel's account settings."
+      }
+    },
+    "cloudns": {
+      "auth_id": {
+        "label": "Auth ID",
+        "help": "The ID of an API user; or leave empty and give a sub-user's ID below."
+      },
+      "sub_auth_id": {
+        "label": "Sub-user auth ID",
+        "help": "The ID of an API sub-user limited to the zones of your domains."
+      },
+      "auth_password": {
+        "label": "Password"
+      }
+    },
+    "bunny": {
+      "access_key": {
+        "label": "API key",
+        "help": "The API key of the account, under Account settings."
+      }
+    },
+    "gcore": {
+      "api_key": {
+        "label": "API token",
+        "help": "A permanent API token of a user with the Engineers role or above."
+      }
+    },
+    "easydns": {
+      "api_token": {
+        "label": "API token",
+        "help": "From the REST API section of the account."
+      },
+      "api_key": {
+        "label": "API key"
+      }
+    },
+    "luadns": {
+      "email": {
+        "label": "Account email"
+      },
+      "api_key": {
+        "label": "API key",
+        "help": "An API key from the account settings."
+      }
+    },
+    "dnsimple": {
+      "api_access_token": {
+        "label": "Account access token",
+        "help": "An account access token, not a user token."
+      },
+      "account_id": {
+        "label": "Account ID",
+        "help": "Found from the token when left empty."
+      }
+    },
+    "desec": {
+      "token": {
+        "label": "Token",
+        "help": "A token with the permission to manage the domains, optionally limited by a token policy."
+      }
+    },
+    "dnsmadeeasy": {
+      "api_key": {
+        "label": "API key"
+      },
+      "secret_key": {
+        "label": "Secret key"
+      }
+    },
+    "ns1": {
+      "api_key": {
+        "label": "API key",
+        "help": "An API key with the View zones and Manage zones permissions, optionally limited to the zones of your domains."
+      }
+    },
+    "gandi": {
+      "token": {
+        "label": "Personal access token",
+        "help": "A personal access token with the Manage domain name technical configurations permission."
+      }
+    },
+    "namedotcom": {
+      "user": {
+        "label": "Username"
+      },
+      "token": {
+        "label": "API token",
+        "help": "A production API token of the account."
+      }
+    },
+    "namesilo": {
+      "api_key": {
+        "label": "API key",
+        "help": "From the API Manager of the account."
+      }
+    },
+    "inwx": {
+      "username": {
+        "label": "Username",
+        "help": "Preferably a sub-account limited to the DNS of your domains."
+      },
+      "password": {
+        "label": "Password"
+      },
+      "shared_secret": {
+        "label": "Two-factor shared secret",
+        "help": "The secret of the account's two-factor authentication, when it is on."
+      }
+    },
+    "spaceship": {
+      "api_key": {
+        "label": "API key",
+        "help": "An API key with the DNS records read and write permissions."
+      },
+      "api_secret": {
+        "label": "API secret"
+      }
+    },
+    "loopia": {
+      "username": {
+        "label": "API username",
+        "help": "An API user with getZoneRecords, addZoneRecord and removeZoneRecord."
+      },
+      "password": {
+        "label": "API password"
+      }
+    },
+    "mythicbeasts": {
+      "key_id": {
+        "label": "API key ID",
+        "help": "An API key with DNS API access to your zones."
+      },
+      "secret": {
+        "label": "API key secret"
+      }
+    },
+    "godaddy": {
+      "api_key": {
+        "label": "API key",
+        "help": "A production API key. GoDaddy opens its DNS API only to accounts with at least 10 domains or a Discount Domain Club plan."
+      },
+      "api_secret": {
+        "label": "API secret"
+      }
+    },
+    "namecheap": {
+      "user": {
+        "label": "Username",
+        "help": "Namecheap opens its API to accounts that meet its requirements, and only from allowlisted IP addresses."
+      },
+      "api_key": {
+        "label": "API key"
+      },
+      "client_ip": {
+        "label": "Public IP address of this server",
+        "help": "Add it to the API allowlist in the account's profile."
+      }
+    },
+    "porkbun": {
+      "api_key": {
+        "label": "API key",
+        "help": "An API key; turn on API Access for each domain in the domain management page."
+      },
+      "secret_api_key": {
+        "label": "Secret API key"
+      }
+    },
+    "domeneshop": {
+      "token": {
+        "label": "API token",
+        "help": "From the API page of the control panel."
+      },
+      "secret": {
+        "label": "API secret"
+      }
+    },
+    "route53": {
+      "access_key_id": {
+        "label": "Access key ID",
+        "help": "The access key of an IAM user allowed route53:ListHostedZones, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets."
+      },
+      "secret_access_key": {
+        "label": "Secret access key"
+      }
+    },
+    "rfc2136": {
+      "server": {
+        "label": "Server",
+        "help": "The primary server of the zones, with its port."
+      },
+      "key_name": {
+        "label": "TSIG key name",
+        "help": "A TSIG key allowed to update the zones and to transfer them (AXFR), which is how records are read."
+      },
+      "key_alg": {
+        "label": "TSIG algorithm"
+      },
+      "key": {
+        "label": "TSIG secret",
+        "help": "The base64 secret of the key."
+      }
+    },
+    "bluecat": {
+      "server_url": {
+        "label": "Address Manager URL"
+      },
+      "username": {
+        "label": "API username",
+        "help": "A user with API access and change rights on the zones."
+      },
+      "password": {
+        "label": "Password"
+      },
+      "configuration": {
+        "label": "Configuration"
+      },
+      "view": {
+        "label": "DNS view"
+      }
+    },
+    "directadmin": {
+      "server_url": {
+        "label": "DirectAdmin URL"
+      },
+      "user": {
+        "label": "Username"
+      },
+      "login_key": {
+        "label": "Login key",
+        "help": "A login key allowed to run CMD_API_DNS_CONTROL and CMD_API_SHOW_DOMAINS."
+      }
+    },
+    "powerdns": {
+      "server_url": {
+        "label": "API URL",
+        "help": "The URL of the PowerDNS Authoritative web server, with the API turned on. Prefer https, through a reverse proxy, as the key travels with each request."
+      },
+      "server_id": {
+        "label": "Server ID"
+      },
+      "api_key": {
+        "label": "API key",
+        "help": "The api-key of the server's configuration."
+      }
+    },
+    "mailinabox": {
+      "server_url": {
+        "label": "Box URL"
+      },
+      "email": {
+        "label": "Administrator email",
+        "help": "An administrator without two-factor authentication, as the API accepts no one-time code."
+      },
+      "password": {
+        "label": "Password"
+      }
+    },
+    "cpanel": {
+      "server_url": {
+        "label": "cPanel URL"
+      },
+      "username": {
+        "label": "Username",
+        "help": "The cPanel account that owns the domains."
+      },
+      "api_token": {
+        "label": "API token",
+        "help": "From Security, Manage API Tokens."
+      }
+    },
+    "plesk": {
+      "server_url": {
+        "label": "Plesk URL"
+      },
+      "api_key": {
+        "label": "API key",
+        "help": "A secret key made with plesk bin secret_key --create, or through the REST API."
+      }
+    },
+    "ispconfig": {
+      "server_url": {
+        "label": "Remote API URL"
+      },
+      "username": {
+        "label": "Remote user",
+        "help": "A remote user with the DNS zone functions and DNS txt functions."
+      },
+      "password": {
+        "label": "Password"
+      }
+    }
   },
   "dnsFix": {
     "added": "Added",
@@ -1828,6 +2490,9 @@
     },
     "label": "Label",
     "lastErrorResume": "{error}. Checks resume once the connection works.",
+    "linkWarning": {
+      "noRecentReports": "Linked by hand, but no reports of {domain} arrived from this source in the last {days, plural, one {day} other {# days}}. Check that the rua address of its DMARC record forwards to this mailbox."
+    },
     "markRead": "Mark processed messages as read",
     "markReadHelp": "Every message RuaLens has checked, with or without a report.",
     "more": "+{count, number} more",
