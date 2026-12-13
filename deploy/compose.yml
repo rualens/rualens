@@ -298,7 +298,10 @@ networks:
   default:
   # Zitadel refuses to call private addresses, so it reaches the API (as
   # rualens-api) over a network in a range reserved for documentation
-  # (RFC 5737), which is never routed and not on its deny list.
+  # (RFC 5737), which is never routed and not on its deny list. RuaLens
+  # refuses that range, like every special-use one, for the requests users
+  # control (webhooks, DNS providers, MTA-STS), so they cannot reach the
+  # containers on this network.
   actions:
     ipam:
       config:
