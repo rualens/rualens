@@ -23,6 +23,8 @@ var texts = map[string]string{
 	"dmarc_np_suggested": "Mail from subdomains that do not exist gets the policy {policy}. They send no legitimate mail: " +
 		"np=reject asks receivers to reject it now, whatever the other policies (receivers that do not know np yet ignore it).",
 	"report_destination_unchecked": "Could not check whether {host} accepts reports for this domain: {error}",
+	"report_destination_suggested": "Reports sent to {host} are delivered only if it accepts reports for this domain: " +
+		"{host} must publish a TXT record at {name} with the value \"v=DMARC1\".",
 	"report_destination_refused": "Reports sent to {host} are not delivered: it does not accept reports for this domain. " +
 		"{host} must publish a TXT record at {name} with the value \"v=DMARC1\".",
 

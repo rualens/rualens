@@ -339,3 +339,84 @@ func TestCheckParkedDomain(t *testing.T) {
 		t.Errorf("busy domain: no np suggestion in %v", got)
 	}
 }
+
+func TestSuggestedReportAddress(t *testing.T) {
+	pool := testDB(t)
+	orgID, users := testOrg(t, pool)
+	ctx := context.Background()
+	published := staticResolver{"_dmarc.norua.example": {"v=DMARC1; p=none; fo=1"}}
+	h := testServer(t, pool, &config.Config{}, func(s *Server) { s.resolver = published })
+	base := "/api/v1/orgs/" + orgID.String()
+	mem := withTestDNS(t, "norua.example", "missing.example")
+	mem.Set("norua.example", "_dmarc", "v=DMARC1; p=none; fo=1")
+	if code, out := do(t, h, users["admin"], http.MethodPost, base+"/dns-connections",
+		`{"kind":"memtest","secret":{"token":"good"}}`); code != http.StatusCreated {
+		t.Fatalf("connect: %d %v", code, out)
+	}
+	// Mail passing DMARC: the domains are not parked.
+	ids := map[string]uuid.UUID{}
+	for _, d := range []string{"norua.example", "missing.example"} {
+		ids[d] = addDomain(t, pool, orgID, d)
+		if _, err := pool.Exec(ctx, `INSERT INTO daily_stats (org_id, domain_id, day, source_ip, disposition, dkim_aligned, spf_aligned, messages)
+			VALUES ($1, $2, current_date - 1, '192.0.2.1', 'none', true, true, 5)`, orgID, ids[d]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dmarc := func(domain string) map[string]map[string]any {
+		code, out := do(t, h, users["viewer"], http.MethodGet, base+"/domains/"+ids[domain].String()+"/dns", "")
+		if code != http.StatusOK {
+			t.Fatalf("check: %d %v", code, out)
+		}
+		found := map[string]map[string]any{}
+		for _, f := range out["dmarc"].(map[string]any)["findings"].([]any) {
+			f := f.(map[string]any)
+			found[f["code"].(string)] = f
+		}
+		return found
+	}
+	apply := func(domain, body string) (int, map[string]any) {
+		return do(t, h, users["admin"], http.MethodPost, base+"/domains/"+ids[domain].String()+"/dns/apply", body)
+	}
+
+	// Without sources, the record without rua has no fix.
+	if f := dmarc("norua.example")["dmarc_rua_missing"]; f["fix"] != nil || f["fix_old"] != "v=DMARC1; p=none; fo=1" {
+		t.Errorf("dmarc_rua_missing without sources = %v", f)
+	}
+	if f := dmarc("missing.example")["dmarc_missing"]; f["fix"] != "v=DMARC1; p=none" {
+		t.Errorf("dmarc_missing without sources = %v", f)
+	}
+
+	if _, err := pool.Exec(ctx, `INSERT INTO sources (org_id, name, kind, config, last_status, mailbox_address)
+		VALUES ($1, 'B', 'imap', '{}', 'ok', 'Dmarc@Reports.example'), ($1, 'A', 'imap', '{}', 'ok', '')`, orgID); err != nil {
+		t.Fatal(err)
+	}
+	found := dmarc("norua.example")
+	if f := found["dmarc_rua_missing"]; f["fix"] != "v=DMARC1; p=none; rua=mailto:dmarc@reports.example; fo=1" {
+		t.Errorf("dmarc_rua_missing = %v", f)
+	}
+	if f := found["report_destination_suggested"]; f["fix_name"] != "norua.example._report._dmarc.reports.example" {
+		t.Errorf("report_destination_suggested = %v", f)
+	}
+	if f := dmarc("missing.example")["dmarc_missing"]; f["fix"] != "v=DMARC1; p=none; rua=mailto:dmarc@reports.example" {
+		t.Errorf("dmarc_missing = %v", f)
+	}
+
+	// Another address chosen in the UI is applied when the request names it.
+	custom := `"name":"_dmarc.norua.example","old":"v=DMARC1; p=none; fo=1","new":"v=DMARC1; p=none; rua=mailto:d@norua.example; fo=1"`
+	if code, out := apply("norua.example", "{"+custom+"}"); code != http.StatusConflict || errCode(out) != "fix_not_suggested" {
+		t.Errorf("apply another address without rua: %d %v", code, out)
+	}
+	if code, out := apply("norua.example", `{`+custom+`,"rua":"not an address"}`); code != http.StatusBadRequest {
+		t.Errorf("apply with an invalid rua: %d %v", code, out)
+	}
+	if code, out := apply("norua.example", `{`+custom+`,"rua":"mailto:D@norua.example"}`); code != http.StatusOK {
+		t.Errorf("apply another address: %d %v", code, out)
+	}
+	// Left empty, the minimal record is applied.
+	if code, out := apply("missing.example", `{"name":"_dmarc.missing.example","new":"v=DMARC1; p=none","rua":""}`); code != http.StatusOK {
+		t.Errorf("apply without an address: %d %v", code, out)
+	}
+	if code, out := apply("missing.example", `{"name":"_dmarc.missing.example","new":"v=DMARC1; p=none"}`); code != http.StatusConflict {
+		t.Errorf("apply the minimal record while sources have an address: %d %v", code, out)
+	}
+}

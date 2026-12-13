@@ -192,7 +192,7 @@ func (s *Server) checkDomainDNS(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	id, _ := pathUUID(r, "domainID")
-	res, err := s.checkDomain(r.Context(), id, name)
+	res, err := s.checkDomain(r.Context(), id, name, nil)
 	if err != nil {
 		return err
 	}
@@ -200,7 +200,9 @@ func (s *Server) checkDomainDNS(w http.ResponseWriter, r *http.Request) error {
 }
 
 // checkDomain runs every DNS check of a domain, with the fixes they suggest.
-func (s *Server) checkDomain(ctx context.Context, id uuid.UUID, name string) (dnscheck.Result, error) {
+// The DMARC fixes add rua, the report address, or with rua nil the address
+// of the organization's first source that has one.
+func (s *Server) checkDomain(ctx context.Context, id uuid.UUID, name string, rua *string) (dnscheck.Result, error) {
 	sels, err := alerts.DKIMSelectors(ctx, s.db, id)
 	if err != nil {
 		return dnscheck.Result{}, err
@@ -233,7 +235,28 @@ func (s *Server) checkDomain(ctx context.Context, id uuid.UUID, name string) (dn
 	res.DKIM, res.MTASTS, res.BIMI = dkim, &sts, &bimi
 	dnscheck.CheckParked(ctx, s.resolver, &res, sending)
 	dnscheck.SuggestTLSRPT(&res)
+	if rua == nil {
+		addr, err := s.sourceAddress(ctx)
+		if err != nil {
+			return dnscheck.Result{}, err
+		}
+		rua = &addr
+	}
+	dnscheck.SuggestRUA(&res, *rua)
 	return res, nil
+}
+
+// sourceAddress returns the mailbox address of the organization's first
+// source, by name, that has one, where its DMARC reports should be sent; empty
+// without one.
+func (s *Server) sourceAddress(ctx context.Context) (string, error) {
+	var addr string
+	err := s.db.QueryRow(ctx, `SELECT mailbox_address FROM sources
+		WHERE org_id = $1 AND mailbox_address <> '' ORDER BY name LIMIT 1`, orgFrom(ctx).ID).Scan(&addr)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return strings.ToLower(addr), err
 }
 
 // dkimRotation adds to the checked DKIM keys of a domain what reports and

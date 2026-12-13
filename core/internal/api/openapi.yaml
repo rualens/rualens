@@ -1444,6 +1444,14 @@ paths:
                 name: {type: string, description: The fix_name of the finding.}
                 old: {type: string, description: The fix_old of the finding; empty or absent to add a record.}
                 new: {type: string, description: The fix of the finding.}
+                rua:
+                  type: string
+                  description: |
+                    The report address the DMARC fixes add (`dmarc_missing`,
+                    `dmarc_rua_missing`, `report_destination_suggested`),
+                    when the user chose another one than the address of the
+                    organization's first source; empty for none. The check
+                    that must still suggest the fix uses it.
       responses:
         '200':
           description: The change made, and where.
@@ -3482,7 +3490,13 @@ components:
       properties:
         severity: {type: string, enum: [error, warning, info]}
         code: {type: string, description: Identifies the text, with params to fill it, for translations.}
-        params: {$ref: '#/components/schemas/StringMap'}
+        params:
+          $ref: '#/components/schemas/StringMap'
+          description: |
+            Fill the text of the code. `dmarc_missing` and
+            `dmarc_rua_missing` also carry `org_domain`, the domain's
+            organizational domain: a report address outside it needs the
+            authorization record of RFC 7489 §7.1.
         message: {type: string}
         term: {type: string, description: The include or redirect of the SPF record the finding comes from.}
         fix: {type: string, description: The corrected record, when the fix is mechanical.}

@@ -99,9 +99,9 @@ func (s *Server) addDomainsBulk(w http.ResponseWriter, r *http.Request) error {
 	}
 	var rua string
 	if in.RUA != "" {
-		addr := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(in.RUA)), "mailto:")
-		if a, err := mail.ParseAddress(addr); err != nil || a.Address != addr || !domainRe.MatchString(addr[strings.LastIndex(addr, "@")+1:]) {
-			return badRequest("rua must be an email address")
+		addr, err := reportAddress(in.RUA)
+		if err != nil {
+			return err
 		}
 		rua = "mailto:" + addr
 	} else if in.Publish {
@@ -207,6 +207,16 @@ func (s *Server) addDomainsBulk(w http.ResponseWriter, r *http.Request) error {
 		status = http.StatusCreated
 	}
 	return writeJSON(w, status, map[string]any{"summary": sum, "results": results})
+}
+
+// reportAddress returns the address of a rua destination, given as an email
+// address or a mailto: URI, in lower case.
+func reportAddress(s string) (string, error) {
+	addr := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(s)), "mailto:")
+	if a, err := mail.ParseAddress(addr); err != nil || a.Address != addr || !domainRe.MatchString(addr[strings.LastIndex(addr, "@")+1:]) {
+		return "", badRequest("rua must be an email address")
+	}
+	return addr, nil
 }
 
 // bulkPublisher publishes the records of a bulk request, opening each

@@ -435,9 +435,22 @@ func suggestedFixes(res dnscheck.Result) []dnsFixInput {
 // connection serving the record's zone. The fix must still be suggested by
 // a new check, and the record it replaces still published at the provider.
 func (s *Server) applyDNSFix(w http.ResponseWriter, r *http.Request) error {
-	var in dnsFixInput
-	if err := readJSON(r, &in); err != nil {
+	var req struct {
+		dnsFixInput
+		// RUA is the report address the DMARC fixes add, when the user
+		// chose one; empty for none, absent for the sources' address.
+		RUA *string `json:"rua"`
+	}
+	if err := readJSON(r, &req); err != nil {
 		return err
+	}
+	in := req.dnsFixInput
+	if req.RUA != nil && *req.RUA != "" {
+		addr, err := reportAddress(*req.RUA)
+		if err != nil {
+			return err
+		}
+		req.RUA = &addr
 	}
 	in.Name = dnsprovider.NormalizeZone(in.Name)
 	if in.Name == "" || in.New == "" {
@@ -450,7 +463,7 @@ func (s *Server) applyDNSFix(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	orgID := orgFrom(ctx).ID
 	id, _ := pathUUID(r, "domainID")
-	res, err := s.checkDomain(ctx, id, name)
+	res, err := s.checkDomain(ctx, id, name, req.RUA)
 	if err != nil {
 		return err
 	}

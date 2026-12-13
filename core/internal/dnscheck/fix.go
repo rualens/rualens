@@ -171,6 +171,63 @@ func AddRUA(record, uri string) string {
 	return strings.Join(out, "; ")
 }
 
+// SuggestRUA completes the DMARC fixes of a result with addr, the address
+// where the organization's sources read reports, so that publishing them
+// sends aggregate reports to RuaLens: the record suggested for a missing
+// DMARC record gets a rua tag with addr, and a record without rua gets a fix
+// that adds it. When addr is outside the domain's organizational domain, the
+// report_destination_suggested finding suggests the authorization record
+// addr's domain must publish. With no addr, the missing record keeps the
+// minimal fix and the record without rua gets none.
+//
+// Both findings get the org_domain param, so that clients letting users
+// choose another address can tell whether it needs that authorization.
+func SuggestRUA(res *Result, addr string) {
+	if len(res.DMARC.Records) > 1 {
+		return
+	}
+	// A parked domain gets a record of its own instead.
+	if slices.ContainsFunc(res.DMARC.Findings, func(f Finding) bool { return f.Code == "parked_dmarc" }) {
+		return
+	}
+	uri := ""
+	if addr != "" {
+		uri = "mailto:" + addr
+	}
+	org := organizationalDomain(strings.ToLower(res.Domain))
+	fixed := false
+	for i := range res.DMARC.Findings {
+		f := &res.DMARC.Findings[i]
+		switch {
+		case f.Code == "dmarc_missing" && f.FixName != "":
+			if uri != "" {
+				f.Fix = AddRUA(f.Fix, uri)
+			}
+		case f.Code == "dmarc_rua_missing" && len(res.DMARC.Records) == 1:
+			f.FixName, f.FixOld = "_dmarc."+res.Domain, res.DMARC.Records[0]
+			if uri != "" {
+				f.Fix = AddRUA(f.FixOld, uri)
+			}
+		default:
+			continue
+		}
+		if f.Params == nil {
+			f.Params = map[string]string{}
+		}
+		f.Params["org_domain"] = org
+		fixed = fixed || f.Fix != ""
+	}
+	if !fixed || uri == "" {
+		return
+	}
+	if host := addr[strings.LastIndex(addr, "@")+1:]; ExternalDestination(res.Domain, host) {
+		name := DestinationRecord(res.Domain, host)
+		f := finding(SeverityInfo, "report_destination_suggested", "host", host, "name", name)
+		f.Fix, f.FixName = "v=DMARC1", name
+		res.DMARC.Findings = append(res.DMARC.Findings, f)
+	}
+}
+
 // ExternalDestination reports whether reports of domain sent to host need
 // the authorization record of RFC 7489 §7.1: host is outside the domain's
 // organizational domain.
