@@ -1,7 +1,10 @@
 # Weekly update pull requests. Minor and patch updates are grouped into one
 # pull request per ecosystem; major updates come one by one. The images of
 # deploy/compose.yml are left out: Zitadel and PostgreSQL upgrades need
-# migrations and release notes, so they are updated by hand.
+# migrations and release notes, so they are updated by hand. Node.js stays
+# on the LTS release named in CLAUDE.md, so its major updates, and those of
+# @types/node, which follows the runtime, are left out too: moving to a new
+# LTS release is done by hand, in the images, CI and docs together.
 version: 2
 updates:
   - package-ecosystem: gomod
@@ -26,6 +29,9 @@ updates:
       default-days: 7
     commit-message:
       prefix: chore(ui)
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
     groups:
       ui:
         update-types: [minor, patch]
@@ -53,6 +59,9 @@ updates:
       default-days: 7
     commit-message:
       prefix: chore(ui)
+    ignore:
+      - dependency-name: node
+        update-types: [version-update:semver-major]
     groups:
       ui-images:
         update-types: [minor, patch]
