@@ -45,7 +45,8 @@ dependency, is shown as **Security**.
 
 From v0.11.0, the release workflow signs every published image, for each architecture, with
 [cosign](https://docs.sigstore.dev/cosign/) keyless signing, and attaches a build provenance attestation. To check
-that an image was built by the release workflow of this repository:
+that an image was built by the release workflow of this repository, with cosign 3 or later (the signatures are
+stored in the Sigstore bundle format, which cosign 2 does not find):
 
 ```sh
 cosign verify ghcr.io/rualens/rualens-core:0.11.0 \
