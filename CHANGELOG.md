@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-14
+
 ### Added
 
 - Instance administrators see how urgent an update is: a coloured chip with an icon (Critical, High, Medium, Low, Security, or Update without security fixes), a notice in its tone that asks to update as soon as possible and comes back a day after it is hidden, and the list of missing releases with their security fixes in the Status tab of the Instance page.
@@ -18,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- IMAP sources refuse private, loopback and link-local addresses. For a mail server on the local network, set `RUALENS_IMAP_ALLOW_PRIVATE=true`.
 - The update check reads the releases from https://www.rualens.app/releases/v1.json every hour instead of asking GitHub once a day, with a conditional request that downloads nothing when they have not changed. `GET /instance/update` also returns every release newer than the running one, with its security fixes, and the highest severity among them, so a security release is not missed when a later release has none.
 - The RuaLens containers of the Compose stack run without capabilities, with `no-new-privileges` and a read-only root file system; they write only to tmpfs mounts and their volumes. The bundled proxy, PostgreSQL, Valkey and Zitadel run with `no-new-privileges`. A customized Compose file needs the same tmpfs paths, listed in `docs/architecture.md`.
 - The alert rules page lists the rules about DMARC data (senders, pass rates, reports, DNS records, the rollout) and those about the system (sources that keep failing) in two sections.
@@ -36,6 +39,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A wrong password on the sign-in page shows how many attempts were made out of those allowed, and that the account is locked once they are used up, instead of a generic error; each wrong password counts once.
 - The title of the sign-up page shown when registration is closed is translated in Italian.
 - Switches take the organization's brand colour when they are on, instead of always green.
+
+### Security
+
+- **High**: IMAP sources connected to any host and port, including private addresses and the containers of the stack, and their connection tests and errors showed what the remote service answered, so an organization administrator could probe the internal network. They now refuse addresses that are not public, wait for an IMAP greeting and report connection failures without what another kind of service sent ([GHSA-8fc5-35fm-m34g](https://github.com/rualens/rualens/security/advisories/GHSA-8fc5-35fm-m34g)).
+- **Medium**: The address check of webhooks, DNS provider calls and MTA-STS fetches accepted special-use ranges, including the documentation range of the Compose stack's `actions` network, so those requests could reach the API and Zitadel. Every range of the IANA special-purpose registries that is not globally reachable is now refused, as are NAT64 addresses embedding a refused IPv4 address ([GHSA-7pmq-g68m-p9qj](https://github.com/rualens/rualens/security/advisories/GHSA-7pmq-g68m-p9qj)).
+- **Medium**: A crafted report archive or email could expand to an unbounded amount of memory, and IMAP sources downloaded messages of any size. An input may now expand to 128 MiB and 1000 entries or attachments across its nesting levels, beyond which it is refused as invalid, and IMAP messages larger than 64 MiB are skipped without being downloaded ([GHSA-8vfg-h97m-c78w](https://github.com/rualens/rualens/security/advisories/GHSA-8vfg-h97m-c78w)).
 
 ## [0.10.0] - 2026-12-12
 
@@ -279,7 +288,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Docker Compose stack with Caddy, PostgreSQL, Valkey and Zitadel.
 - Fixed top bar with organization breadcrumb switcher, search (Cmd/Ctrl+K) over pages, domains and reporters, and a user menu with theme (system, light, dark), language and sign out.
 
-[Unreleased]: https://github.com/rualens/rualens/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/rualens/rualens/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/rualens/rualens/releases/tag/v0.11.0
 [0.10.0]: https://github.com/rualens/rualens/releases/tag/v0.10.0
 [0.9.0]: https://github.com/rualens/rualens/releases/tag/v0.9.0
 [0.8.0]: https://github.com/rualens/rualens/releases/tag/v0.8.0
