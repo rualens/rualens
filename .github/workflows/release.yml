@@ -27,6 +27,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # Keyless signing with the workflow's OIDC identity.
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -85,6 +87,7 @@ jobs:
           exit-code: "1"
           trivyignores: .ci/.trivyignore
       - name: Build and push
+        id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ${{ matrix.image }}
@@ -92,9 +95,29 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           sbom: true
+          # Names the workflow, its commit and the tag that built the image.
+          provenance: mode=max
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.image }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      # Signing the digest covers every tag; --recursive also signs the image
+      # of each architecture. The certificate names this workflow and its ref.
+      - name: Sign the image
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/rualens-${{ matrix.image }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          cosign sign --yes --recursive -a "tag=$TAG" "$IMAGE@$DIGEST"
+          {
+            echo "Signed \`$IMAGE@$DIGEST\`. Verify it with:"
+            echo
+            echo '```sh'
+            echo "cosign verify $IMAGE:$VERSION \\"
+            echo "  --certificate-identity-regexp '^https://github\\.com/rualens/rualens/\\.github/workflows/release\\.yml@' \\"
+            echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # The public demo bundles the core and UI images: build it for this release.
   # Skipped for pre-releases, and does nothing without the token (e.g. in forks).
