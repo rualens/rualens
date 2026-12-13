@@ -24,7 +24,7 @@ export const auditGroups: { type: string; actions: string[] }[] = [
 
 /** instanceAuditGroups are the target types and actions of the instance's audit log. */
 export const instanceAuditGroups: { type: string; actions: string[] }[] = [
-  { type: 'instance_admin', actions: ['instance_admin.add', 'instance_admin.remove'] },
+  { type: 'instance_admin', actions: ['instance_admin.add', 'instance_admin.remove', 'instance_admin.security_emails'] },
   { type: 'instance_setting', actions: ['instance_setting.update', 'instance_setting.reset'] },
 ]
 

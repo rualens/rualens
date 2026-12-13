@@ -10,6 +10,8 @@ import { fmtDate } from '../../lib/format'
 import { useMe } from '../../lib/hooks'
 import type { InstanceAdmin, InstanceAdmins } from '../../lib/types'
 import { Button, Card, CardHeader, ErrorBox, Field, Input, Modal, Spinner } from '../ui'
+import { Switch } from '../ui/switch'
+import { Locked } from './Locked'
 
 const adminsKey = ['instance-admins']
 
@@ -39,29 +41,45 @@ export function Admins() {
             <ErrorBox error={admins.error} />
           </div>
         ) : (
-          <ul className="divide-y divide-line border-t border-line">
-            {admins.data.admin_email && (
-              <li className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-5 py-3">
-                <Avatar email={admins.data.admin_email} />
-                <div className="min-w-0 flex-1 basis-56">
-                  <div className="flex items-center gap-2 truncate text-sm font-medium">
-                    <span className="truncate">{admins.data.admin_email}</span>
-                    {admins.data.admin_email.toLowerCase() === myEmail && <You />}
+          <>
+            {admins.data.security_emails_locked && (
+              <div className="px-5 pb-4">
+                <Locked
+                  names={[admins.data.security_emails_env]}
+                  text={t('instance.admins.securityLocked', { name: admins.data.security_emails_env })}
+                />
+              </div>
+            )}
+            <ul className="divide-y divide-line border-t border-line">
+              {admins.data.admin_email && (
+                <li className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-5 py-3">
+                  <Avatar email={admins.data.admin_email} />
+                  <div className="min-w-0 flex-1 basis-56">
+                    <div className="flex items-center gap-2 truncate text-sm font-medium">
+                      <span className="truncate">{admins.data.admin_email}</span>
+                      {admins.data.admin_email.toLowerCase() === myEmail && <You />}
+                    </div>
+                    <SecurityEmails
+                      path="/instance/admin-email"
+                      email={admins.data.admin_email}
+                      checked={admins.data.admin_email_security_emails}
+                      locked={admins.data.security_emails_locked}
+                    />
                   </div>
-                </div>
-                <span className="inline-flex items-center gap-1 text-xs text-ink-3">
-                  <ShieldCheck className="size-3.5" aria-hidden />
-                  {t('instance.admins.fromEnv', { name: 'RUALENS_ADMIN_EMAIL' })}
-                </span>
-              </li>
-            )}
-            {admins.data.admins.map((a) => (
-              <AdminRow key={a.user_id} a={a} you={a.user_id === me.data?.user.id} />
-            ))}
-            {admins.data.admins.length === 0 && (
-              <li className="px-5 py-3 text-sm text-ink-3">{t('instance.admins.none')}</li>
-            )}
-          </ul>
+                  <span className="inline-flex items-center gap-1 text-xs text-ink-3">
+                    <ShieldCheck className="size-3.5" aria-hidden />
+                    {t('instance.admins.fromEnv', { name: 'RUALENS_ADMIN_EMAIL' })}
+                  </span>
+                </li>
+              )}
+              {admins.data.admins.map((a) => (
+                <AdminRow key={a.user_id} a={a} you={a.user_id === me.data?.user.id} locked={admins.data.security_emails_locked} />
+              ))}
+              {admins.data.admins.length === 0 && (
+                <li className="px-5 py-3 text-sm text-ink-3">{t('instance.admins.none')}</li>
+              )}
+            </ul>
+          </>
         )}
       </Card>
       {adding && <AddDialog onClose={() => setAdding(false)} />}
@@ -82,7 +100,34 @@ function Avatar({ email }: { email: string }) {
   )
 }
 
-function AdminRow({ a, you }: { a: InstanceAdmin; you: boolean }) {
+/** SecurityEmails switches whether an administrator receives an email about each security release. */
+function SecurityEmails({ path, email, checked, locked }: { path: string; email: string; checked: boolean; locked: boolean }) {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const save = useMutation({
+    mutationFn: (on: boolean) => api.patch(path, { security_emails: on }),
+    onSuccess: (_, on) =>
+      toast.success(t(on ? 'instance.admins.securityOn' : 'instance.admins.securityOff', { email })),
+    onError: (e) => toast.error(e.message),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: adminsKey })
+      void qc.invalidateQueries({ queryKey: ['instance-audit-log'] })
+    },
+  })
+  return (
+    <label className="mt-1.5 flex w-fit items-center gap-2 text-xs text-ink-2">
+      <Switch
+        checked={save.isPending ? save.variables : checked}
+        disabled={locked || save.isPending}
+        onCheckedChange={(on) => save.mutate(on)}
+        aria-label={t('instance.admins.securityEmailsFor', { email })}
+      />
+      {t('instance.admins.securityEmails')}
+    </label>
+  )
+}
+
+function AdminRow({ a, you, locked }: { a: InstanceAdmin; you: boolean; locked: boolean }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const confirm = useConfirm()
@@ -105,6 +150,7 @@ function AdminRow({ a, you }: { a: InstanceAdmin; you: boolean }) {
           {you && <You />}
         </div>
         {a.name && <div className="truncate text-xs text-ink-3">{a.email}</div>}
+        <SecurityEmails path={`/instance/admins/${a.user_id}`} email={a.email} checked={a.security_emails} locked={locked} />
       </div>
       <span className="text-xs whitespace-nowrap text-ink-3">
         {a.added_by

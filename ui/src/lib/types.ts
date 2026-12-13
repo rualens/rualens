@@ -69,8 +69,14 @@ export interface Me {
 export interface InstanceAdmins {
   /** RUALENS_ADMIN_EMAIL, always an administrator; empty when unset. */
   admin_email: string
+  /** Whether the admin_email administrator receives the security update emails. */
+  admin_email_security_emails: boolean
   /** The users added by an administrator. */
   admins: InstanceAdmin[]
+  /** security_emails_env is set and decides who receives the security update emails. */
+  security_emails_locked: boolean
+  /** RUALENS_SECURITY_NOTIFY_EMAILS. */
+  security_emails_env: string
 }
 
 /** GET /instance/settings/{group}: the settings every organization shares. */
@@ -182,6 +188,8 @@ export interface InstanceAdmin {
   /** The email of who added them; empty when unknown. */
   added_by: string
   created_at: string
+  /** Whether they receive an email about each security release. */
+  security_emails: boolean
 }
 
 export interface Org extends OrgSummary {

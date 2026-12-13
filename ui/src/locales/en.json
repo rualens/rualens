@@ -206,7 +206,8 @@
       },
       "instance_admin": {
         "add": "Instance administrator added",
-        "remove": "Instance administrator removed"
+        "remove": "Instance administrator removed",
+        "security_emails": "Security emails changed"
       },
       "instance_setting": {
         "reset": "Instance settings reset",
@@ -1038,7 +1039,12 @@
       "none": "No administrators added yet.",
       "remove": "Remove",
       "removeConfirm": "Remove {email} from the instance administrators?",
-      "removed": "{email} is no longer an instance administrator"
+      "removed": "{email} is no longer an instance administrator",
+      "securityEmails": "Security update emails",
+      "securityEmailsFor": "Security update emails to {email}",
+      "securityLocked": "{name} sets who receives an email about each security release, and the switches cannot be changed here. Change it in the environment and restart RuaLens.",
+      "securityOff": "{email} will no longer receive the security update emails",
+      "securityOn": "{email} will receive the security update emails"
     },
     "apps": {
       "clientId": "Client ID",

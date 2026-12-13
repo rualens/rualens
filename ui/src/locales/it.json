@@ -206,7 +206,8 @@
       },
       "instance_admin": {
         "add": "Amministratore dell’istanza aggiunto",
-        "remove": "Amministratore dell’istanza rimosso"
+        "remove": "Amministratore dell’istanza rimosso",
+        "security_emails": "Email di sicurezza modificate"
       },
       "instance_setting": {
         "reset": "Impostazioni dell’istanza ripristinate",
@@ -1038,7 +1039,12 @@
       "none": "Nessun amministratore aggiunto.",
       "remove": "Rimuovi",
       "removeConfirm": "Rimuovere {email} dagli amministratori dell’istanza?",
-      "removed": "{email} non è più amministratore dell’istanza"
+      "removed": "{email} non è più amministratore dell’istanza",
+      "securityEmails": "Email sugli aggiornamenti di sicurezza",
+      "securityEmailsFor": "Email sugli aggiornamenti di sicurezza a {email}",
+      "securityLocked": "{name} stabilisce chi riceve un’email per ogni release di sicurezza e gli interruttori non si possono modificare qui. Modificala nell’ambiente e riavvia RuaLens.",
+      "securityOff": "{email} non riceverà più le email sugli aggiornamenti di sicurezza",
+      "securityOn": "{email} riceverà le email sugli aggiornamenti di sicurezza"
     },
     "apps": {
       "clientId": "ID client",
