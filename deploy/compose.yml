@@ -91,6 +91,10 @@ services:
       args:
         VERSION: ${RUALENS_BUILD_VERSION:-dev}
     restart: unless-stopped
+    environment:
+      # Lets the UI reach the bundled Zitadel when it is served over plain
+      # HTTP (see ui/Caddyfile).
+      RUALENS_CSP_CONNECT_SRC: ${AUTH_PUBLIC_URL:-}
 
   api:
     <<: *core
