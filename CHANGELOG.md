@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - The update check reads the releases from https://www.rualens.app/releases/v1.json every hour instead of asking GitHub once a day, with a conditional request that downloads nothing when they have not changed. `GET /instance/update` also returns every release newer than the running one, with its security fixes, and the highest severity among them, so a security release is not missed when a later release has none.
+- The RuaLens containers of the Compose stack run without capabilities, with `no-new-privileges` and a read-only root file system; they write only to tmpfs mounts and their volumes. The bundled proxy, PostgreSQL, Valkey and Zitadel run with `no-new-privileges`. A customized Compose file needs the same tmpfs paths, listed in `docs/architecture.md`.
 - Updated dependencies: pgx 5.13, goose 3.30, go-jose 4.1.9, zap 1.28, libopenapi 0.45, golang.org/x/net 0.63 and go-imap 2.0.0-beta.9 in the core; i18next 27, react-i18next 17.1.13, Vite 8.4, React Router 8.5.3, TanStack Query 5.108 and Lucide 1.84 in the UI.
 
 ### Fixed

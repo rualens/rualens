@@ -134,3 +134,15 @@ Each process builds one `Store`, so the API and the email it sends see the same 
 
 - Source credentials and webhook signing secrets are encrypted with AES-256-GCM using `RUALENS_ENCRYPTION_KEY`. Each ciphertext is bound to the id of its source or notification channel through the additional data, so it cannot be copied to another one. A version byte allows key rotation later.
 - The API never returns credentials.
+
+## Container hardening
+
+In `deploy/compose.yml` the RuaLens containers (`api`, `worker`, `scheduler`, `bootstrap`, `ui` and `zitadel-login`) run with `cap_drop: [ALL]`, `no-new-privileges` and a read-only root file system, through the `x-hardened` anchor. They write only to these tmpfs mounts and to their volumes, such as the GeoIP databases:
+
+| Container | tmpfs |
+|---|---|
+| `api`, `worker`, `scheduler`, `bootstrap` | `/tmp` |
+| `ui` | `/data`, `/config` (Caddy's state; it only serves files) |
+| `zitadel-login` | `/tmp`, `/app/apps/login/.next/cache` |
+
+The bundled third-party images (`proxy`, `postgres`, `valkey`, `zitadel-api`) get only `no-new-privileges`. A customized Compose file that runs the RuaLens images with these settings needs the same tmpfs paths; a new path a container writes to needs one too.

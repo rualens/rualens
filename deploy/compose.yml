@@ -10,7 +10,16 @@
 # See https://docs.rualens.app/install/production/ for production settings.
 name: rualens
 
+# The RuaLens containers run without capabilities, with a read-only root
+# file system and no way to gain privileges; they write only to the tmpfs
+# mounts and volumes listed with them.
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
 x-core: &core
+  <<: *hardened
   image: ghcr.io/rualens/rualens-core:${RUALENS_VERSION:-latest}
   build:
     context: ../core
@@ -49,6 +58,7 @@ x-core: &core
     RUALENS_MICROSOFT_CLIENT_ID: ${RUALENS_MICROSOFT_CLIENT_ID:-}
     RUALENS_MICROSOFT_CLIENT_SECRET: ${RUALENS_MICROSOFT_CLIENT_SECRET:-}
     RUALENS_MICROSOFT_TENANT: ${RUALENS_MICROSOFT_TENANT:-common}
+  tmpfs: [/tmp]
   volumes:
     - ./geoip:/geoip:ro
   depends_on: &core-deps
@@ -61,6 +71,7 @@ services:
   proxy:
     image: caddy:2.11-alpine
     restart: unless-stopped
+    security_opt: [no-new-privileges:true]
     ports:
       - ${PROXY_HTTP_PORT:-8080}:8080
       # Caddy listens on the port of the https:// URLs, so both sides match.
@@ -86,12 +97,15 @@ services:
       - zitadel-login
 
   ui:
+    <<: *hardened
     image: ghcr.io/rualens/rualens-ui:${RUALENS_VERSION:-latest}
     build:
       context: ../ui
       args:
         VERSION: ${RUALENS_BUILD_VERSION:-dev}
     restart: unless-stopped
+    # Caddy's state; it serves files only.
+    tmpfs: [/data, /config]
     environment:
       # Lets the UI reach the bundled Zitadel when it is served over plain
       # HTTP (see ui/Caddyfile).
@@ -160,6 +174,7 @@ services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
+    security_opt: [no-new-privileges:true]
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -177,6 +192,7 @@ services:
   valkey:
     image: valkey/valkey:8.1-alpine
     restart: unless-stopped
+    security_opt: [no-new-privileges:true]
     command: [valkey-server, --appendonly, "yes"]
     volumes:
       - valkey-data:/data
@@ -191,6 +207,7 @@ services:
     # it, so the two are updated together with RuaLens.
     image: ghcr.io/zitadel/zitadel:v4.19.5
     restart: unless-stopped
+    security_opt: [no-new-privileges:true]
     user: "0"
     command: start-from-init --masterkey "${ZITADEL_MASTERKEY}"
     networks: [default, actions]
@@ -247,6 +264,7 @@ services:
 
   # The RuaLens sign-in pages (login/), a fork of Zitadel's login.
   zitadel-login:
+    <<: *hardened
     image: ghcr.io/rualens/rualens-login:${RUALENS_VERSION:-latest}
     build:
       context: ../login
@@ -262,6 +280,8 @@ services:
       CUSTOM_REQUEST_HEADERS: Host:${ZITADEL_DOMAIN},X-Forwarded-Proto:${ZITADEL_PUBLIC_SCHEME:-http}
       # Where the login reads who may sign up.
       RUALENS_API_URL: http://api:8000
+    # The server's cache of rendered pages and images.
+    tmpfs: [/tmp, /app/apps/login/.next/cache]
     volumes:
       - zitadel-bootstrap:/zitadel/bootstrap:ro
     healthcheck:
