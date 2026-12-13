@@ -34,9 +34,10 @@ export function DNSFixProvider({ domainId, children }: { domainId: string; child
 
 /**
  * ApplyFix offers to apply a suggested record through the DNS provider serving its name, after showing the change.
- * It shows nothing when no connection serves the name or the user cannot apply fixes.
+ * It shows nothing when no connection serves the name or the user cannot apply fixes. rua is the report address the
+ * user chose for the DMARC fixes that take one, empty for none.
  */
-export function ApplyFix({ name, old, value }: { name: string; old: string; value: string }) {
+export function ApplyFix({ name, old, value, rua }: { name: string; old: string; value: string; rua?: string }) {
   const { t } = useTranslation()
   const { base } = useOrg()
   const ctx = useDNSFix()
@@ -62,7 +63,7 @@ export function ApplyFix({ name, old, value }: { name: string; old: string; valu
           value={value}
           connection={target.conn.name}
           zone={target.zone}
-          submit={() => api.post<AppliedFix>(`${base}/domains/${ctx.domainId}/dns/apply`, { name, old, new: value })}
+          submit={() => api.post<AppliedFix>(`${base}/domains/${ctx.domainId}/dns/apply`, { name, old, new: value, ...(rua === undefined ? {} : { rua }) })}
           onDone={() => ctx.markApplied(key)}
           onClose={() => setOpen(false)}
         />

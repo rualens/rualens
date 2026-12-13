@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Destructive actions, such as deleting a source or a domain, ask for confirmation in the app's own dialog instead of the browser's, in dark mode too; a failure stays in the dialog.
 - A new OVHcloud connection uses the `ovh-eu` endpoint the form shows, instead of being refused until another endpoint is picked.
 - A DNS provider connection can be removed from its card, through a "More actions" menu as on source cards, besides its edit dialog.
+- The DMARC record suggested for a domain without one, or with one that has no `rua` tag, sends aggregate reports to the address of the organization's first source, with a field to choose another address or none, and the authorization record an address on another domain needs. Applying it through a DNS provider follows the address chosen.
 
 ## [0.10.0] - 2026-12-12
 

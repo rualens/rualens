@@ -840,6 +840,7 @@
     "parked_mx": "Nessun record MX e nessun messaggio che supera DMARC negli ultimi {days, number} giorni. Se il dominio non riceve posta, pubblica un MX nullo (0 .): i mittenti restituiscono subito i messaggi invece di riprovare.",
     "parked_spf": "Nessun record MX e nessun messaggio che supera DMARC negli ultimi {days, number} giorni. Se il dominio non invia posta, pubblica v=spf1 -all: nessun server può inviare posta a suo nome.",
     "report_destination_refused": "I report inviati a {host} non vengono consegnati: non accetta report per questo dominio. {host} deve pubblicare un record TXT su {name} con il valore \"v=DMARC1\".",
+    "report_destination_suggested": "I report inviati a {host} vengono consegnati solo se accetta i report di questo dominio: {host} deve pubblicare un record TXT in {name} con il valore \"v=DMARC1\".",
     "report_destination_unchecked": "Impossibile verificare se {host} accetta report per questo dominio: {error}",
     "severity": {
       "error": "errore",
@@ -1463,6 +1464,14 @@
     "unapprovedFailing": "Non approvati, non conformi",
     "viewXml": "Vedi XML",
     "xmlDeleted": "XML originale eliminato dalle impostazioni di conservazione dei dati"
+  },
+  "reportAddress": {
+    "label": "Indirizzo dei report",
+    "hint": "Dove vengono inviati i report aggregati: l'indirizzo di una casella che RuaLens legge. Scegli l'indirizzo di un'altra sorgente o inseriscine uno.",
+    "noSources": "Facoltativo. Inserisci l'indirizzo della casella in cui devono arrivare i report, poi <sources>configura una sorgente</sources> che la legga. Se lo lasci vuoto, il record non invia report.",
+    "placeholder": "dmarc@example.com",
+    "invalid": "Inserisci un indirizzo email.",
+    "authorization": "L'indirizzo è fuori da {domain}: {host} deve pubblicare questo record per accettare i report di {domain}."
   },
   "reports": {
     "all": "Tutti",
