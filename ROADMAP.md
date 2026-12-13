@@ -87,6 +87,11 @@ This is the high-level direction of RuaLens. Individual tasks and bugs are track
 - [x] Hourly update check from the RuaLens website, with the severity of security releases
 - [x] Security update emails to chosen instance administrators
 - [x] API messages translated in the app
+- [x] Containers without capabilities and with read-only file systems
+- [x] Signed release images with build provenance
+- [x] Encryption key rotation
+- [x] Lockout and password policies in the bundled Zitadel
+- [x] Alert rules split into DMARC data and system, with an API token expiry alert
 
 ## v1.0 — Stable
 
