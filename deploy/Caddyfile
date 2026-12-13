@@ -21,12 +21,21 @@
 	}
 }
 
+# hsts tells browsers to use HTTPS only for a year, on responses sent over
+# HTTPS. With PROXY_TLS=external Caddy serves plain HTTP: the proxy in front
+# sends the header. No includeSubDomains: other sites may share the domain.
+(hsts) {
+	@https protocol https
+	header @https Strict-Transport-Security "max-age=31536000"
+}
+
 # RuaLens web UI and API. The site addresses are the public URLs, or their
 # http:// form with PROXY_TLS=external (proxy-entrypoint.sh).
 {$RUALENS_SITE} {
 	# Certificates for https:// URLs: auto, internal, custom or external
 	# (PROXY_TLS).
 	import /etc/caddy/tls/{$PROXY_TLS:auto}.caddy
+	import hsts
 	encode zstd gzip
 	handle /api/* {
 		reverse_proxy api:8000

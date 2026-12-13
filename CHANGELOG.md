@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Raw report downloads and CSV exports are sent with `X-Content-Type-Options: nosniff` and a policy that keeps them from loading or running anything when opened on their own.
+- The proxy sends `Strict-Transport-Security` on HTTPS sites, so browsers refuse plain HTTP for a year. With `PROXY_TLS=external` the proxy in front sends it.
 
 ## [0.10.0] - 2026-12-12
 

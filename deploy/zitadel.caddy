@@ -2,6 +2,7 @@
 # identity provider is used (compose.external-idp.yml).
 {$AUTH_SITE} {
 	import /etc/caddy/tls/{$PROXY_TLS:auto}.caddy
+	import hsts
 	@root path /
 	handle @root {
 		rewrite * /ui/v2/login/
