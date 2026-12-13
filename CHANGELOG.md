@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Instance administrators see how urgent an update is: a coloured chip with an icon (Critical, High, Medium, Low, Security, or Update without security fixes), a notice in its tone that asks to update as soon as possible and comes back a day after it is hidden, and the list of missing releases with their security fixes in the Status tab of the Instance page.
 - The API limits the endpoints that test connections, sync sources, check DNS records or upload reports, per user or token and per organization, with `429 rate_limited` and `Retry-After`. The counts are kept in Valkey, so the limits hold across API replicas; they are far above what using the app needs.
 
 ### Changed

@@ -45,7 +45,11 @@ export function instanceHealth(s?: InstanceStatus, u?: InstanceUpdate): Instance
     if (s.schema.current !== s.schema.latest) h.warnings++
     if (!sameVersion(uiVersion, s.version)) h.warnings++
   }
-  if (u?.available) h.warnings++
+  // A critical or high security update is a problem; any other update a warning.
+  if (u?.available) {
+    if (u.severity === 'critical' || u.severity === 'high') h.problems++
+    else h.warnings++
+  }
   return h
 }
 

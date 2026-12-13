@@ -41,6 +41,9 @@
   --critical: #e0453f;
   --critical-soft: #fbe4e2;
   --critical-ink: #b52b26;
+  /* Low severity security updates: blue-grey. */
+  --info-soft: #e5ecf4;
+  --info-ink: #3d5a7a;
 
   /* Code: XML and JSON of original reports. */
   --code-tag: #2a62c9;
@@ -83,6 +86,8 @@
   --critical: #ef5e57;
   --critical-soft: #3a1918;
   --critical-ink: #ff8c86;
+  --info-soft: #1b2633;
+  --info-ink: #9db9d8;
 
   --code-tag: #7aa7f0;
   --code-attr: #c49af5;
@@ -112,6 +117,8 @@
   --color-critical: var(--critical);
   --color-critical-soft: var(--critical-soft);
   --color-critical-ink: var(--critical-ink);
+  --color-info-soft: var(--info-soft);
+  --color-info-ink: var(--info-ink);
   --color-brand: var(--brand);
   --color-bar: var(--bar);
   --color-series-1: var(--series-1);

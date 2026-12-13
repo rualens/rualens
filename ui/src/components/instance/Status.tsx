@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { fmtRelative } from '../../lib/format'
+import { fmtDate, fmtRelative } from '../../lib/format'
 import { msg, type MessageKey } from '../../lib/i18n'
 import type { InstanceStatus } from '../../lib/types'
 import { failingSources, useInstanceStatus, useInstanceUpdate } from '../../lib/instanceHealth'
+import { updateLevel } from '../../lib/updates'
 import { changelogUrl, sameVersion, uiVersion } from '../../lib/version'
+import { SeverityChip } from '../UpdateSeverity'
 import { Badge, Card, CardHeader, ErrorBox, Spinner, Table, Td, Th } from '../ui'
 
 const roles: { role: keyof InstanceStatus['roles']; label: MessageKey }[] = [
@@ -117,6 +119,7 @@ export function Status() {
       </Card>
 
       <Versions s={s} />
+      <AvailableUpdates />
 
       <Card>
         <CardHeader
@@ -171,6 +174,62 @@ export function Status() {
   )
 }
 
+/** AvailableUpdates lists the releases newer than the running one, each with its severity and security fixes. */
+function AvailableUpdates() {
+  const { t } = useTranslation()
+  const update = useInstanceUpdate()
+  const releases = update.data?.releases ?? []
+  if (releases.length === 0) return null
+  return (
+    <Card>
+      <div id="updates" className="scroll-mt-4">
+        <CardHeader title={t('instance.status.updates')} description={t('instance.status.updatesHelp')} />
+      </div>
+      <ol className="divide-y divide-line border-t border-line">
+        {releases.map((r) => (
+          <li key={r.version} className="space-y-2 px-5 py-4">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-mono text-sm font-medium">{r.version}</span>
+              <SeverityChip level={updateLevel(r.severity)} />
+              {r.date && <span className="text-xs text-ink-3">{fmtDate(r.date)}</span>}
+              <a
+                href={changelogUrl(r.version)}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="ml-auto text-xs underline underline-offset-2"
+              >
+                {t('update.notes')}
+                <span className="sr-only"> ({t('common.newTab')})</span>
+              </a>
+            </div>
+            {r.security.length > 0 && (
+              <ul className="space-y-1.5 text-sm text-ink-2">
+                {r.security.map((f, i) => (
+                  <li key={i} className="flex items-start gap-2">
+                    <SeverityChip level={f.severity} />
+                    <span className="min-w-0">
+                      {f.text}
+                      {f.url && (
+                        <>
+                          {' '}
+                          <a href={f.url} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2">
+                            {t('instance.status.advisory')}
+                            <span className="sr-only"> ({t('common.newTab')})</span>
+                          </a>
+                        </>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ol>
+    </Card>
+  )
+}
+
 /** Versions shows the versions of the API, the UI and the database schema, with what needs updating. */
 function Versions({ s }: { s: InstanceStatus }) {
   const { t } = useTranslation()
@@ -183,7 +242,8 @@ function Versions({ s }: { s: InstanceStatus }) {
         <Version label={t('instance.status.app')} value={s.version}>
           {update.data?.available && latest ? (
             <>
-              <Badge tone="warning">{t('instance.status.updateAvailable', { version: latest.version })}</Badge>
+              <SeverityChip level={updateLevel(update.data.severity)} />
+              <span className="text-xs">{t('instance.status.updateAvailable', { version: latest.version })}</span>
               <a href={changelogUrl(latest.version)} target="_blank" rel="noreferrer noopener" className="text-xs underline underline-offset-2">
                 {t('update.notes')}
                 <span className="sr-only"> ({t('common.newTab')})</span>

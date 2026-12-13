@@ -1189,7 +1189,10 @@
       "version": "Versione",
       "versions": "Versioni",
       "versionsHelp": "Cosa gira su questa istanza e se va aggiornato.",
-      "worker": "Worker"
+      "worker": "Worker",
+      "updates": "Aggiornamenti disponibili",
+      "updatesHelp": "Le release più recenti di questa istanza, ognuna con le sue correzioni di sicurezza.",
+      "advisory": "Avviso di sicurezza"
     },
     "tabs": {
       "admins": "Amministratori",
@@ -2056,9 +2059,20 @@
     "yourOrgs": "Le tue organizzazioni"
   },
   "update": {
+    "allReleases": "{count, plural, one {# release} other {tutte le # release}}",
     "available": "È disponibile RuaLens {latest}; questa istanza usa la {current}.",
     "dismiss": "Chiudi",
-    "notes": "Note di rilascio"
+    "hideDay": "Nascondi per 24 ore",
+    "notes": "Note di rilascio",
+    "securityAvailable": "Le release successive alla {current}, la versione di questa istanza, correggono vulnerabilità di sicurezza: aggiorna alla {latest} il prima possibile.",
+    "severity": {
+      "critical": "Critica",
+      "high": "Alta",
+      "medium": "Media",
+      "low": "Bassa",
+      "unspecified": "Sicurezza",
+      "none": "Aggiornamento"
+    }
   },
   "onboarding": {
     "title": "In attesa del primo report",

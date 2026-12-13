@@ -1189,7 +1189,10 @@
       "version": "Version",
       "versions": "Versions",
       "versionsHelp": "What runs on this instance and whether it needs updating.",
-      "worker": "Worker"
+      "worker": "Worker",
+      "updates": "Available updates",
+      "updatesHelp": "The releases newer than this instance, each with its security fixes.",
+      "advisory": "Advisory"
     },
     "tabs": {
       "admins": "Administrators",
@@ -2056,9 +2059,20 @@
     "yourOrgs": "Your organizations"
   },
   "update": {
+    "allReleases": "{count, plural, one {# release} other {all # releases}}",
     "available": "RuaLens {latest} is available; this instance runs {current}.",
     "dismiss": "Dismiss",
-    "notes": "Release notes"
+    "hideDay": "Hide for 24 hours",
+    "notes": "Release notes",
+    "securityAvailable": "Releases since {current}, the version this instance runs, fix security vulnerabilities: update to {latest} as soon as possible.",
+    "severity": {
+      "critical": "Critical",
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low",
+      "unspecified": "Security",
+      "none": "Update"
+    }
   },
   "onboarding": {
     "title": "Waiting for the first report",
