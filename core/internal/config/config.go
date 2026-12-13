@@ -34,8 +34,8 @@ type Config struct {
 	// AdminEmail is the verified email of the user who is always an instance
 	// administrator; empty for none.
 	AdminEmail string
-	// UpdateCheck lets the scheduler ask GitHub for the latest release once
-	// a day.
+	// UpdateCheck lets the scheduler read the releases the RuaLens website
+	// publishes every hour.
 	UpdateCheck bool
 	// WebhookAllowPrivate allows webhook deliveries to private, loopback and
 	// link-local addresses.

@@ -293,18 +293,21 @@ func (s *Server) resetInstanceSettings(w http.ResponseWriter, r *http.Request) e
 	return nil
 }
 
-// getUpdate tells whether a newer stable release exists, from the scheduler's
-// last check.
+// getUpdate tells which stable releases are newer than the running one and
+// how severe their security fixes are, from the scheduler's last check.
 func (s *Server) getUpdate(w http.ResponseWriter, r *http.Request) error {
-	out := map[string]any{"current": version.Version, "check": s.cfg.UpdateCheck, "latest": nil, "available": false}
+	out := map[string]any{"current": version.Version, "check": s.cfg.UpdateCheck, "latest": nil, "available": false,
+		"severity": nil, "releases": []updates.Release{}}
 	if s.cfg.UpdateCheck {
-		latest, err := updates.Latest(r.Context(), s.settings)
+		st, err := updates.Load(r.Context(), s.settings)
 		if err != nil {
 			return err
 		}
-		if latest != nil {
-			out["latest"] = latest
-			out["available"] = updates.Newer(version.Version, latest.Version)
+		if st != nil && len(st.Releases) > 0 {
+			latest := st.Releases[0]
+			out["latest"] = map[string]any{"version": latest.Version, "url": latest.URL, "checked_at": st.CheckedAt}
+			releases, severity := updates.Available(version.Version, st.Releases)
+			out["available"], out["releases"], out["severity"] = len(releases) > 0, releases, severity
 		}
 	}
 	return writeJSON(w, http.StatusOK, out)

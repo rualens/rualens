@@ -427,14 +427,20 @@ func TestInstanceOrgCreation(t *testing.T) {
 func TestInstanceUpdate(t *testing.T) {
 	pool := testDB(t)
 	ctx := context.Background()
-	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM settings WHERE key = 'updates.latest'`) })
-	if _, err := pool.Exec(ctx, `INSERT INTO settings (key, value) VALUES ('updates.latest', $1)
+	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM settings WHERE key = 'updates.releases'`) })
+	if _, err := pool.Exec(ctx, `INSERT INTO settings (key, value) VALUES ('updates.releases', $1)
 		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
-		`{"version":"v9.0.0","url":"https://github.com/rualens/rualens/releases/tag/v9.0.0","checked_at":"2026-12-01T00:00:00Z"}`); err != nil {
+		`{"releases":[
+			{"version":"v9.1.0","date":"2027-02-01","url":"https://www.rualens.app/changelog#v9.1.0","severity":null,"security":[]},
+			{"version":"v9.0.1","date":"2027-01-15","url":"https://www.rualens.app/changelog#v9.0.1","severity":"high",
+				"security":[{"severity":"high","text":"A fix.","url":"https://github.com/advisories/GHSA-aaaa-bbbb-cccc"}]},
+			{"version":"v9.0.0","date":"2027-01-01","url":"https://www.rualens.app/changelog#v9.0.0","severity":"low",
+				"security":[{"severity":"low","text":"Another fix."}]}
+		],"etag":"\"x\"","checked_at":"2026-12-01T00:00:00Z"}`); err != nil {
 		t.Fatal(err)
 	}
 	old := version.Version
-	version.Version = "v0.1.0"
+	version.Version = "v9.0.0"
 	t.Cleanup(func() { version.Version = old })
 	adminEmail := "update-" + uuid.NewString()[:8] + "@example.com"
 	admin := testUser(t, pool, adminEmail)
@@ -446,8 +452,36 @@ func TestInstanceUpdate(t *testing.T) {
 		t.Errorf("other user: %d, want 403", code)
 	}
 	code, body := doAs(t, h, admin, adminEmail, http.MethodGet, path, ``)
-	if code != http.StatusOK || !strings.Contains(body, `"available":true`) || !strings.Contains(body, `"version":"v9.0.0"`) {
-		t.Errorf("newer release: %d %s", code, body)
+	var out struct {
+		Available bool    `json:"available"`
+		Severity  *string `json:"severity"`
+		Latest    struct {
+			Version   string `json:"version"`
+			URL       string `json:"url"`
+			CheckedAt string `json:"checked_at"`
+		} `json:"latest"`
+		Releases []struct {
+			Version  string `json:"version"`
+			Security []struct {
+				Text string `json:"text"`
+			} `json:"security"`
+		} `json:"releases"`
+	}
+	if err := json.Unmarshal([]byte(body), &out); err != nil {
+		t.Fatalf("decode %s: %v", body, err)
+	}
+	// A security release between the running one and the latest counts.
+	if code != http.StatusOK || !out.Available || out.Severity == nil || *out.Severity != "high" ||
+		out.Latest.Version != "v9.1.0" || out.Latest.CheckedAt == "" || len(out.Releases) != 2 ||
+		out.Releases[1].Version != "v9.0.1" || len(out.Releases[1].Security) != 1 {
+		t.Errorf("newer releases: %d %s", code, body)
+	}
+
+	version.Version = "v9.1.0"
+	code, body = doAs(t, h, admin, adminEmail, http.MethodGet, path, ``)
+	if code != http.StatusOK || !strings.Contains(body, `"available":false`) || !strings.Contains(body, `"severity":null`) ||
+		!strings.Contains(body, `"releases":[]`) {
+		t.Errorf("up to date: %d %s", code, body)
 	}
 
 	h = testServer(t, pool, &config.Config{AdminEmail: adminEmail})

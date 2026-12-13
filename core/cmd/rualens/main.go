@@ -213,7 +213,7 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 			return ret.AuditDays, err
 		}
 		if cfg.UpdateCheck {
-			s.CheckUpdates = updates.NewChecker(settings.New(pool), &http.Client{}, updates.LatestURL).Run
+			s.CheckUpdates = updates.NewChecker(settings.New(pool), &http.Client{}, updates.FeedURL).Run
 		}
 		g.Go(func() error { return s.Run(ctx) })
 	}

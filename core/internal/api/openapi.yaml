@@ -570,8 +570,11 @@ paths:
       tags: [Instance administration]
       summary: Check for a new release
       description: |
-        Whether a newer stable release exists. The scheduler asks GitHub for
-        the latest release once a day, sending nothing about the instance;
+        The stable releases newer than the running one, with their security
+        fixes, and the highest severity among them. Every hour the scheduler
+        reads the releases the RuaLens website publishes
+        (https://www.rualens.app/releases/v1.json), sending nothing about
+        the instance; the comparison happens in the instance.
         `RUALENS_UPDATE_CHECK=false` turns this off, and then `check` is false
         and `latest` null.
       x-rualens-instance-admin: true
@@ -3092,7 +3095,7 @@ components:
 
     InstanceUpdate:
       type: object
-      required: [current, check, latest, available]
+      required: [current, check, latest, available, severity, releases]
       properties:
         current: {type: string, description: 'The running version, such as `v0.8.0`, or `dev`.'}
         check: {type: boolean, description: The instance checks for new releases.}
@@ -3107,6 +3110,42 @@ components:
             - {type: 'null'}
           description: The latest release found; null before the first check or when checks are off.
         available: {type: boolean, description: The latest release is newer than the running version.}
+        severity:
+          oneOf:
+            - $ref: '#/components/schemas/UpdateSeverity'
+            - {type: 'null'}
+          description: The highest severity of the security fixes of the newer releases; null when they have none.
+        releases:
+          type: array
+          description: The stable releases newer than the running one, newest first.
+          items: {$ref: '#/components/schemas/AvailableRelease'}
+
+    UpdateSeverity:
+      type: string
+      enum: [critical, high, medium, low, unspecified]
+      description: The severity of a security fix, from its advisory; `unspecified` when it was published without one.
+
+    AvailableRelease:
+      type: object
+      required: [version, date, url, severity, security]
+      properties:
+        version: {type: string, description: 'Such as `v0.11.0`.'}
+        date: {type: string, description: 'The release date, `YYYY-MM-DD`, or empty.'}
+        url: {type: string, description: Its release notes on the RuaLens website, or empty.}
+        severity:
+          oneOf:
+            - $ref: '#/components/schemas/UpdateSeverity'
+            - {type: 'null'}
+          description: The highest severity of its security fixes; null without any.
+        security:
+          type: array
+          items:
+            type: object
+            required: [severity, text]
+            properties:
+              severity: {$ref: '#/components/schemas/UpdateSeverity'}
+              text: {type: string, description: The fix, as plain text.}
+              url: {type: string, description: The advisory, when there is one.}
 
     InstanceSettingsUpdate:
       type: object

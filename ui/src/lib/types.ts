@@ -139,7 +139,23 @@ export interface QueueStatus {
   paused: boolean
 }
 
-/** GET /instance/update: whether a newer stable release exists. */
+/** The severity of a security fix, from its advisory; unspecified when published without one. */
+export type UpdateSeverity = 'critical' | 'high' | 'medium' | 'low' | 'unspecified'
+
+/** A stable release newer than the running one. */
+export interface AvailableRelease {
+  version: string
+  /** YYYY-MM-DD, or empty. */
+  date: string
+  /** Its notes on the RuaLens website, or empty. */
+  url: string
+  /** The highest severity of its security fixes; null without any. */
+  severity: UpdateSeverity | null
+  /** Security fixes, as plain text. */
+  security: { severity: UpdateSeverity; text: string; url?: string }[]
+}
+
+/** GET /instance/update: the stable releases newer than the running one. */
 export interface InstanceUpdate {
   /** The running version, such as v0.8.0, or dev. */
   current: string
@@ -147,6 +163,10 @@ export interface InstanceUpdate {
   check: boolean
   latest: { version: string; url: string; checked_at: string } | null
   available: boolean
+  /** The highest severity of the security fixes of the newer releases; null when they have none. */
+  severity: UpdateSeverity | null
+  /** Newest first. */
+  releases: AvailableRelease[]
 }
 
 /** PUT /instance/settings/{group}: fields left out keep their value; an empty secret clears it. */
