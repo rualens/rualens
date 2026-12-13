@@ -13,6 +13,8 @@ import (
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
+
+	"github.com/rualens/rualens/core/internal/apimsg"
 )
 
 const (
@@ -102,17 +104,17 @@ func validateIMAP(config, secret json.RawMessage) error {
 	}
 	switch {
 	case cfg.Host == "":
-		return errors.New("host is required")
+		return apimsg.New("host_required", "host is required")
 	case cfg.Port < 1 || cfg.Port > 65535:
-		return errors.New("port is out of range")
+		return apimsg.New("port_range", "port is out of range")
 	case cfg.Security != "tls" && cfg.Security != "starttls" && cfg.Security != "none":
 		return errors.New(`security must be "tls", "starttls" or "none"`)
 	case cfg.Username == "":
-		return errors.New("username is required")
+		return apimsg.New("username_required", "username is required")
 	case secret != nil && sec.Password == "":
-		return errors.New("password is required")
+		return apimsg.New("password_required", "password is required")
 	case cfg.MoveTo != "" && cfg.MoveTo == cfg.Folder:
-		return errors.New("move_to must differ from folder")
+		return apimsg.New("move_to_same_folder", "move_to must differ from folder")
 	}
 	return validateDeleteProcessed(cfg.DeleteProcessed, cfg.MarkRead, cfg.MoveTo, cfg.DeleteNonReports)
 }

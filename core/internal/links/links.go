@@ -40,9 +40,16 @@ type Link struct {
 	DomainName string    `json:"domain_name"`
 	Reasons    []string  `json:"reasons"`
 	// Warning is set for a domain linked by hand whose reports did not
-	// arrive from the source recently.
-	Warning string `json:"warning,omitempty"`
+	// arrive from the source recently, in English; WarningCode names it
+	// for the UI to translate, with WarningParams.
+	Warning       string         `json:"warning,omitempty"`
+	WarningCode   string         `json:"warning_code,omitempty"`
+	WarningParams map[string]any `json:"warning_params,omitempty"`
 }
+
+// WarningNoRecentReports is the code of the warning about a domain linked
+// by hand whose reports did not arrive recently.
+const WarningNoRecentReports = "no_recent_reports"
 
 // Source is what links are computed from for one source.
 type Source struct {
@@ -104,6 +111,8 @@ func compute(srcs []Source, domains []Domain, reports, manual map[pair]bool) []L
 				if !reports[p] {
 					l.Warning = fmt.Sprintf("Linked by hand, but no reports of %s arrived from this source in the last %d days. "+
 						"Check that the rua address of its DMARC record forwards to this mailbox.", d.Name, RecentDays)
+					l.WarningCode = WarningNoRecentReports
+					l.WarningParams = map[string]any{"domain": d.Name, "days": RecentDays}
 				}
 			}
 			if len(l.Reasons) > 0 {

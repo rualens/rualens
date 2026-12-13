@@ -32,7 +32,7 @@ func (s *Server) createAPIToken(w http.ResponseWriter, r *http.Request) error {
 	}
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Name == "" || len(in.Name) > 100 {
-		return badRequest("name must be between 1 and 100 characters")
+		return invalid("name_length", "name must be between 1 and 100 characters")
 	}
 	ctx := r.Context()
 	rl, ok := parseRole(in.Role)
@@ -43,7 +43,7 @@ func (s *Server) createAPIToken(w http.ResponseWriter, r *http.Request) error {
 		return errForbidden
 	}
 	if in.ExpiresAt != nil && !in.ExpiresAt.After(time.Now()) {
-		return badRequest("expires_at must be in the future")
+		return invalid("expiry_past", "expires_at must be in the future")
 	}
 	t, value, err := tokens.Create(ctx, s.db, orgFrom(ctx).ID, auth.UserFrom(ctx).ID, in.Name, in.Role, in.ExpiresAt)
 	if err != nil {

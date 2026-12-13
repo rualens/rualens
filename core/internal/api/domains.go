@@ -145,14 +145,14 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) error {
 	}
 	name := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(in.Name)), ".")
 	if !domainRe.MatchString(name) {
-		return badRequest("invalid domain name")
+		return invalid("domain_invalid", "invalid domain name")
 	}
 	var d domain
 	err := s.db.QueryRow(r.Context(), `INSERT INTO domains (org_id, name) VALUES ($1, $2) RETURNING id, name, created_at`,
 		orgFrom(r.Context()).ID, name).Scan(&d.ID, &d.Name, &d.CreatedAt)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		return conflict("domain already exists")
+		return conflict("domain_exists", "domain already exists")
 	}
 	if err != nil {
 		return err
@@ -303,14 +303,14 @@ func (s *Server) addDKIMSelector(w http.ResponseWriter, r *http.Request) error {
 	}
 	sel := strings.ToLower(strings.TrimSpace(in.Selector))
 	if len(sel) > 253 || !selectorRe.MatchString(sel) {
-		return badRequest("invalid selector")
+		return invalid("selector_invalid", "invalid selector")
 	}
 	tag, err := s.db.Exec(r.Context(), `INSERT INTO dkim_selectors (domain_id, selector) VALUES ($1, $2) ON CONFLICT DO NOTHING`, id, sel)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return conflict("selector already added")
+		return conflict("selector_exists", "selector already added")
 	}
 	return writeJSON(w, http.StatusCreated, alerts.DKIMSelector{Selector: sel, Source: "manual"})
 }

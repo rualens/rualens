@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"strings"
+
+	"github.com/rualens/rualens/core/internal/apimsg"
 )
 
 const (
@@ -55,13 +57,13 @@ func SanitizeSVG(data []byte) ([]byte, error) {
 			break
 		}
 		if err != nil {
-			return nil, errors.New("the logo is not a valid SVG document")
+			return nil, apimsg.New("logo_invalid_svg", "the logo is not a valid SVG document")
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
 			if skip > 0 || !allowedElement(t.Name) || (!root && t.Name.Local != "svg") {
 				if !root && skip == 0 && t.Name.Local != "svg" {
-					return nil, errors.New("the logo is not an SVG document")
+					return nil, apimsg.New("logo_not_svg", "the logo is not an SVG document")
 				}
 				skip++
 				continue
@@ -95,12 +97,12 @@ func SanitizeSVG(data []byte) ([]byte, error) {
 			}
 		case xml.Directive:
 			// A DOCTYPE could declare entities.
-			return nil, errors.New("the logo must not contain a DOCTYPE")
+			return nil, apimsg.New("logo_doctype", "the logo must not contain a DOCTYPE")
 		}
 		// Comments and processing instructions are dropped.
 	}
 	if !root || depth != 0 {
-		return nil, errors.New("the logo is not an SVG document")
+		return nil, apimsg.New("logo_not_svg", "the logo is not an SVG document")
 	}
 	return out.Bytes(), nil
 }

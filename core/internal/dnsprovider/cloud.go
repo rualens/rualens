@@ -1,7 +1,6 @@
 package dnsprovider
 
 import (
-	"errors"
 	"net/http"
 	"strings"
 
@@ -9,6 +8,8 @@ import (
 	"github.com/libdns/huaweicloud"
 	"github.com/libdns/oraclecloud"
 	"github.com/libdns/tencentcloud"
+
+	"github.com/rualens/rualens/core/internal/apimsg"
 )
 
 // Cloud platforms served by their libdns modules. The modules that cannot
@@ -82,14 +83,14 @@ func init() {
 
 func validateOCID(s string) error {
 	if !strings.HasPrefix(s, "ocid1.") || validateName(s) != nil {
-		return errors.New("must be an OCID such as ocid1.user.oc1..aaaa")
+		return apimsg.New("dns_value_ocid", "{field} must be an OCID such as ocid1.user.oc1..aaaa")
 	}
 	return nil
 }
 
 func validatePEM(s string) error {
 	if !strings.HasPrefix(strings.TrimSpace(s), "-----BEGIN ") {
-		return errors.New("must be a PEM key, starting with -----BEGIN")
+		return apimsg.New("dns_value_pem", "{field} must be a PEM key, starting with -----BEGIN")
 	}
 	return nil
 }

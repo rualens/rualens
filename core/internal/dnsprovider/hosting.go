@@ -14,6 +14,8 @@ import (
 	"github.com/libdns/scaleway"
 	"github.com/libdns/transip"
 	"github.com/libdns/vercel"
+
+	"github.com/rualens/rualens/core/internal/apimsg"
 )
 
 // Hosting providers served by their libdns modules. The modules that
@@ -108,7 +110,7 @@ func init() {
 
 func validateTransIPKey(s string) error {
 	if !strings.HasPrefix(strings.TrimSpace(s), "-----BEGIN PRIVATE KEY-----") {
-		return errors.New("must start with -----BEGIN PRIVATE KEY-----")
+		return apimsg.New("dns_value_transip_key", "{field} must start with -----BEGIN PRIVATE KEY-----")
 	}
 	return nil
 }

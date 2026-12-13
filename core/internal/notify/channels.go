@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/rualens/rualens/core/internal/apimsg"
 	"github.com/rualens/rualens/core/internal/locale"
 )
 
@@ -76,17 +77,17 @@ func validateEmail(config, secret json.RawMessage) (json.RawMessage, error) {
 		return nil, errors.New("email channels have no secret")
 	}
 	if len(cfg.Recipients) == 0 {
-		return nil, errors.New("at least one recipient is required")
+		return nil, apimsg.New("recipients_required", "at least one recipient is required")
 	}
 	if len(cfg.Recipients) > maxRecipients {
-		return nil, fmt.Errorf("at most %d recipients are allowed", maxRecipients)
+		return nil, apimsg.New("recipients_too_many", "at most {max} recipients are allowed", "max", maxRecipients)
 	}
 	seen := map[string]bool{}
 	recipients := make([]string, 0, len(cfg.Recipients))
 	for _, r := range cfg.Recipients {
 		a, err := mail.ParseAddress(strings.TrimSpace(r))
 		if err != nil {
-			return nil, fmt.Errorf("invalid recipient %q", r)
+			return nil, apimsg.New("recipient_invalid", "invalid recipient {recipient}", "recipient", r)
 		}
 		key := strings.ToLower(a.Address)
 		if !seen[key] {
@@ -112,23 +113,23 @@ func validateWebhook(config, secret json.RawMessage) (json.RawMessage, error) {
 	}
 	cfg.URL = strings.TrimSpace(cfg.URL)
 	if cfg.URL == "" {
-		return nil, errors.New("url is required")
+		return nil, apimsg.New("url_required", "url is required")
 	}
 	if len(cfg.URL) > maxWebhookURL {
-		return nil, errors.New("url is too long")
+		return nil, apimsg.New("url_too_long", "url is too long")
 	}
 	u, err := url.Parse(cfg.URL)
 	switch {
 	case err != nil:
-		return nil, errors.New("url is invalid")
+		return nil, apimsg.New("url_invalid", "url is invalid")
 	case u.Scheme != "https" && u.Scheme != "http":
-		return nil, errors.New("url must use http or https")
+		return nil, apimsg.New("url_scheme", "url must use http or https")
 	case u.Hostname() == "":
-		return nil, errors.New("url must include a host")
+		return nil, apimsg.New("url_no_host", "url must include a host")
 	case u.User != nil:
-		return nil, errors.New("url must not include credentials")
+		return nil, apimsg.New("url_credentials", "url must not include credentials")
 	case u.Fragment != "":
-		return nil, errors.New("url must not include a fragment")
+		return nil, apimsg.New("url_fragment", "url must not include a fragment")
 	}
 	if secret != nil {
 		var sec WebhookSecret
@@ -136,7 +137,7 @@ func validateWebhook(config, secret json.RawMessage) (json.RawMessage, error) {
 			return nil, fmt.Errorf("invalid webhook secret: %w", err)
 		}
 		if n := len(sec.SigningSecret); n < minWebhookSecret || n > maxWebhookSecret {
-			return nil, fmt.Errorf("signing_secret must be between %d and %d characters", minWebhookSecret, maxWebhookSecret)
+			return nil, apimsg.New("signing_secret_length", "signing_secret must be between {min} and {max} characters", "min", minWebhookSecret, "max", maxWebhookSecret)
 		}
 	}
 	return json.Marshal(cfg)

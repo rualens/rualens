@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"golang.org/x/oauth2"
+
+	"github.com/rualens/rualens/core/internal/apimsg"
 )
 
 const (
@@ -120,16 +122,16 @@ func validateGraph(config json.RawMessage) error {
 	}
 	if cfg.Mailbox != "" {
 		if a, err := mail.ParseAddress(cfg.Mailbox); err != nil || a.Address != cfg.Mailbox {
-			return errors.New("mailbox must be an email address")
+			return apimsg.New("mailbox_invalid", "mailbox must be an email address")
 		}
 	}
 	for _, p := range []string{cfg.Folder, cfg.MoveTo} {
 		if strings.Contains(p, "//") {
-			return fmt.Errorf("folder %q has an empty segment", p)
+			return apimsg.New("folder_empty_segment", "folder {folder} has an empty segment", "folder", p)
 		}
 	}
 	if cfg.MoveTo != "" && strings.EqualFold(cfg.MoveTo, cfg.Folder) {
-		return errors.New("move_to must differ from folder")
+		return apimsg.New("move_to_same_folder", "move_to must differ from folder")
 	}
 	return validateDeleteProcessed(cfg.DeleteProcessed, cfg.MarkRead, cfg.MoveTo, cfg.DeleteNonReports)
 }

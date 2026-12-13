@@ -14,6 +14,8 @@ import (
 
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/jwt"
+
+	"github.com/rualens/rualens/core/internal/apimsg"
 )
 
 func init() {
@@ -279,7 +281,7 @@ func validateName(s string) error {
 	if strings.IndexFunc(s, func(r rune) bool {
 		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '.' || r == '_')
 	}) >= 0 {
-		return errors.New("may only contain letters, digits, dots, dashes and underscores")
+		return apimsg.New("dns_value_name", "{field} may only contain letters, digits, dots, dashes and underscores")
 	}
 	return nil
 }

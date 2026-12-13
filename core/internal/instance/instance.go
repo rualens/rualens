@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/rualens/rualens/core/internal/apimsg"
 	"github.com/rualens/rualens/core/internal/crypto"
 )
 
@@ -106,13 +107,33 @@ var (
 var errNoKey = errors.New("instance: secrets need RUALENS_ENCRYPTION_KEY")
 
 // ValidationError explains why values were refused.
-type ValidationError struct{ Message string }
+type ValidationError struct {
+	Message string
+	// Msg is the message the UI translates, nil for values only a client
+	// of the API gets wrong.
+	Msg *apimsg.Error
+}
 
 func (e *ValidationError) Error() string { return e.Message }
 
-// Invalid returns a ValidationError.
+func (e *ValidationError) Unwrap() error {
+	if e.Msg == nil {
+		return nil
+	}
+	return e.Msg
+}
+
+// Invalid returns a ValidationError about a value only a client of the API
+// gets wrong, such as an unknown field.
 func Invalid(format string, args ...any) error {
 	return &ValidationError{Message: fmt.Sprintf(format, args...)}
+}
+
+// InvalidMsg returns a ValidationError about a value a person entered,
+// whose message the UI translates (see apimsg.New).
+func InvalidMsg(key, text string, params ...any) error {
+	m := apimsg.New(key, text, params...)
+	return &ValidationError{Message: m.Error(), Msg: m}
 }
 
 // cacheTTL bounds how long another process keeps using values changed by

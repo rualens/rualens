@@ -27,7 +27,7 @@ func (s *Server) updateRetention(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if err := in.Validate(); err != nil {
-		return badRequest("%v", err)
+		return invalidErr(err)
 	}
 	if err := retention.Save(ctx, s.db, orgID, in); err != nil {
 		return err

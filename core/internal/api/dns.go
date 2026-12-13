@@ -152,7 +152,7 @@ func (in *dnsConnectionInput) validate(k dnsprovider.Kind) error {
 	if in.Name != nil {
 		*in.Name = strings.TrimSpace(*in.Name)
 		if *in.Name == "" || len(*in.Name) > 100 {
-			return badRequest("name must be between 1 and 100 characters")
+			return invalid("name_length", "name must be between 1 and 100 characters")
 		}
 	}
 	if in.Zones != nil {
@@ -160,11 +160,11 @@ func (in *dnsConnectionInput) validate(k dnsprovider.Kind) error {
 			return badRequest("%s lists its zones: zones cannot be given", k.Name)
 		}
 		if len(*in.Zones) > maxManualZones {
-			return badRequest("zones lists too many zones")
+			return invalid("zones_too_many", "zones lists too many zones")
 		}
 		for _, z := range *in.Zones {
 			if !domainRe.MatchString(dnsprovider.NormalizeZone(z)) {
-				return badRequest("invalid zone %q", z)
+				return invalid("zone_invalid", "invalid zone {zone}", "zone", z)
 			}
 		}
 	}
@@ -198,7 +198,7 @@ func (s *Server) createDNSConnection(w http.ResponseWriter, r *http.Request) err
 		return err
 	}
 	if !k.ListsZones && (in.Zones == nil || len(*in.Zones) == 0) {
-		return badRequest("%s cannot list its zones: give them in zones", k.Name)
+		return invalid("zones_required", "{provider} cannot list its zones: give them in zones", "provider", k.Name)
 	}
 	v, err := in.values(k)
 	if err != nil {
@@ -206,7 +206,7 @@ func (s *Server) createDNSConnection(w http.ResponseWriter, r *http.Request) err
 	}
 	config, secret, err := k.Split(v, false)
 	if err != nil {
-		return badRequest("%v", err)
+		return invalidErr(err)
 	}
 	ctx := r.Context()
 	var manual []string
@@ -270,14 +270,14 @@ func (s *Server) updateDNSConnection(w http.ResponseWriter, r *http.Request) err
 		return err
 	}
 	if in.Zones != nil && len(*in.Zones) == 0 {
-		return badRequest("zones cannot be empty")
+		return invalid("zones_empty", "zones cannot be empty")
 	}
 	given, err := in.values(k)
 	if err != nil {
 		return err
 	}
 	if _, _, err := k.Split(given, true); err != nil {
-		return badRequest("%v", err)
+		return invalidErr(err)
 	}
 	// Merge the given values over the stored ones, then check the whole.
 	v, err := dnsconn.Values(ctx, s.db, s.box, orgID, id)
@@ -297,7 +297,7 @@ func (s *Server) updateDNSConnection(w http.ResponseWriter, r *http.Request) err
 	}
 	config, secret, err := k.Split(v, false)
 	if err != nil {
-		return badRequest("%v", err)
+		return invalidErr(err)
 	}
 	zones := cur.Zones
 	if in.Zones != nil {
@@ -468,8 +468,7 @@ func (s *Server) applyDNSFix(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if !slices.Contains(suggestedFixes(res), in) {
-		return &apiError{Status: http.StatusConflict, Code: "fix_not_suggested",
-			Message: "the DNS check no longer suggests this change: check the domain again"}
+		return coded(http.StatusConflict, "fix_not_suggested", "the DNS check no longer suggests this change: check the domain again")
 	}
 	applied, err := s.applyChange(ctx, orgID, id, name, in)
 	if err != nil {
@@ -488,8 +487,7 @@ func (s *Server) applyChange(ctx context.Context, orgID, domainID uuid.UUID, dom
 	}
 	m := dnsconn.ForDomain(conns, in.Name)
 	if m.Connection == nil {
-		return appliedFix{}, &apiError{Status: http.StatusConflict, Code: "no_dns_connection",
-			Message: "no connected DNS provider serves the zone of " + in.Name}
+		return appliedFix{}, coded(http.StatusConflict, "no_dns_connection", "no connected DNS provider serves the zone of {name}", "name", in.Name)
 	}
 	p, err := dnsconn.Open(ctx, s.db, s.box, s.dnsClient, orgID, *m.Connection)
 	if err != nil {

@@ -5,9 +5,10 @@ package sources
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
+
+	"github.com/rualens/rualens/core/internal/apimsg"
 )
 
 // Message is a raw RFC 5322 message retrieved from a source.
@@ -44,7 +45,7 @@ func deletes(res Result, deleteProcessed, deleteNonReports bool) bool {
 // delete_processed removes anyway.
 func validateDeleteProcessed(deleteProcessed, markRead bool, moveTo string, deleteNonReports bool) error {
 	if deleteProcessed && (markRead || moveTo != "" || deleteNonReports) {
-		return errors.New("delete_processed cannot be combined with mark_read, move_to or delete_non_reports")
+		return apimsg.New("delete_processed_combined", "delete_processed cannot be combined with mark_read, move_to or delete_non_reports")
 	}
 	return nil
 }

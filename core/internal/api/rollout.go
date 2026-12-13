@@ -56,13 +56,11 @@ func (s *Server) applyRolloutStep(w http.ResponseWriter, r *http.Request) error 
 	}
 	switch {
 	case st.NextRecord == nil:
-		return &apiError{Status: http.StatusConflict, Code: "no_next_step", Message: "the rollout has no record to publish"}
+		return coded(http.StatusConflict, "no_next_step", "the rollout has no record to publish")
 	case st.NextRecord.Value != in.Record:
-		return &apiError{Status: http.StatusConflict, Code: "step_changed",
-			Message: "the rollout now suggests another record: check the domain again"}
+		return coded(http.StatusConflict, "step_changed", "the rollout now suggests another record: check the domain again")
 	case st.Next != nil && !st.Ready && !in.Force:
-		return &apiError{Status: http.StatusConflict, Code: "not_ready",
-			Message: "the next step is not safe yet: resolve what blocks it, or apply it anyway"}
+		return coded(http.StatusConflict, "not_ready", "the next step is not safe yet: resolve what blocks it, or apply it anyway")
 	}
 	old := ""
 	if len(st.Records) == 1 {

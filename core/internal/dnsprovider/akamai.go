@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -15,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rualens/rualens/core/internal/apimsg"
 )
 
 func init() {
@@ -44,7 +45,7 @@ var akamaiBase = ""
 
 func validateAkamaiHost(s string) error {
 	if !strings.HasSuffix(s, ".akamaiapis.net") || validateName(s) != nil {
-		return errors.New("must be the host of an API client, ending in .akamaiapis.net")
+		return apimsg.New("dns_value_akamai_host", "{field} must be the host of an API client, ending in .akamaiapis.net")
 	}
 	return nil
 }

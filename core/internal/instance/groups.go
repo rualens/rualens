@@ -88,11 +88,11 @@ func smtpConfig(v Values) (config.SMTPConfig, error) {
 		c.Port = defaultPort
 	}
 	if c.Port < 1 || c.Port > 65535 {
-		return config.SMTPConfig{}, Invalid("port must be between 1 and 65535")
+		return config.SMTPConfig{}, InvalidMsg("smtp_port_range", "port must be between 1 and 65535")
 	}
 	from, err := mail.ParseAddress(v.String("from"))
 	if err != nil {
-		return config.SMTPConfig{}, Invalid("from must be an email address, such as RuaLens <dmarc@example.com>")
+		return config.SMTPConfig{}, InvalidMsg("smtp_from_invalid", "from must be an email address, such as RuaLens <dmarc@example.com>")
 	}
 	c.From = from
 	return c, nil
@@ -123,7 +123,7 @@ var Microsoft = Group{
 	},
 	Validate: func(v Values) error {
 		if strings.TrimSpace(v.String("tenant")) == "" {
-			return Invalid("tenant is required: a tenant ID or domain, or common, organizations or consumers")
+			return InvalidMsg("tenant_required", "tenant is required: a tenant ID or domain, or common, organizations or consumers")
 		}
 		return validateClient(v)
 	},
@@ -131,7 +131,7 @@ var Microsoft = Group{
 
 func validateClient(v Values) error {
 	if strings.TrimSpace(v.String("client_id")) != "" && v.String("client_secret") == "" {
-		return Invalid("client_secret is required with client_id")
+		return InvalidMsg("client_secret_required", "client_secret is required with client_id")
 	}
 	return nil
 }
@@ -304,7 +304,8 @@ var Retention = func() Group {
 func validateRetention(v Values) error {
 	for _, f := range retentionFields {
 		if n := v.Int(f.name); n != 0 && (n < f.min || n > retention.MaxDays) {
-			return Invalid("%s must be between %d and %d days, or 0 to keep forever", f.name, f.min, retention.MaxDays)
+			return InvalidMsg("retention_days_range", "{field} must be between {min} and {max} days, or 0 to keep forever",
+				"field", f.name, "min", f.min, "max", retention.MaxDays)
 		}
 	}
 	return nil
@@ -335,7 +336,7 @@ var Uploads = Group{
 	Fields: []Field{{Name: "max_mb", Env: "RUALENS_MAX_UPLOAD_MB", Kind: Int, Default: 25}},
 	Validate: func(v Values) error {
 		if n := v.Int("max_mb"); n < 1 || n > maxUploadMB {
-			return Invalid("max_mb must be between 1 and %d", maxUploadMB)
+			return InvalidMsg("max_upload_range", "max_mb must be between 1 and {max}", "max", maxUploadMB)
 		}
 		return nil
 	},

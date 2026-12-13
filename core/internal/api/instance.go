@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/rualens/rualens/core/internal/apimsg"
 	"github.com/rualens/rualens/core/internal/audit"
 	"github.com/rualens/rualens/core/internal/auth"
 	"github.com/rualens/rualens/core/internal/instance"
@@ -118,8 +119,8 @@ type securityEmailsInput struct {
 
 func (s *Server) readSecurityEmails(r *http.Request) (bool, error) {
 	if len(s.cfg.SecurityNotifyEmails) > 0 {
-		return false, &apiError{Status: http.StatusConflict, Code: "locked",
-			Message: securityEnv + " decides who receives the security emails"}
+		return false, msgError(http.StatusConflict, "locked", apimsg.New("security_emails_locked",
+			"{name} decides who receives the security emails", "name", securityEnv))
 	}
 	var in securityEmailsInput
 	if err := readJSON(r, &in); err != nil {
@@ -191,7 +192,7 @@ func (s *Server) addInstanceAdmin(w http.ResponseWriter, r *http.Request) error 
 	}
 	in.Email = strings.TrimSpace(in.Email)
 	if in.Email == "" {
-		return badRequest("email is required")
+		return invalid("email_required", "email is required")
 	}
 	ctx := r.Context()
 	var known int
@@ -200,8 +201,7 @@ func (s *Server) addInstanceAdmin(w http.ResponseWriter, r *http.Request) error 
 		return err
 	}
 	if known == 0 {
-		return &apiError{Status: http.StatusNotFound, Code: "user_not_found",
-			Message: "no user with this verified email has signed in yet"}
+		return coded(http.StatusNotFound, "user_not_found", "no user with this verified email has signed in yet")
 	}
 	// A user may be known under several issuers with the same email.
 	ids, err := collect(ctx, s, func(row pgx.Rows) (uuid.UUID, error) {
@@ -215,8 +215,7 @@ func (s *Server) addInstanceAdmin(w http.ResponseWriter, r *http.Request) error 
 		return err
 	}
 	if len(ids) == 0 {
-		return &apiError{Status: http.StatusConflict, Code: "already_admin",
-			Message: "this user is already an instance administrator"}
+		return coded(http.StatusConflict, "already_admin", "this user is already an instance administrator")
 	}
 	for _, id := range ids {
 		s.recordInstanceAudit(ctx, requestActor(ctx), "instance_admin.add", id.String(),
@@ -257,8 +256,7 @@ func (s *Server) removeInstanceAdmin(w http.ResponseWriter, r *http.Request) err
 			return err
 		}
 		if left == 0 {
-			return &apiError{Status: http.StatusConflict, Code: "last_admin",
-				Message: "the instance needs an administrator: add another one first, or set RUALENS_ADMIN_EMAIL"}
+			return coded(http.StatusConflict, "last_admin", "the instance needs an administrator: add another one first, or set RUALENS_ADMIN_EMAIL")
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -334,8 +332,7 @@ func (s *Server) getInstanceSettings(w http.ResponseWriter, r *http.Request) err
 	return writeJSON(w, http.StatusOK, showSettings(g, st))
 }
 
-var errSettingsLocked = &apiError{Status: http.StatusConflict, Code: "locked",
-	Message: "these settings are set by environment variables; change them there"}
+var errSettingsLocked = coded(http.StatusConflict, "locked", "these settings are set by environment variables; change them there")
 
 // saveInstanceSettings changes a group: fields left out keep their value,
 // secrets left out stay as they are and an empty secret clears it.
@@ -356,9 +353,8 @@ func (s *Server) saveInstanceSettings(w http.ResponseWriter, r *http.Request) er
 	if errors.Is(err, instance.ErrLocked) {
 		return errSettingsLocked
 	}
-	var invalid *instance.ValidationError
-	if errors.As(err, &invalid) {
-		return badRequest("%s", invalid.Message)
+	if _, ok := errors.AsType[*instance.ValidationError](err); ok {
+		return invalidErr(err)
 	}
 	if err != nil {
 		return err
@@ -421,7 +417,7 @@ func (s *Server) testSMTP(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	u := auth.UserFrom(ctx)
 	if u.Email == "" {
-		return badRequest("your account has no email address")
+		return invalid("account_no_email", "your account has no email address")
 	}
 	var lang string
 	if err := s.db.QueryRow(ctx, `SELECT coalesce(locale, '') FROM users WHERE id = $1`, u.ID).Scan(&lang); err != nil {

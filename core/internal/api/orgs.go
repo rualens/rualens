@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"mime"
@@ -18,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/rualens/rualens/core/internal/apimsg"
 	"github.com/rualens/rualens/core/internal/audit"
 	"github.com/rualens/rualens/core/internal/auth"
 	"github.com/rualens/rualens/core/internal/branding"
@@ -205,7 +205,7 @@ type orgInput struct {
 func (in *orgInput) validate() error {
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Name == "" || len(in.Name) > 100 {
-		return badRequest("name must be between 1 and 100 characters")
+		return invalid("name_length", "name must be between 1 and 100 characters")
 	}
 	return nil
 }
@@ -227,7 +227,7 @@ func (s *Server) createOrg(w http.ResponseWriter, r *http.Request) error {
 	if ok, err := s.canCreateOrg(r.Context(), admin); err != nil {
 		return err
 	} else if !ok {
-		return &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "organization creation is disabled"}
+		return &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "organization creation is disabled", Key: "org_creation_disabled"}
 	}
 	ret, err := s.instance.RetentionDefaults(r.Context())
 	if err != nil {
@@ -327,7 +327,7 @@ func (s *Server) updateOrg(w http.ResponseWriter, r *http.Request) error {
 		}
 		c, err := branding.NormalizeColor(c)
 		if err != nil {
-			return badRequest("%v", err)
+			return invalidErr(err)
 		}
 		color = &c
 	}
@@ -350,10 +350,12 @@ func (s *Server) putLogo(w http.ResponseWriter, r *http.Request) error {
 	contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	data, err = branding.CheckLogo(contentType, data)
 	if errors.Is(err, branding.ErrTooLarge) {
-		return &apiError{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Message: err.Error()}
+		ae := invalidErr(err)
+		ae.Status, ae.Code = http.StatusRequestEntityTooLarge, "too_large"
+		return ae
 	}
 	if err != nil {
-		return badRequest("%v", err)
+		return invalidErr(err)
 	}
 	if _, err := s.db.Exec(r.Context(), `UPDATE organizations SET logo = $2, logo_type = $3, logo_updated_at = now() WHERE id = $1`,
 		orgFrom(r.Context()).ID, data, contentType); err != nil {
@@ -470,7 +472,7 @@ func (s *Server) createInvitation(w http.ResponseWriter, r *http.Request) error 
 	}
 	addr, err := mail.ParseAddress(strings.TrimSpace(in.Email))
 	if err != nil {
-		return badRequest("invalid email address")
+		return invalid("email_invalid", "invalid email address")
 	}
 	rl, ok := parseRole(in.Role)
 	if !ok {
@@ -524,8 +526,8 @@ func (s *Server) resendInvitation(w http.ResponseWriter, r *http.Request) error 
 		if !exists {
 			return errNotFound
 		}
-		return &apiError{Status: http.StatusTooManyRequests, Code: "rate_limited",
-			Message: fmt.Sprintf("the invitation email can be resent once every %d minutes", int(invitationEmailInterval.Minutes()))}
+		return msgError(http.StatusTooManyRequests, "rate_limited", apimsg.New("invitation_resend_wait",
+			"the invitation email can be resent once every {minutes} minutes", "minutes", int(invitationEmailInterval.Minutes())))
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
@@ -620,7 +622,7 @@ func (s *Server) resolveInvitation(w http.ResponseWriter, r *http.Request, accep
 	ctx := r.Context()
 	u := auth.UserFrom(ctx)
 	if !u.EmailVerified {
-		return &apiError{Status: http.StatusForbidden, Code: "email_unverified", Message: "verify your email address first"}
+		return coded(http.StatusForbidden, "email_unverified", "verify your email address first")
 	}
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		var orgID uuid.UUID
@@ -731,7 +733,7 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) error {
 
 // errManagedMembership rejects changes to memberships granted by group
 // mappings; they follow the user's groups.
-var errManagedMembership = conflict("this membership comes from an identity provider group; change the group or its mapping instead")
+var errManagedMembership = conflict("membership_managed", "this membership comes from an identity provider group; change the group or its mapping instead")
 
 // ensureOwner fails when an organization would be left without owners.
 func ensureOwner(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error {
@@ -741,7 +743,7 @@ func ensureOwner(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) error {
 		return err
 	}
 	if owners == 0 {
-		return conflict("an organization must keep at least one owner")
+		return conflict("last_owner", "an organization must keep at least one owner")
 	}
 	return nil
 }

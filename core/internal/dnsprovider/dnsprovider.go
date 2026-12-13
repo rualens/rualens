@@ -20,6 +20,7 @@ import (
 
 	"github.com/libdns/libdns"
 
+	"github.com/rualens/rualens/core/internal/apimsg"
 	"github.com/rualens/rualens/core/internal/safehttp"
 )
 
@@ -68,7 +69,9 @@ type Field struct {
 	// Default is the value used when an optional field is left empty.
 	Default     string `json:"default,omitempty"`
 	Placeholder string `json:"placeholder,omitempty"`
-	// Help says where to find the value, in English.
+	// Help says where to find the value, in English. The UI translates the
+	// label and help under dnsField.<kind>.<key> in its catalogs, which
+	// TestCatalog keeps in step.
 	Help string `json:"help,omitempty"`
 	// Validate checks a value that is not empty, such as a region name
 	// that becomes part of a URL.
@@ -152,9 +155,9 @@ func (k Kind) Split(v Values, partial bool) (config, secret Values, err error) {
 		s = strings.TrimSpace(s)
 		switch {
 		case len(s) > maxValue:
-			return nil, nil, fmt.Errorf("%s is too long", f.Label)
+			return nil, nil, apimsg.New("dns_field_too_long", "{field} is too long", "field", f.Label, "kind", k.ID, "key", f.Key)
 		case s == "" && !f.Optional && !partial:
-			return nil, nil, fmt.Errorf("%s is required", f.Label)
+			return nil, nil, apimsg.New("dns_field_required", "{field} is required", "field", f.Label, "kind", k.ID, "key", f.Key)
 		case s != "" && f.Type == FieldSelect && !slices.Contains(f.Options, s):
 			return nil, nil, fmt.Errorf("%s must be one of %s", f.Label, strings.Join(f.Options, ", "))
 		case !ok:
@@ -162,6 +165,9 @@ func (k Kind) Split(v Values, partial bool) (config, secret Values, err error) {
 		}
 		if s != "" && f.Validate != nil {
 			if err := f.Validate(s); err != nil {
+				if m := apimsg.From(err); m != nil {
+					return nil, nil, m.With("field", f.Label, "kind", k.ID, "key", f.Key)
+				}
 				return nil, nil, fmt.Errorf("%s: %w", f.Label, err)
 			}
 		}

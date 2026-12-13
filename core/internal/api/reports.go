@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/rualens/rualens/core/internal/apimsg"
 	"github.com/rualens/rualens/core/internal/dmarc"
 	"github.com/rualens/rualens/core/internal/ingest"
 	"github.com/rualens/rualens/core/internal/senders"
@@ -56,10 +57,10 @@ func parseFilters(r *http.Request) (filters, error) {
 		f.From = f.To.AddDate(0, 0, -29)
 	}
 	if f.From.After(f.To) {
-		return f, badRequest("from must not be after to")
+		return f, invalid("range_reversed", "from must not be after to")
 	}
 	if f.To.Sub(f.From) > 3*366*24*time.Hour {
-		return f, badRequest("date range must not exceed three years")
+		return f, invalid("range_too_long", "date range must not exceed three years")
 	}
 	// domain_id can repeat, and each value can list several IDs separated by commas.
 	for _, v := range q["domain_id"] {
@@ -332,8 +333,7 @@ func (s *Server) getReportRaw(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if raw == nil {
-		return &apiError{Status: http.StatusGone, Code: "gone",
-			Message: "the original report was deleted by the data retention settings"}
+		return coded(http.StatusGone, "gone", "the original report was deleted by the data retention settings")
 	}
 	zr, err := gzip.NewReader(bytes.NewReader(raw))
 	if err != nil {
@@ -597,8 +597,8 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) error {
 		}
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
-			return &apiError{Status: http.StatusRequestEntityTooLarge, Code: "too_large",
-				Message: fmt.Sprintf("upload exceeds %d MB", maxBytes>>20)}
+			return msgError(http.StatusRequestEntityTooLarge, "too_large", apimsg.New("upload_too_large",
+				"upload exceeds {mb} MB", "mb", maxBytes>>20))
 		}
 		if err != nil {
 			return badRequest("invalid multipart body: %v", err)
@@ -607,12 +607,12 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) error {
 			continue
 		}
 		if n >= maxUploadFiles {
-			return badRequest("at most %d files per upload", maxUploadFiles)
+			return invalid("upload_too_many_files", "at most {max} files per upload", "max", maxUploadFiles)
 		}
 		data, err := io.ReadAll(part)
 		if errors.As(err, &maxErr) {
-			return &apiError{Status: http.StatusRequestEntityTooLarge, Code: "too_large",
-				Message: fmt.Sprintf("upload exceeds %d MB", maxBytes>>20)}
+			return msgError(http.StatusRequestEntityTooLarge, "too_large", apimsg.New("upload_too_large",
+				"upload exceeds {mb} MB", "mb", maxBytes>>20))
 		}
 		if err != nil {
 			return badRequest("read %s: %v", part.FileName(), err)
@@ -624,7 +624,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) error {
 		results = append(results, fileResult{File: part.FileName(), Outcomes: outcomes})
 	}
 	if len(results) == 0 {
-		return badRequest(`no files found in the "files" field`)
+		return invalid("upload_no_files", `no files found in the "files" field`)
 	}
 	return writeJSON(w, http.StatusOK, map[string]any{"files": results})
 }

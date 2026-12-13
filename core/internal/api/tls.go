@@ -156,8 +156,7 @@ func (s *Server) getTLSReportRaw(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if raw == nil {
-		return &apiError{Status: http.StatusGone, Code: "gone",
-			Message: "the original report was deleted by the data retention settings"}
+		return coded(http.StatusGone, "gone", "the original report was deleted by the data retention settings")
 	}
 	zr, err := gzip.NewReader(bytes.NewReader(raw))
 	if err != nil {

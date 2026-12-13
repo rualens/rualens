@@ -60,6 +60,7 @@ Full stack (run in `deploy/`): `./setup.sh` once to generate `.env`, then `docke
 - Routes live under `/api/v1`.
 - Org-scoped routes sit under `/orgs/{orgID}`. The `orgAccess` middleware resolves the caller's role there, and mutations are gated with `requireRole(roleAdmin|roleOwner)`.
 - Handlers have the signature `func(w, r) error` and are wrapped with `s.handle`. Return an `*apiError` (status, code, message) for client errors; any other error becomes a 500.
+- Errors a person can cause carry a key the UI translates: build them with `invalid`, `conflict` or `coded` in the API, `apimsg.New` in other packages (wrapped in the API with `invalidErr`), with a literal snake_case key and an English text whose `{name}` placeholders the params fill. Add the key under `apiError` in `ui/src/locales/en.json` and `it.json`; `TestCatalog` in `internal/apimsg` fails when one is missing. `badRequest` is for mistakes of an API client, such as malformed JSON, shown in English.
 - Write the HTTP response only after a DB transaction commits.
 - `openapi.yaml` describes every route; tests fail when it misses a route or misstates its role or token access. Update it with any change to a route, its body or its response. It is licensed under MIT-0 (`LICENSE-OPENAPI`), not AGPL-3.0, so the documentation site and API clients can use it.
 

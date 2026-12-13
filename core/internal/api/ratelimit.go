@@ -2,13 +2,13 @@ package api
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"math"
 	"net/http"
 	"strconv"
 	"time"
 
+	"github.com/rualens/rualens/core/internal/apimsg"
 	"github.com/rualens/rualens/core/internal/auth"
 )
 
@@ -87,8 +87,8 @@ func (s *Server) limit(l rateLimit) func(http.Handler) http.Handler {
 			secs := int(math.Ceil(wait.Seconds()))
 			slog.Warn("request rate limited", "limit", over, "method", r.Method, "path", r.URL.Path, "retry_after", secs)
 			w.Header().Set("Retry-After", strconv.Itoa(secs))
-			writeError(w, r, &apiError{Status: http.StatusTooManyRequests, Code: "rate_limited",
-				Message: fmt.Sprintf("too many requests: try again in %d seconds", secs)})
+			writeError(w, r, msgError(http.StatusTooManyRequests, "rate_limited", apimsg.New("rate_limited",
+				"too many requests: try again in {seconds} seconds", "seconds", secs)))
 		})
 	}
 }

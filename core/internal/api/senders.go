@@ -106,18 +106,18 @@ func (s *Server) createApprovedSender(w http.ResponseWriter, r *http.Request) er
 		a.Provider = in.Provider
 	case in.PTRDomain != "":
 		if !validPTRDomain(in.PTRDomain) {
-			return badRequest("invalid ptr_domain, expected a domain such as mail.example.com")
+			return invalid("ptr_domain_invalid", "invalid ptr_domain, expected a domain such as mail.example.com")
 		}
 		a.PTRDomain = in.PTRDomain
 	default:
 		p, err := parseRange(in.IPRange)
 		if err != nil {
-			return badRequest("invalid ip_range, expected an IP address or a CIDR range")
+			return invalid("ip_range_invalid", "invalid ip_range, expected an IP address or a CIDR range")
 		}
 		a.IPRange = &p
 	}
 	if len(in.Note) > 500 {
-		return badRequest("note must be at most 500 characters")
+		return invalid("note_too_long", "note must be at most 500 characters")
 	}
 	if in.DomainID != nil && *in.DomainID != "" {
 		var name string
@@ -145,7 +145,7 @@ func (s *Server) createApprovedSender(w http.ResponseWriter, r *http.Request) er
 	).Scan(&a.ID, &a.DomainID, &a.Note, &a.CreatedAt)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		return conflict("sender already approved")
+		return conflict("sender_approved", "sender already approved")
 	}
 	if err != nil {
 		return err

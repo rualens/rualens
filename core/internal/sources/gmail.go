@@ -14,6 +14,8 @@ import (
 	"strings"
 
 	"golang.org/x/oauth2"
+
+	"github.com/rualens/rualens/core/internal/apimsg"
 )
 
 const (
@@ -95,7 +97,7 @@ func validateGmail(config json.RawMessage) error {
 		return err
 	}
 	if cfg.MoveTo != "" && strings.EqualFold(cfg.MoveTo, cfg.Label) {
-		return errors.New("move_to must differ from label")
+		return apimsg.New("move_to_same_label", "move_to must differ from label")
 	}
 	return validateDeleteProcessed(cfg.DeleteProcessed, cfg.MarkRead, cfg.MoveTo, cfg.DeleteNonReports)
 }

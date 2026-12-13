@@ -2885,7 +2885,22 @@ components:
               examples: [not_found]
             message:
               type: string
+              description: What went wrong, in English.
               examples: [not found]
+            key:
+              type: string
+              description: |
+                Names the message, for clients that show it in another
+                language, such as `name_length`; absent when the message is
+                for a developer or carries a third party's text. Keys are
+                stable; new ones may be added.
+              examples: [not_found]
+            params:
+              type: object
+              description: |
+                The values the message names, such as `{"max": 100}`, for the
+                placeholders of the translated text.
+              additionalProperties: true
 
     Role:
       type: string
@@ -3615,7 +3630,15 @@ components:
           items: {type: string, enum: [reports, rua, manual]}
         warning:
           type: string
-          description: Set for a domain linked by hand whose reports did not arrive from the source recently.
+          description: Set for a domain linked by hand whose reports did not arrive from the source recently, in English.
+        warning_code:
+          type: string
+          enum: [no_recent_reports]
+          description: Names the warning, for clients that show it in another language.
+        warning_params:
+          type: object
+          description: 'The values of the warning: `domain` and `days`.'
+          additionalProperties: true
 
     DNSFinding:
       type: object

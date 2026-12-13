@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/rualens/rualens/core/internal/alerts"
+	"github.com/rualens/rualens/core/internal/apimsg"
 	"github.com/rualens/rualens/core/internal/auth"
 	"github.com/rualens/rualens/core/internal/config"
 	"github.com/rualens/rualens/core/internal/crypto"
@@ -321,22 +322,57 @@ type apiError struct {
 	Status  int    `json:"-"`
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	// Key names the message in the UI's catalogs, under apiError, and Params
+	// fill it; the UI shows Message when it does not know the key. Errors
+	// that carry a third party's text have none.
+	Key    string         `json:"key,omitempty"`
+	Params map[string]any `json:"params,omitempty"`
 }
 
 func (e *apiError) Error() string { return e.Message }
 
 var (
-	errNotFound     = &apiError{Status: http.StatusNotFound, Code: "not_found", Message: "not found"}
-	errForbidden    = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "insufficient permissions"}
+	errNotFound     = &apiError{Status: http.StatusNotFound, Code: "not_found", Message: "not found", Key: "not_found"}
+	errForbidden    = &apiError{Status: http.StatusForbidden, Code: "forbidden", Message: "insufficient permissions", Key: "forbidden"}
 	errUnauthorized = &apiError{Status: http.StatusUnauthorized, Code: "unauthorized", Message: "authentication required"}
 )
 
+// badRequest reports a request that a client of the API, not a person,
+// got wrong, such as malformed JSON; the UI shows its English message.
 func badRequest(format string, args ...any) error {
 	return &apiError{Status: http.StatusBadRequest, Code: "bad_request", Message: fmt.Sprintf(format, args...)}
 }
 
-func conflict(format string, args ...any) error {
-	return &apiError{Status: http.StatusConflict, Code: "conflict", Message: fmt.Sprintf(format, args...)}
+// invalid reports a value a person entered that cannot be used, with a
+// message the UI translates (see apimsg.New).
+func invalid(key, text string, params ...any) error {
+	return msgError(http.StatusBadRequest, "bad_request", apimsg.New(key, text, params...))
+}
+
+// conflict reports a request that the current state refuses, with a
+// message the UI translates.
+func conflict(key, text string, params ...any) error {
+	return msgError(http.StatusConflict, "conflict", apimsg.New(key, text, params...))
+}
+
+// coded is an error with its own code, which is also the key of its
+// message.
+func coded(status int, code, text string, params ...any) *apiError {
+	return msgError(status, code, apimsg.New(code, text, params...))
+}
+
+func msgError(status int, code string, m *apimsg.Error) *apiError {
+	return &apiError{Status: status, Code: code, Message: m.Error(), Key: m.Key, Params: m.Params}
+}
+
+// invalidErr reports a validation error of another package as a bad
+// request, with the key of its message when it has one.
+func invalidErr(err error) *apiError {
+	ae := &apiError{Status: http.StatusBadRequest, Code: "bad_request", Message: err.Error()}
+	if m := apimsg.From(err); m != nil {
+		ae.Key, ae.Params = m.Key, m.Params
+	}
+	return ae
 }
 
 type handlerFunc func(http.ResponseWriter, *http.Request) error
@@ -477,8 +513,7 @@ func userID(ctx context.Context) *uuid.UUID {
 	return nil
 }
 
-var errTokenForbidden = &apiError{Status: http.StatusForbidden, Code: "token_forbidden",
-	Message: "API tokens cannot use this endpoint; sign in instead"}
+var errTokenForbidden = coded(http.StatusForbidden, "token_forbidden", "API tokens cannot use this endpoint; sign in instead")
 
 // requireUser refuses requests made with an API token: tokens cannot manage
 // people, tokens or the organization itself.

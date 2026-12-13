@@ -70,7 +70,7 @@ func (s *Server) startOAuth(w http.ResponseWriter, r *http.Request) error {
 	} else {
 		common := sourceInput{Name: in.Name, PollIntervalSeconds: in.PollIntervalSeconds}
 		if in.Name == nil {
-			return badRequest("name is required")
+			return invalid("name_required", "name is required")
 		}
 		if err := common.validateCommon(); err != nil {
 			return err
@@ -88,7 +88,7 @@ func (s *Server) startOAuth(w http.ResponseWriter, r *http.Request) error {
 	verifier := oauth2.GenerateVerifier()
 	authURL, err := s.sources.AuthCodeURL(r.Context(), kind, cfg, state, verifier)
 	if err != nil {
-		return badRequest("%v", err)
+		return invalidErr(err)
 	}
 	if _, err := s.db.Exec(ctx, `DELETE FROM oauth_flows WHERE expires_at < now()`); err != nil {
 		return err
@@ -183,25 +183,25 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 func (s *Server) completeOAuth(ctx context.Context, r *http.Request, f *oauthFlow) (uuid.UUID, error) {
 	q := r.URL.Query()
 	if time.Now().After(f.expiresAt) {
-		return uuid.Nil, badRequest("the authorization request expired; start again")
+		return uuid.Nil, invalid("oauth_expired", "the authorization request expired; start again")
 	}
 	c, err := r.Cookie(oauthCookie)
 	if err != nil {
-		return uuid.Nil, badRequest("the authorization was started in another browser; start again")
+		return uuid.Nil, invalid("oauth_other_browser", "the authorization was started in another browser; start again")
 	}
 	hash := sha256.Sum256([]byte(c.Value))
 	if subtle.ConstantTimeCompare(hash[:], f.browserHash) != 1 {
-		return uuid.Nil, badRequest("the authorization was started in another browser; start again")
+		return uuid.Nil, invalid("oauth_other_browser", "the authorization was started in another browser; start again")
 	}
 	if e := q.Get("error"); e != "" {
 		if e == "access_denied" {
-			return uuid.Nil, badRequest("access was not granted")
+			return uuid.Nil, invalid("oauth_denied", "access was not granted")
 		}
 		desc := q.Get("error_description")
 		if desc == "" {
 			desc = e
 		}
-		return uuid.Nil, badRequest("the provider returned an error: %s", desc)
+		return uuid.Nil, invalid("oauth_provider_error", "the provider returned an error: {error}", "error", desc)
 	}
 
 	// The user may have lost access since the flow started.
@@ -224,7 +224,7 @@ func (s *Server) completeOAuth(ctx context.Context, r *http.Request, f *oauthFlo
 		err := s.db.QueryRow(ctx, `SELECT config FROM sources WHERE id = $1 AND org_id = $2 AND kind = $3`,
 			*f.sourceID, f.orgID, f.kind).Scan(&cfg)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return uuid.Nil, badRequest("the source was deleted")
+			return uuid.Nil, invalid("source_deleted", "the source was deleted")
 		}
 		if err != nil {
 			return uuid.Nil, err
@@ -235,7 +235,7 @@ func (s *Server) completeOAuth(ctx context.Context, r *http.Request, f *oauthFlo
 	cancel()
 	if err != nil {
 		slog.Warn("oauth code exchange failed", "org", f.orgID, "kind", f.kind, "err", err)
-		return uuid.Nil, badRequest("the authorization could not be completed: %v", err)
+		return uuid.Nil, invalid("oauth_failed", "the authorization could not be completed: {error}", "error", err.Error())
 	}
 	account := s.oauthAccount(ctx, f.kind, cfg, secret)
 
@@ -252,7 +252,7 @@ func (s *Server) completeOAuth(ctx context.Context, r *http.Request, f *oauthFlo
 			return uuid.Nil, err
 		}
 		if tag.RowsAffected() == 0 {
-			return uuid.Nil, badRequest("the source was deleted")
+			return uuid.Nil, invalid("source_deleted", "the source was deleted")
 		}
 		return id, nil
 	}

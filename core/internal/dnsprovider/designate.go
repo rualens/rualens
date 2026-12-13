@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rualens/rualens/core/internal/apimsg"
 )
 
 func init() {
@@ -41,7 +43,7 @@ func init() {
 func validateHTTPSURL(s string) error {
 	u, err := url.Parse(s)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return errors.New("must be an https URL")
+		return apimsg.New("dns_value_https_url", "{field} must be an https URL")
 	}
 	return nil
 }

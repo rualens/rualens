@@ -129,7 +129,7 @@ func (s *Server) sourceResponse(ctx context.Context, orgID, id uuid.UUID) (sourc
 // checkDomainIDs refuses domain ids outside the organization.
 func (s *Server) checkDomainIDs(ctx context.Context, orgID uuid.UUID, ids []uuid.UUID) error {
 	if len(ids) > 1000 {
-		return badRequest("manual_domain_ids lists too many domains")
+		return invalid("manual_domains_too_many", "manual_domain_ids lists too many domains")
 	}
 	var n int
 	if err := s.db.QueryRow(ctx, `SELECT count(*) FROM domains WHERE org_id = $1 AND id = ANY($2)`, orgID, ids).Scan(&n); err != nil {
@@ -179,11 +179,11 @@ func (in *sourceInput) validateCommon() error {
 	if in.Name != nil {
 		*in.Name = strings.TrimSpace(*in.Name)
 		if *in.Name == "" || len(*in.Name) > 100 {
-			return badRequest("name must be between 1 and 100 characters")
+			return invalid("name_length", "name must be between 1 and 100 characters")
 		}
 	}
 	if in.PollIntervalSeconds != nil && (*in.PollIntervalSeconds < 60 || *in.PollIntervalSeconds > 86400) {
-		return badRequest("poll_interval_seconds must be between 60 and 86400")
+		return invalid("poll_interval_range", "poll_interval_seconds must be between 60 and 86400")
 	}
 	return nil
 }
@@ -194,7 +194,7 @@ func (s *Server) createSource(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if in.Name == nil {
-		return badRequest("name is required")
+		return invalid("name_required", "name is required")
 	}
 	if err := in.validateCommon(); err != nil {
 		return err
@@ -419,5 +419,5 @@ func sourceInvalid(err error) error {
 	if _, ok := errors.AsType[*sources.OptionsError](err); ok {
 		return err
 	}
-	return badRequest("%v", err)
+	return invalidErr(err)
 }

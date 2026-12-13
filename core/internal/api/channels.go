@@ -90,13 +90,13 @@ func (in *channelInput) validateName() error {
 	if in.Name != nil {
 		*in.Name = strings.TrimSpace(*in.Name)
 		if *in.Name == "" || len(*in.Name) > 100 {
-			return badRequest("name must be between 1 and 100 characters")
+			return invalid("name_length", "name must be between 1 and 100 characters")
 		}
 	}
 	return nil
 }
 
-var errEmailDisabled = badRequest("email is not configured on this instance")
+var errEmailDisabled = invalid("email_disabled", "email is not configured on this instance")
 
 func (s *Server) createChannel(w http.ResponseWriter, r *http.Request) error {
 	var in channelInput
@@ -104,7 +104,7 @@ func (s *Server) createChannel(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if in.Name == nil {
-		return badRequest("name is required")
+		return invalid("name_required", "name is required")
 	}
 	if err := in.validateName(); err != nil {
 		return err
@@ -120,7 +120,7 @@ func (s *Server) createChannel(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	if notify.IsChat(in.Kind) && len(in.Secret) == 0 {
-		return badRequest("secret with the url of the incoming webhook is required")
+		return invalid("webhook_url_required", "secret with the url of the incoming webhook is required")
 	}
 	// Without a secret of their own, webhooks get a generated one.
 	var generated string
@@ -135,7 +135,7 @@ func (s *Server) createChannel(w http.ResponseWriter, r *http.Request) error {
 	}
 	cfg, err := notify.ValidateChannel(in.Kind, in.Config, in.Secret)
 	if err != nil {
-		return badRequest("%v", err)
+		return invalidErr(err)
 	}
 
 	ctx := r.Context()
@@ -218,7 +218,7 @@ func (s *Server) updateChannel(w http.ResponseWriter, r *http.Request) error {
 		cfg = in.Config
 	}
 	if cfg, err = notify.ValidateChannel(cur.Kind, cfg, in.Secret); err != nil {
-		return badRequest("%v", err)
+		return invalidErr(err)
 	}
 	var secret []byte
 	if len(in.Secret) > 0 && notify.HasSecret(cur.Kind) {

@@ -45,7 +45,7 @@ func (s *Server) createGroupMapping(w http.ResponseWriter, r *http.Request) erro
 	}
 	in.Group = strings.TrimSpace(in.Group)
 	if in.Group == "" || len(in.Group) > 256 {
-		return badRequest("group must be between 1 and 256 characters")
+		return invalid("group_length", "group must be between 1 and 256 characters")
 	}
 	if _, ok := parseRole(in.Role); !ok {
 		return badRequest("role must be viewer, admin or owner")
@@ -60,7 +60,7 @@ func (s *Server) createGroupMapping(w http.ResponseWriter, r *http.Request) erro
 			Scan(&m.ID, &m.Group, &m.Role, &m.CreatedAt)
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return conflict("the group is already mapped")
+			return conflict("group_mapped", "the group is already mapped")
 		}
 		if err != nil {
 			return err

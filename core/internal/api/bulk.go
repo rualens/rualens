@@ -95,7 +95,7 @@ func (s *Server) addDomainsBulk(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if len(in.Domains) == 0 || len(in.Domains) > maxBulkDomains {
-		return badRequest("domains must list between 1 and %d domains", maxBulkDomains)
+		return invalid("domains_count", "domains must list between 1 and {max} domains", "max", maxBulkDomains)
 	}
 	var rua string
 	if in.RUA != "" {
@@ -105,7 +105,7 @@ func (s *Server) addDomainsBulk(w http.ResponseWriter, r *http.Request) error {
 		}
 		rua = "mailto:" + addr
 	} else if in.Publish {
-		return badRequest("publish needs a rua address")
+		return invalid("rua_required", "publish needs a rua address")
 	}
 
 	results := make([]bulkDomainResult, len(in.Domains))
@@ -214,7 +214,7 @@ func (s *Server) addDomainsBulk(w http.ResponseWriter, r *http.Request) error {
 func reportAddress(s string) (string, error) {
 	addr := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(s)), "mailto:")
 	if a, err := mail.ParseAddress(addr); err != nil || a.Address != addr || !domainRe.MatchString(addr[strings.LastIndex(addr, "@")+1:]) {
-		return "", badRequest("rua must be an email address")
+		return "", invalid("rua_invalid", "rua must be an email address")
 	}
 	return addr, nil
 }

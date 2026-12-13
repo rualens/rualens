@@ -1,7 +1,6 @@
 package dnsprovider
 
 import (
-	"errors"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -15,6 +14,8 @@ import (
 	"github.com/libdns/namedotcom"
 	"github.com/libdns/namesilo"
 	spaceship "github.com/libdns/spaceship"
+
+	"github.com/rualens/rualens/core/internal/apimsg"
 )
 
 // Registrars served by their libdns modules. The modules that cannot list
@@ -121,7 +122,7 @@ func init() {
 
 func validateIP(s string) error {
 	if _, err := netip.ParseAddr(strings.TrimSpace(s)); err != nil {
-		return errors.New("must be an IP address")
+		return apimsg.New("dns_value_ip", "{field} must be an IP address")
 	}
 	return nil
 }

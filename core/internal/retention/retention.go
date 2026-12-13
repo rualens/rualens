@@ -5,12 +5,13 @@ package retention
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/rualens/rualens/core/internal/apimsg"
 )
 
 const (
@@ -58,7 +59,8 @@ func (s Settings) Validate() error {
 		{"audit_days", s.AuditDays, MinDays},
 	} {
 		if f.v != nil && (*f.v < f.min || *f.v > MaxDays) {
-			return fmt.Errorf("%s must be between %d and %d days, or null to keep forever", f.name, f.min, MaxDays)
+			return apimsg.New("retention_days_null_range", "{field} must be between {min} and {max} days, or null to keep forever",
+				"field", f.name, "min", f.min, "max", MaxDays)
 		}
 	}
 	return nil

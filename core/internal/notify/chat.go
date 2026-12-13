@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/rualens/rualens/core/internal/apimsg"
 	"github.com/rualens/rualens/core/internal/locale"
 )
 
@@ -85,11 +86,11 @@ func validateChat(kind string, config, secret json.RawMessage) (json.RawMessage,
 		u, err := url.Parse(raw)
 		switch {
 		case raw == "":
-			return nil, errors.New("url is required")
+			return nil, apimsg.New("url_required", "url is required")
 		case len(raw) > maxWebhookURL:
-			return nil, errors.New("url is too long")
+			return nil, apimsg.New("url_too_long", "url is too long")
 		case err != nil || u.Scheme != "https" || u.User != nil || !chatHost(kind, u.Hostname(), u.Path):
-			return nil, fmt.Errorf("url must be an incoming webhook URL of %s", chatNames[kind])
+			return nil, apimsg.New("chat_url_invalid", "url must be an incoming webhook URL of {service}", "service", chatNames[kind])
 		}
 	}
 	return json.Marshal(cfg)

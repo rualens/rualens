@@ -2,7 +2,6 @@ package dnsprovider
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -14,6 +13,8 @@ import (
 
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/clientcredentials"
+
+	"github.com/rualens/rualens/core/internal/apimsg"
 )
 
 func init() {
@@ -60,7 +61,7 @@ var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]
 
 func validateUUID(s string) error {
 	if !uuidPattern.MatchString(s) {
-		return errors.New("must be an ID such as 00000000-0000-0000-0000-000000000000")
+		return apimsg.New("dns_value_uuid", "{field} must be an ID such as 00000000-0000-0000-0000-000000000000")
 	}
 	return nil
 }
