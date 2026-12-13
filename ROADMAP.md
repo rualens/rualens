@@ -80,6 +80,14 @@ This is the high-level direction of RuaLens. Individual tasks and bugs are track
 - [x] DNS changes and policy steps on the dashboard charts
 - [x] Slack, Microsoft Teams and Discord notification channels
 
+## v0.11 — Security hardening and update notifications
+
+- [x] Content-Security-Policy, HSTS and safer report downloads
+- [x] Rate limits on connection tests, syncs, DNS checks and uploads
+- [x] Hourly update check from the RuaLens website, with the severity of security releases
+- [x] Security update emails to chosen instance administrators
+- [x] API messages translated in the app
+
 ## v1.0 — Stable
 
 - [ ] Stable API and database upgrade guarantees
