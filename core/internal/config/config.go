@@ -177,13 +177,11 @@ func Load() (*Config, error) {
 		},
 	}
 
-	if key := os.Getenv("RUALENS_ENCRYPTION_KEY"); key != "" {
-		b, err := base64.StdEncoding.DecodeString(key)
-		if err != nil || len(b) != 32 {
-			return nil, fmt.Errorf("config: RUALENS_ENCRYPTION_KEY must be 32 bytes, base64 encoded (generate with: openssl rand -base64 32)")
-		}
-		c.EncryptionKey = b
+	key, err := EncryptionKey("RUALENS_ENCRYPTION_KEY")
+	if err != nil {
+		return nil, err
 	}
+	c.EncryptionKey = key
 	if c.AdminEmail != "" {
 		if a, err := mail.ParseAddress(c.AdminEmail); err != nil || a.Address != c.AdminEmail {
 			return nil, fmt.Errorf("config: RUALENS_ADMIN_EMAIL must be an email address")
@@ -255,6 +253,20 @@ func (c IdPConfig) Validate() error {
 		return fmt.Errorf("config: RUALENS_IDP_OIDC_ISSUER and RUALENS_IDP_OIDC_CLIENT_SECRET are required with RUALENS_IDP_OIDC_CLIENT_ID")
 	}
 	return nil
+}
+
+// EncryptionKey reads an encryption key from the environment variable
+// name, or nil when it is not set.
+func EncryptionKey(name string) ([]byte, error) {
+	key := os.Getenv(name)
+	if key == "" {
+		return nil, nil
+	}
+	b, err := base64.StdEncoding.DecodeString(key)
+	if err != nil || len(b) != 32 {
+		return nil, fmt.Errorf("config: %s must be 32 bytes, base64 encoded (generate with: openssl rand -base64 32)", name)
+	}
+	return b, nil
 }
 
 // RequireEncryptionKey returns an error when no encryption key is configured.

@@ -316,7 +316,7 @@ func (s *Store) load(ctx context.Context, g Group) (Settings, error) {
 		if s.box == nil {
 			return Settings{}, errNoKey
 		}
-		b, err := s.box.Open(sealed, additionalData(g.Name))
+		b, err := s.box.Open(sealed, AdditionalData(g.Name))
 		if err != nil {
 			return Settings{}, fmt.Errorf("instance: open %s secrets: %w", g.Name, err)
 		}
@@ -357,7 +357,8 @@ func normalize(f Field, v any) any {
 	return nil
 }
 
-func additionalData(group string) []byte { return []byte("instance_settings:" + group) }
+// AdditionalData is what the secrets of a group are bound to when sealed.
+func AdditionalData(group string) []byte { return []byte("instance_settings:" + group) }
 
 // Update is a change to a group: the plain values to set, and the secrets
 // to replace (an empty string clears one). Fields left out keep their
@@ -427,7 +428,7 @@ func (s *Store) Save(ctx context.Context, name string, u Update, by *uuid.UUID) 
 		if err != nil {
 			return Settings{}, err
 		}
-		if sealed, err = s.box.Seal(sb, additionalData(g.Name)); err != nil {
+		if sealed, err = s.box.Seal(sb, AdditionalData(g.Name)); err != nil {
 			return Settings{}, err
 		}
 	}

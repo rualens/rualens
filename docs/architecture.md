@@ -132,7 +132,8 @@ Each process builds one `Store`, so the API and the email it sends see the same 
 
 ## Secrets
 
-- Source credentials and webhook signing secrets are encrypted with AES-256-GCM using `RUALENS_ENCRYPTION_KEY`. Each ciphertext is bound to the id of its source or notification channel through the additional data, so it cannot be copied to another one. A version byte allows key rotation later.
+- Source credentials and webhook signing secrets are encrypted with AES-256-GCM using `RUALENS_ENCRYPTION_KEY`. Each ciphertext is bound to the id of its source or notification channel through the additional data, so it cannot be copied to another one; the secrets of instance settings are sealed the same way and bound to the name of their group.
+- `rualens rotate-key` reseals every sealed value with the key in `RUALENS_NEW_ENCRYPTION_KEY`, in one transaction that locks the tables against writes; when a value does not open with `RUALENS_ENCRYPTION_KEY`, nothing changes. `--dry-run` only checks that every value opens. The columns it reseals are listed in `internal/keyrotation`, and its test fails when a `bytea` column is neither listed there nor known to hold no sealed value. To rotate the key: stop the api, worker and scheduler; run `docker compose run --rm --no-deps -e RUALENS_NEW_ENCRYPTION_KEY=<new key> api rotate-key`; set `RUALENS_ENCRYPTION_KEY` to the new key in `.env`; start the stack again.
 - The API never returns credentials.
 
 ## Container hardening

@@ -18,6 +18,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"golang.org/x/sync/errgroup"
 
+	"bytes"
 	"github.com/rualens/rualens/core/internal/alerts"
 	"github.com/rualens/rualens/core/internal/api"
 	"github.com/rualens/rualens/core/internal/auth"
@@ -29,6 +30,7 @@ import (
 	"github.com/rualens/rualens/core/internal/ingest"
 	"github.com/rualens/rualens/core/internal/instance"
 	"github.com/rualens/rualens/core/internal/jobs"
+	"github.com/rualens/rualens/core/internal/keyrotation"
 	"github.com/rualens/rualens/core/internal/locale"
 	"github.com/rualens/rualens/core/internal/notify"
 	"github.com/rualens/rualens/core/internal/ratelimit"
@@ -50,6 +52,8 @@ Commands:
   migrate             Apply database migrations and exit
   bootstrap-zitadel   Provision the OIDC application in Zitadel and exit
   send-test-email     Send a test email to the given address and exit
+  rotate-key          Reseal the stored credentials with RUALENS_NEW_ENCRYPTION_KEY
+                      and exit (--dry-run only checks that they open)
   healthcheck         Probe the local API (for container health checks)
   version             Print the version
 
@@ -85,6 +89,14 @@ func main() {
 
 	if cmd == "send-test-email" {
 		if err := sendTestEmail(ctx, cfg, os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	if cmd == "rotate-key" {
+		if err := rotateKey(ctx, cfg, os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -280,6 +292,60 @@ func sendTestEmail(ctx context.Context, cfg *config.Config, args []string) error
 		return err
 	}
 	fmt.Println("test email sent to", args[0])
+	return nil
+}
+
+// rotateKey reseals every stored credential, sealed with
+// RUALENS_ENCRYPTION_KEY, with RUALENS_NEW_ENCRYPTION_KEY. The keys are read
+// from the environment only, so they do not show in the process list.
+func rotateKey(ctx context.Context, cfg *config.Config, args []string) error {
+	dryRun := false
+	for _, a := range args {
+		if a != "--dry-run" {
+			return errors.New("usage: rualens rotate-key [--dry-run]")
+		}
+		dryRun = true
+	}
+	if err := cfg.RequireEncryptionKey(); err != nil {
+		return err
+	}
+	oldBox, err := crypto.NewBox(cfg.EncryptionKey)
+	if err != nil {
+		return err
+	}
+	newBox := oldBox
+	if !dryRun {
+		key, err := config.EncryptionKey("RUALENS_NEW_ENCRYPTION_KEY")
+		if err != nil {
+			return err
+		}
+		if key == nil {
+			return errors.New("RUALENS_NEW_ENCRYPTION_KEY is required (generate one with: openssl rand -base64 32)")
+		}
+		if bytes.Equal(key, cfg.EncryptionKey) {
+			return errors.New("RUALENS_NEW_ENCRYPTION_KEY is the current key")
+		}
+		if newBox, err = crypto.NewBox(key); err != nil {
+			return err
+		}
+	}
+	pool, err := connectDB(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	counts, err := keyrotation.Rotate(ctx, pool, oldBox, newBox, dryRun)
+	if err != nil {
+		return fmt.Errorf("nothing was changed: %w", err)
+	}
+	for _, c := range counts {
+		fmt.Printf("%s: %d\n", c.Kind, c.Count)
+	}
+	if dryRun {
+		fmt.Println("every value opens with the current key; nothing was changed")
+	} else {
+		fmt.Println("every value is sealed with the new key: set RUALENS_ENCRYPTION_KEY to it before starting RuaLens again")
+	}
 	return nil
 }
 

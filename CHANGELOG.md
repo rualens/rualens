@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Instance administrators can receive an email about each security release newer than the running version, with its severity, its security fixes and links to the release notes and the upgrade guide, in their language. A switch per administrator in the Administrators tab of the Instance page chooses who receives it, the `RUALENS_ADMIN_EMAIL` administrator by default; `RUALENS_SECURITY_NOTIFY_EMAILS` sets the recipients from the environment instead. It needs an SMTP server.
 - The API limits the endpoints that test connections, sync sources, check DNS records or upload reports, per user or token and per organization, with `429 rate_limited` and `Retry-After`. The counts are kept in Valkey, so the limits hold across API replicas; they are far above what using the app needs.
 - The released images are signed with cosign keyless signing by the release workflow, for each architecture too, and carry a build provenance attestation that names the workflow, its commit and the tag. `SECURITY.md` describes how to verify them.
+- `rualens rotate-key` reseals the credentials of sources, notification channels and DNS provider connections and the secrets of instance settings with the key in `RUALENS_NEW_ENCRYPTION_KEY`, in one transaction that changes nothing when a value does not open with the current key; `--dry-run` only checks them. `docs/architecture.md` describes the procedure.
 
 ### Changed
 
