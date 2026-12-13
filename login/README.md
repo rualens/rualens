@@ -9,7 +9,7 @@ Zitadel server, which stays unmodified.
 | Path | Contents |
 |---|---|
 | `ZITADEL_VERSION` | The Zitadel release this login is forked from and runs against. The Compose file pins the same server version. |
-| `apps/login/` | The Next.js app. RuaLens changes: `src/styles/globals.scss` and `tailwind.config.mjs` (tokens), `src/components/rualens-*.tsx` (frame, logo, brand panel), the restyled components, `src/i18n/request.ts` (texts RuaLens rewrites) and `locales/`. |
+| `apps/login/` | The Next.js app. RuaLens changes: `src/styles/globals.scss` and `tailwind.config.mjs` (tokens), `src/components/rualens-*.tsx` (frame, logo, brand panel), the restyled components, `src/i18n/request.ts` (texts RuaLens rewrites), `locales/`, and fixes marked with a `RuaLens:` comment, such as the failed password attempts in `src/lib/server/password.ts`. |
 | `packages/zitadel-client/`, `packages/zitadel-proto/` | Zitadel's client libraries, unchanged. |
 | `scripts/fetch-proto.sh` | Fetches the API definitions (`proto/`, Apache License 2.0) of `ZITADEL_VERSION`; they are not kept here. |
 | `Dockerfile` | Builds `ghcr.io/rualens/rualens-login`. |

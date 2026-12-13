@@ -194,7 +194,27 @@ export async function sendPassword(
         // Force fallback if settings can't be loaded
         throw new Error("Could not load login settings");
       }
-    } catch {
+    } catch (error: any) {
+      // RuaLens: a wrong password is reported with the attempts made, as when
+      // a new session is created below, instead of being checked again in a
+      // new session, which shows no attempts and counts it twice.
+      if (error && typeof error === "object" && "failedAttempts" in error && error.failedAttempts) {
+        recordAuthFailure("password", "invalid_password", command.organization);
+        if (loginSettingsByUser?.ignoreUnknownUsernames) {
+          return { error: t("errors.failedToAuthenticateNoLimit") };
+        }
+        const lockoutSettings = await getLockoutSettings({ serviceConfig, orgId: sessionCookie.organization });
+        const hasLimit =
+          lockoutSettings?.maxPasswordAttempts !== undefined && lockoutSettings?.maxPasswordAttempts > BigInt(0);
+        const locked = hasLimit && error.failedAttempts >= lockoutSettings?.maxPasswordAttempts;
+        return {
+          error: t(hasLimit ? "errors.failedToAuthenticate" : "errors.failedToAuthenticateNoLimit", {
+            failedAttempts: error.failedAttempts,
+            maxPasswordAttempts: hasLimit ? String(lockoutSettings?.maxPasswordAttempts ?? 0) : "?",
+            lockoutMessage: locked ? t("errors.accountLockedContactAdmin") : "",
+          }),
+        };
+      }
       logger.warn("[Password] Could not update session");
       // If the session was terminated or any other error occurred during update,
       // we fall back to creating a new session.

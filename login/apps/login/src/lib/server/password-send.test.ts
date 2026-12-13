@@ -156,4 +156,30 @@ describe("sendPassword", () => {
     expect(mockCompleteFlowOrGetUrl).toHaveBeenCalled();
     expect(result).toEqual({ redirect: "/next-page" });
   });
+
+  // RuaLens: a wrong password in an existing session reports the attempts
+  // made, without checking the password again in a new session.
+  test("should report failed attempts when the password of an existing session is wrong", async () => {
+    const { setSessionAndUpdateCookie } = await import("@/lib/server/cookie");
+    const { getLockoutSettings } = await import("../zitadel");
+    mockGetSessionCookieByLoginName.mockResolvedValue({ id: "session123", token: "token", organization: "org123" });
+    mockGetLoginSettings.mockResolvedValue({
+      passwordCheckLifetime: { seconds: BigInt(86400) },
+      allowLocalAuthentication: true,
+    });
+    vi.mocked(setSessionAndUpdateCookie).mockRejectedValue({ error: "Failed to authenticate", failedAttempts: 10 });
+    vi.mocked(getLockoutSettings).mockResolvedValue({ maxPasswordAttempts: BigInt(10) } as any);
+
+    const result = await sendPassword({
+      loginName: "user@example.com",
+      checks: create(ChecksSchema, { password: { password: "wrong" } }),
+    });
+
+    expect(result).toEqual({ error: "errors.failedToAuthenticate" });
+    expect(mockCreateSessionAndUpdateCookie).not.toHaveBeenCalled();
+    expect(getLockoutSettings).toHaveBeenCalledWith({
+      serviceConfig: { baseUrl: "https://api.example.com" },
+      orgId: "org123",
+    });
+  });
 });
