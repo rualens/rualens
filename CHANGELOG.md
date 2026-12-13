@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The web UI is sent with a `Content-Security-Policy` that allows scripts from its own origin only; `RUALENS_CSP_CONNECT_SRC` of the `ui` image adds origins the UI may connect to, which the Compose stack sets to the bundled Zitadel's URL. API responses are sent with `nosniff` and a policy that allows nothing.
 - Destructive actions, such as deleting a source or a domain, ask for confirmation in the app's own dialog instead of the browser's, in dark mode too; a failure stays in the dialog.
 - A new OVHcloud connection uses the `ovh-eu` endpoint the form shows, instead of being refused until another endpoint is picked.
+- A DNS provider connection can be removed from its card, through a "More actions" menu as on source cards, besides its edit dialog.
 
 ## [0.10.0] - 2026-12-12
 

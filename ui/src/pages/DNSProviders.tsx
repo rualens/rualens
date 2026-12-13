@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Network, Plus, RefreshCw, Trash2, TriangleAlert } from 'lucide-react'
+import { Ellipsis, Network, Plus, RefreshCw, Trash2, TriangleAlert } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 
-import { Badge, Button, DocsLink, ErrorBox, Field, Input, Modal, PageHeader, Select, Spinner } from '../components/ui'
+import { Badge, Button, DocsLink, Dropdown, ErrorBox, Field, Input, MenuItem, Modal, PageHeader, Select, Spinner } from '../components/ui'
 import { useConfirm } from '../lib/confirm'
 import { api } from '../lib/api'
 import { dnsGroupLabel, dnsProviderName, parseZones } from '../lib/dns'
@@ -101,6 +101,15 @@ function ConnectionCard({ conn: c, providers, onEdit }: { conn: DNSConnection; p
     },
     onError: (e) => toast.error(e.message),
   })
+  const remove = useMutation({
+    mutationFn: () => api.delete(`${base}/dns-connections/${c.id}`),
+    onSuccess: () => {
+      toast.success(t('dnsPage.deleted', { name: c.name }))
+      void qc.invalidateQueries({ queryKey: ['dns-connections', orgId] })
+      void qc.invalidateQueries({ queryKey: ['domains', orgId] })
+    },
+  })
+  const confirm = useConfirm()
   const shown = c.domains.slice(0, 6)
   return (
     <div className="flex min-w-0 flex-col gap-3.5 rounded-xl bg-surface p-5">
@@ -145,13 +154,37 @@ function ConnectionCard({ conn: c, providers, onEdit }: { conn: DNSConnection; p
         )}
       </dl>
       {canAdmin && (
-        <div className="mt-auto flex gap-2">
+        <div className="mt-auto flex items-center gap-2">
           <Button size="sm" onClick={onEdit}>
             {t('dnsPage.edit')}
           </Button>
           <Button size="sm" variant="ghost" loading={check.isPending} onClick={() => check.mutate()}>
             <RefreshCw className="size-3.5" aria-hidden /> {t('dnsPage.check')}
           </Button>
+          <Dropdown
+            label={t('dnsPage.moreActions', { name: c.name })}
+            align="end"
+            triggerClassName="ml-auto size-8 justify-center hover:bg-surface-2"
+            trigger={<Ellipsis className="size-4" aria-hidden />}
+          >
+            {(close) => (
+              <MenuItem
+                icon={<Trash2 />}
+                tone="danger"
+                onClick={() => {
+                  close()
+                  confirm({
+                    title: t('confirm.title.removeDnsProvider'),
+                    message: t('dnsPage.deleteConfirm', { name: c.name }),
+                    confirmLabel: t('confirm.remove'),
+                    action: () => remove.mutateAsync(),
+                  })
+                }}
+              >
+                {t('dnsPage.deleteMenu')}
+              </MenuItem>
+            )}
+          </Dropdown>
         </div>
       )}
     </div>

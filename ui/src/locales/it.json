@@ -555,6 +555,7 @@
     "defaultOption": "Predefinito ({value})",
     "delete": "Rimuovi",
     "deleteConfirm": "Rimuovere {name}? RuaLens dimentica le sue credenziali; dal provider non cambia nulla.",
+    "deleteMenu": "Rimuovi…",
     "deleted": "{name} rimosso",
     "description": "Gli account presso i tuoi provider DNS, tramite i quali RuaLens modifica i record dei tuoi domini dopo la tua conferma.",
     "docs": "Come funzionano i provider DNS",
@@ -583,7 +584,8 @@
     "secretKept": "Salvato. Lascia vuoto per mantenerlo.",
     "zoneCount": "{count, plural, one {# zona} other {# zone}}",
     "zones": "Zone",
-    "zonesHelp": "Questo provider non può elencare le zone di un account: inseriscile, una per riga."
+    "zonesHelp": "Questo provider non può elencare le zone di un account: inseriscile, una per riga.",
+    "moreActions": "Altre azioni per {name}"
   },
   "domain": {
     "added": "Aggiunto il {date}",
