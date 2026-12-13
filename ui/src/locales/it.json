@@ -388,6 +388,33 @@
     "moreActions": "Altre azioni",
     "newTab": "si apre in una nuova scheda"
   },
+  "confirm": {
+    "continue": "Continua",
+    "delete": "Elimina",
+    "leave": "Abbandona",
+    "remove": "Rimuovi",
+    "reset": "Ripristina",
+    "revoke": "Revoca",
+    "title": {
+      "deleteChannel": "Elimina canale",
+      "deleteDomain": "Elimina dominio",
+      "deleteSource": "Elimina sorgente",
+      "leaveOrg": "Abbandona organizzazione",
+      "redactOff": "Conserva i report di errore completi",
+      "redactOn": "Oscura i report di errore",
+      "removeAdmin": "Rimuovi amministratore",
+      "removeDnsProvider": "Rimuovi provider DNS",
+      "removeLogo": "Rimuovi logo",
+      "removeMapping": "Rimuovi mappatura di gruppo",
+      "removeMember": "Rimuovi membro",
+      "resetApp": "Ripristina l'app della casella",
+      "resetEmail": "Ripristina le impostazioni email",
+      "resetSettings": "Ripristina le impostazioni",
+      "revokeInvitation": "Revoca invito",
+      "revokeToken": "Revoca token API",
+      "shortenRetention": "Riduci la conservazione dei dati"
+    }
+  },
   "copy": {
     "copied": "Copiato",
     "copy": "Copia",
@@ -629,7 +656,6 @@
     "add": "Aggiungi",
     "delete": "Elimina…",
     "deleteConfirm": "Eliminare {domain} e tutti i suoi report? L’operazione non può essere annullata.",
-    "deleteFailed": "Impossibile eliminare {domain}",
     "description": "I domini vengono aggiunti automaticamente quando arrivano i loro report. Aggiungili in anticipo per controllarne il DNS. Apri un dominio per vederne i record e l’andamento.",
     "domainName": "Nome del dominio",
     "empty": "Ancora nessun dominio",

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { useConfirm } from '../../lib/confirm'
 import { api } from '../../lib/api'
 import { fmtDate } from '../../lib/format'
 import { useMe } from '../../lib/hooks'
@@ -85,8 +86,8 @@ function Form({ s }: { s: InstanceSettings }) {
       refresh()
       toast.success(t('instance.smtp.resetDone'))
     },
-    onError: (e) => toast.error(e.message),
   })
+  const confirm = useConfirm()
   const test = useMutation({
     mutationFn: () => api.post<ChannelTestResult>(`${path}/test`),
     onSuccess: (r) =>
@@ -179,7 +180,14 @@ function Form({ s }: { s: InstanceSettings }) {
             type="button"
             variant="ghost"
             loading={reset.isPending}
-            onClick={() => confirm(t('instance.smtp.resetConfirm')) && reset.mutate()}
+            onClick={() =>
+              confirm({
+                title: t('confirm.title.resetEmail'),
+                message: t('instance.smtp.resetConfirm'),
+                confirmLabel: t('confirm.reset'),
+                action: () => reset.mutateAsync(),
+              })
+            }
           >
             {t('instance.reset')}
           </Button>

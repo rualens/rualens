@@ -2,7 +2,6 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Globe, ListPlus, MoreHorizontal, Plus, Send, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 
 import { BulkDomainsModal } from '../components/BulkDomains'
@@ -10,6 +9,7 @@ import { DataTable, ListToolbar, SearchInput } from '../components/DataTable'
 import { PolicyTag } from '../components/PolicyTag'
 import { Sparkline } from '../components/Sparkline'
 import { Badge, Button, Card, Dropdown, EmptyState, ErrorBox, Field, Input, MenuItem, Modal, PageHeader, RateBar, Spinner } from '../components/ui'
+import { useConfirm } from '../lib/confirm'
 import { api } from '../lib/api'
 import { dailyPassRates, domainStatus, parentDomain } from '../lib/domains'
 import { fmtNumber, fmtPercent, fmtRelative, meterTone, ratio } from '../lib/format'
@@ -184,8 +184,8 @@ function DomainActions({ domain: d }: { domain: Domain }) {
   const remove = useMutation({
     mutationFn: () => api.delete(`${base}/domains/${d.id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['domains', orgId] }),
-    onError: (e) => toast.error(t('domains.deleteFailed', { domain: d.name }), { description: e.message }),
   })
+  const confirm = useConfirm()
   return (
     <div className="flex justify-end" data-no-row-click>
       <Dropdown
@@ -207,7 +207,12 @@ function DomainActions({ domain: d }: { domain: Domain }) {
                 icon={<Trash2 className="size-4" />}
                 tone="danger"
                 onClick={() => {
-                  if (confirm(t('domains.deleteConfirm', { domain: d.name }))) remove.mutate()
+                  confirm({
+                    title: t('confirm.title.deleteDomain'),
+                    message: t('domains.deleteConfirm', { domain: d.name }),
+                    confirmLabel: t('confirm.delete'),
+                    action: () => remove.mutateAsync(),
+                  })
                 }}
               >
                 {t('domains.delete')}

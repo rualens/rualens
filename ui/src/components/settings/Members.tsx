@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 
+import { useConfirm } from '../../lib/confirm'
 import { api } from '../../lib/api'
 import { fmtDate } from '../../lib/format'
 import { useConfig, useMe, useOrg } from '../../lib/hooks'
@@ -99,16 +100,19 @@ function MemberRow({ m }: { m: Member }) {
   const remove = useMutation({
     mutationFn: () => api.delete(`${base}/members/${m.user_id}`),
     onSuccess: () => toast.success(t('members.removed', { name: m.name || m.email })),
-    onError: (e) => toast.error(e.message),
     onSettled: invalidate,
   })
   const fromGroup = m.source === 'idp'
+  const confirm = useConfirm()
   const confirmRemove = () =>
-    confirm(
-      fromGroup
+    confirm({
+      title: t('confirm.title.removeMember'),
+      message: fromGroup
         ? t('members.removeGroupConfirm', { email: m.email })
         : t('members.removeConfirm', { email: m.email }),
-    ) && remove.mutate()
+      confirmLabel: t('confirm.remove'),
+      action: () => remove.mutateAsync(),
+    })
 
   return (
     <li className="flex items-center gap-3 px-5 py-3">
@@ -227,9 +231,9 @@ function InvitationRow({ i }: { i: Invitation }) {
   const revoke = useMutation({
     mutationFn: () => api.delete(`${base}/invitations/${i.id}`),
     onSuccess: () => toast.success(t('members.revoked', { email: i.email })),
-    onError: (e) => toast.error(e.message),
     onSettled: invalidate,
   })
+  const confirm = useConfirm()
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
       <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
@@ -267,7 +271,12 @@ function InvitationRow({ i }: { i: Invitation }) {
             variant="ghost"
             loading={revoke.isPending}
             onClick={() =>
-              confirm(t('members.revokeConfirm', { email: i.email })) && revoke.mutate()
+              confirm({
+                title: t('confirm.title.revokeInvitation'),
+                message: t('members.revokeConfirm', { email: i.email }),
+                confirmLabel: t('confirm.revoke'),
+                action: () => revoke.mutateAsync(),
+              })
             }
           >
             {t('sendersPage.revoke')}

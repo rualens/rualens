@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 
+import { useConfirm } from '../lib/confirm'
 import { api } from '../lib/api'
 import { fmtDate, fmtRelative } from '../lib/format'
 import { useOrg } from '../lib/hooks'
@@ -32,6 +33,7 @@ export function APITokens() {
   const { orgId, base } = useOrg()
   const qc = useQueryClient()
   const tokens = useQuery({ queryKey: ['api-tokens', orgId], queryFn: () => api.get<APIToken[]>(`${base}/api-tokens`) })
+  const confirm = useConfirm()
   const revoke = useMutation({
     mutationFn: (id: string) => api.delete(`${base}/api-tokens/${id}`),
     onSuccess: () => toast.success(t('tokens.revoked')),
@@ -107,7 +109,12 @@ export function APITokens() {
                       variant="ghost"
                       aria-label={t('tokens.revokeName', { name: tok.name })}
                       onClick={() =>
-                        confirm(t('tokens.revokeConfirm', { name: tok.name })) && revoke.mutate(tok.id)
+                        confirm({
+                          title: t('confirm.title.revokeToken'),
+                          message: t('tokens.revokeConfirm', { name: tok.name }),
+                          confirmLabel: t('confirm.revoke'),
+                          action: () => revoke.mutateAsync(tok.id),
+                        })
                       }
                     >
                       <Trash2 className="size-4" aria-hidden />

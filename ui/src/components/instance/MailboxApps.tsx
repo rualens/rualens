@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { useConfirm } from '../../lib/confirm'
 import { api } from '../../lib/api'
 import { fmtDate } from '../../lib/format'
 import { msg, type MessageKey } from '../../lib/i18n'
@@ -117,8 +118,8 @@ function AppForm({ app, s }: { app: App; s: InstanceSettings }) {
       refresh()
       toast.success(t('instance.apps.resetDone', { name: t(app.title) }))
     },
-    onError: (e) => toast.error(e.message),
   })
+  const confirm = useConfirm()
 
   const locked = s.locked
   const hint = (field: string) => (locked ? <code>{s.env[field]}</code> : undefined)
@@ -179,7 +180,14 @@ function AppForm({ app, s }: { app: App; s: InstanceSettings }) {
               type="button"
               variant="ghost"
               loading={reset.isPending}
-              onClick={() => confirm(t('instance.apps.resetConfirm', { name: t(app.title) })) && reset.mutate()}
+              onClick={() =>
+              confirm({
+                title: t('confirm.title.resetApp'),
+                message: t('instance.apps.resetConfirm', { name: t(app.title) }),
+                confirmLabel: t('confirm.reset'),
+                action: () => reset.mutateAsync(),
+              })
+            }
             >
               {t('instance.reset')}
             </Button>

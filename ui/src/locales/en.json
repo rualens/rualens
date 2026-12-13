@@ -388,6 +388,33 @@
     "moreActions": "More actions",
     "newTab": "opens in a new tab"
   },
+  "confirm": {
+    "continue": "Continue",
+    "delete": "Delete",
+    "leave": "Leave",
+    "remove": "Remove",
+    "reset": "Reset",
+    "revoke": "Revoke",
+    "title": {
+      "deleteChannel": "Delete channel",
+      "deleteDomain": "Delete domain",
+      "deleteSource": "Delete source",
+      "leaveOrg": "Leave organization",
+      "redactOff": "Store failure reports in full",
+      "redactOn": "Redact failure reports",
+      "removeAdmin": "Remove administrator",
+      "removeDnsProvider": "Remove DNS provider",
+      "removeLogo": "Remove logo",
+      "removeMapping": "Remove group mapping",
+      "removeMember": "Remove member",
+      "resetApp": "Reset mailbox app",
+      "resetEmail": "Reset email settings",
+      "resetSettings": "Reset settings",
+      "revokeInvitation": "Revoke invitation",
+      "revokeToken": "Revoke API token",
+      "shortenRetention": "Shorten data retention"
+    }
+  },
   "copy": {
     "copied": "Copied",
     "copy": "Copy",
@@ -629,7 +656,6 @@
     "add": "Add",
     "delete": "Delete…",
     "deleteConfirm": "Delete {domain} and all of its reports? This cannot be undone.",
-    "deleteFailed": "Could not delete {domain}",
     "description": "Domains are added automatically when reports for them arrive. Add them ahead of time to check their DNS. Open a domain for its records and trends.",
     "domainName": "Domain name",
     "empty": "No domains yet",

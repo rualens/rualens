@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 
+import { useConfirm } from '../../lib/confirm'
 import { api } from '../../lib/api'
 import { fmtDate } from '../../lib/format'
 import { useOrg } from '../../lib/hooks'
@@ -42,9 +43,9 @@ function GroupMappings() {
   const remove = useMutation({
     mutationFn: (id: string) => api.delete(`${base}/group-mappings/${id}`),
     onSuccess: () => toast.success(t('mappings.removed')),
-    onError: (e) => toast.error(e.message),
     onSettled: invalidate,
   })
+  const confirm = useConfirm()
   const [adding, setAdding] = useState(false)
 
   return (
@@ -106,7 +107,12 @@ function GroupMappings() {
                           tone="danger"
                           onClick={() => {
                             close()
-                            if (confirm(t('mappings.removeConfirm', { group: m.group }))) remove.mutate(m.id)
+                            confirm({
+                              title: t('confirm.title.removeMapping'),
+                              message: t('mappings.removeConfirm', { group: m.group }),
+                              confirmLabel: t('confirm.remove'),
+                              action: () => remove.mutateAsync(m.id),
+                            })
                           }}
                         >
                           {t('mappings.remove')}

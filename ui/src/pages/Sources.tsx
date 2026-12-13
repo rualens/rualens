@@ -33,6 +33,7 @@ import {
   Spinner,
 } from "../components/ui";
 import { Switch } from "../components/ui/switch";
+import { useConfirm } from "../lib/confirm";
 import { api } from "../lib/api";
 import { serviceLogo } from "../lib/brands";
 import { fmtDate, fmtRelative } from "../lib/format";
@@ -286,8 +287,8 @@ function SourceCard({
       void invalidate();
       void qc.invalidateQueries({ queryKey: ["domains", orgId] });
     },
-    onError: (e) => toast.error(e.message),
   });
+  const confirm = useConfirm();
   const reconnect = useMutation({
     mutationFn: () => startOAuth(base, s.kind, { source_id: s.id }),
     onError: (e) => toast.error(e.message),
@@ -417,8 +418,12 @@ function SourceCard({
                 tone="danger"
                 onClick={() => {
                   close();
-                  if (confirm(t("sourcesPage.deleteConfirm", { name: s.name })))
-                    remove.mutate();
+                  confirm({
+                    title: t("confirm.title.deleteSource"),
+                    message: t("sourcesPage.deleteConfirm", { name: s.name }),
+                    confirmLabel: t("confirm.delete"),
+                    action: () => remove.mutateAsync(),
+                  });
                 }}
               >
                 {t("sourcesPage.deleteMenu")}
@@ -614,6 +619,7 @@ function SourceForm({
       onClose();
     },
   });
+  const confirm = useConfirm();
   const submitLabel =
     oauth && (!saved || needsConsent)
       ? t("sourcesPage.continueWith", { provider: providerName[kind] })
@@ -641,8 +647,12 @@ function SourceForm({
               className="mr-auto text-critical-ink"
               loading={remove.isPending}
               onClick={() =>
-                confirm(t("sourcesPage.deleteConfirm", { name: source.name })) &&
-                remove.mutate()
+                confirm({
+                  title: t("confirm.title.deleteSource"),
+                  message: t("sourcesPage.deleteConfirm", { name: source.name }),
+                  confirmLabel: t("confirm.delete"),
+                  action: () => remove.mutateAsync(),
+                })
               }
             >
               <Trash2 className="size-4" aria-hidden /> {t("sourcesPage.delete")}

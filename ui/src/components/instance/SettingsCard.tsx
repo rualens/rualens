@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { useConfirm } from '../../lib/confirm'
 import { api } from '../../lib/api'
 import { fmtDate } from '../../lib/format'
 import type { InstanceSettings, InstanceSettingsUpdate } from '../../lib/types'
@@ -78,8 +79,8 @@ function SettingsForm({ s, group, saved, toValues, children }: Props & { s: Inst
       refresh()
       toast.success(saved)
     },
-    onError: (e) => toast.error(e.message),
   })
+  const confirm = useConfirm()
   const hint = (name: string) => (s.locked ? <code>{s.env[name]}</code> : undefined)
   return (
     <form
@@ -116,7 +117,14 @@ function SettingsForm({ s, group, saved, toValues, children }: Props & { s: Inst
               type="button"
               variant="ghost"
               loading={reset.isPending}
-              onClick={() => confirm(t('instance.resetConfirm')) && reset.mutate()}
+              onClick={() =>
+              confirm({
+                title: t('confirm.title.resetSettings'),
+                message: t('instance.resetConfirm'),
+                confirmLabel: t('confirm.reset'),
+                action: () => reset.mutateAsync(),
+              })
+            }
             >
               {t('instance.reset')}
             </Button>

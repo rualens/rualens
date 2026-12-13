@@ -5,6 +5,7 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { useConfirm } from '../../lib/confirm'
 import { api } from '../../lib/api'
 import { brandPresets, mix, useOrgLogo } from '../../lib/brand'
 import { useChartTheme } from '../../lib/chartTheme'
@@ -115,6 +116,7 @@ function Logo() {
       toast.success(t('settings.general.logoRemoved'))
     },
   })
+  const confirm = useConfirm()
   return (
     <div className="space-y-2">
       <span className="text-sm font-medium">{t('settings.general.logo')}</span>
@@ -138,7 +140,14 @@ function Logo() {
                   size="sm"
                   variant="ghost"
                   loading={remove.isPending}
-                  onClick={() => confirm(t('settings.general.removeLogoConfirm')) && remove.mutate()}
+                  onClick={() =>
+                    confirm({
+                      title: t('confirm.title.removeLogo'),
+                      message: t('settings.general.removeLogoConfirm'),
+                      confirmLabel: t('confirm.remove'),
+                      action: () => remove.mutateAsync(),
+                    })
+                  }
                 >
                   <Trash2 className="size-3.5" aria-hidden /> {t('settings.general.remove')}
                 </Button>

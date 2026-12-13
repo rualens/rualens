@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 
+import { useConfirm } from '../lib/confirm'
 import { alertDescription, alertParams, alertTypeLabel } from '../lib/alerts'
 import { channelKindHelp, channelKindLabel, channelKinds, chatUrlHelp, chatUrlPlaceholder, isChat } from '../lib/channels'
 import { ChannelIcon } from './ChannelIcon'
@@ -119,6 +120,7 @@ function ChannelRow({ channel: ch, onEdit }: { channel: NotificationChannel; onE
   const { t } = useTranslation()
   const { orgId, base, canAdmin } = useOrg()
   const qc = useQueryClient()
+  const confirm = useConfirm()
   const remove = useMutation({
     mutationFn: () => api.delete(`${base}/notification-channels/${ch.id}`),
     onSuccess: () => {
@@ -126,7 +128,6 @@ function ChannelRow({ channel: ch, onEdit }: { channel: NotificationChannel; onE
       void qc.invalidateQueries({ queryKey: ['channels', orgId] })
       void qc.invalidateQueries({ queryKey: ['alert-rules', orgId] })
     },
-    onError: (e) => toast.error(e.message),
   })
   const test = useMutation({
     mutationFn: () => api.post<ChannelTestResult>(`${base}/notification-channels/${ch.id}/test`),
@@ -172,7 +173,12 @@ function ChannelRow({ channel: ch, onEdit }: { channel: NotificationChannel; onE
               aria-label={t('notif.deleteName', { name: ch.name })}
               loading={remove.isPending}
               onClick={() =>
-                confirm(t('notif.deleteConfirm', { name: ch.name })) && remove.mutate()
+                confirm({
+                  title: t('confirm.title.deleteChannel'),
+                  message: t('notif.deleteConfirm', { name: ch.name }),
+                  confirmLabel: t('confirm.delete'),
+                  action: () => remove.mutateAsync(),
+                })
               }
             >
               <Trash2 className="size-4" aria-hidden />

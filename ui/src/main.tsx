@@ -6,6 +6,7 @@ import { AuthProvider } from 'react-oidc-context'
 import { BrowserRouter } from 'react-router'
 
 import App from './App'
+import { ConfirmProvider } from './components/ConfirmDialog'
 import { Toaster } from './components/ui/sonner'
 import { ApiError, fetchConfig, setUserManager } from './lib/api'
 import { errorMessage } from './lib/errors'
@@ -59,7 +60,9 @@ async function start() {
         >
           <QueryClientProvider client={queryClient}>
             <BrowserRouter>
-              <App />
+              <ConfirmProvider>
+                <App />
+              </ConfirmProvider>
             </BrowserRouter>
             <Toaster />
           </QueryClientProvider>

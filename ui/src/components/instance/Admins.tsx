@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 
+import { useConfirm } from '../../lib/confirm'
 import { api } from '../../lib/api'
 import { fmtDate } from '../../lib/format'
 import { useMe } from '../../lib/hooks'
@@ -84,10 +85,10 @@ function Avatar({ email }: { email: string }) {
 function AdminRow({ a, you }: { a: InstanceAdmin; you: boolean }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
+  const confirm = useConfirm()
   const remove = useMutation({
     mutationFn: () => api.delete(`/instance/admins/${a.user_id}`),
     onSuccess: () => toast.success(t('instance.admins.removed', { email: a.email })),
-    onError: (e) => toast.error(e.message),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: adminsKey })
       void qc.invalidateQueries({ queryKey: ['instance-audit-log'] })
@@ -114,7 +115,14 @@ function AdminRow({ a, you }: { a: InstanceAdmin; you: boolean }) {
         size="sm"
         variant="ghost"
         loading={remove.isPending}
-        onClick={() => confirm(t('instance.admins.removeConfirm', { email: a.email })) && remove.mutate()}
+        onClick={() =>
+          confirm({
+            title: t('confirm.title.removeAdmin'),
+            message: t('instance.admins.removeConfirm', { email: a.email }),
+            confirmLabel: t('confirm.remove'),
+            action: () => remove.mutateAsync(),
+          })
+        }
       >
         <UserMinus className="size-3.5" aria-hidden /> {t('instance.admins.remove')}
       </Button>

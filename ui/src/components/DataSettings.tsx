@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 
+import { useConfirm } from '../lib/confirm'
 import { api } from '../lib/api'
 import { fmtDate, fmtList } from '../lib/format'
 import { useOrg } from '../lib/hooks'
@@ -55,6 +56,7 @@ function Retention() {
     queryFn: () => api.get<RetentionStatus>(`${base}/settings/retention`),
   })
   const [draft, setDraft] = useState<RetentionSettings | null>(null)
+  const confirm = useConfirm()
   const save = useMutation({
     mutationFn: (s: RetentionSettings) => api.patch<RetentionStatus>(`${base}/settings/retention`, s),
     onSuccess: (st) => {
@@ -83,8 +85,13 @@ function Retention() {
             e.preventDefault()
             if (!draft) return
             const cut = shortened(q.data, draft).map((k) => t(kinds.find((x) => x.key === k)!.label))
-            if (cut.length && !confirm(t('retention.confirm', { kinds: fmtList(cut) }))) return
-            save.mutate(draft)
+            if (!cut.length) return save.mutate(draft)
+            confirm({
+              title: t('confirm.title.shortenRetention'),
+              message: t('retention.confirm', { kinds: fmtList(cut) }),
+              confirmLabel: t('confirm.continue'),
+              action: () => save.mutateAsync(draft),
+            })
           }}
         >
           {kinds.map((k) => {
@@ -156,11 +163,16 @@ function Privacy() {
       void qc.invalidateQueries({ queryKey: ['forensic', orgId] })
       toast.success(st.forensic_redaction ? t('privacy.on') : t('privacy.off'))
     },
-    onError: (e) => toast.error(e.message),
   })
-  const toggle = (on: boolean) => {
-    if (confirm(on ? t('privacy.confirmOn') : t('privacy.confirmOff'))) save.mutate(on)
-  }
+  const confirm = useConfirm()
+  const toggle = (on: boolean) =>
+    confirm({
+      title: on ? t('confirm.title.redactOn') : t('confirm.title.redactOff'),
+      message: on ? t('privacy.confirmOn') : t('privacy.confirmOff'),
+      confirmLabel: t('confirm.continue'),
+      tone: on ? 'danger' : 'primary',
+      action: () => save.mutateAsync(on),
+    })
   return (
     <Card>
       <CardHeader title={t('privacy.title')} description={t('privacy.description')} />

@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { useConfirm } from '../../lib/confirm'
 import { api } from '../../lib/api'
 import { useMe, useOrg } from '../../lib/hooks'
 import { Button, Card, CardHeader, ErrorBox, Field, Input, Modal } from '../ui'
@@ -95,6 +96,7 @@ function LeaveOrg() {
   const me = useMe()
   const leave = useLeave(t('settings.danger.left', { name: org?.name }))
   const del = useMutation({ mutationFn: () => api.delete(`${base}/members/${me.data!.user.id}`), onSuccess: leave })
+  const confirm = useConfirm()
   return (
     <Card>
       <CardHeader title={t('settings.danger.leave')} description={t('settings.danger.leaveHelp')} />
@@ -102,11 +104,17 @@ function LeaveOrg() {
         <Button
           variant="danger"
           loading={del.isPending}
-          onClick={() => confirm(t('settings.danger.leaveConfirm', { name: org?.name })) && del.mutate()}
+          onClick={() =>
+            confirm({
+              title: t('confirm.title.leaveOrg'),
+              message: t('settings.danger.leaveConfirm', { name: org?.name }),
+              confirmLabel: t('confirm.leave'),
+              action: () => del.mutateAsync(),
+            })
+          }
         >
           <LogOut className="size-4" aria-hidden /> {t('settings.danger.leave')}
         </Button>
-        {del.error && <div className="mt-3"><ErrorBox error={del.error} /></div>}
       </div>
     </Card>
   )

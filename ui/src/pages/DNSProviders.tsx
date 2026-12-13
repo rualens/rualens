@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 
 import { Badge, Button, DocsLink, ErrorBox, Field, Input, Modal, PageHeader, Select, Spinner } from '../components/ui'
+import { useConfirm } from '../lib/confirm'
 import { api } from '../lib/api'
 import { dnsGroupLabel, dnsProviderName, parseZones } from '../lib/dns'
 import { fmtRelative } from '../lib/format'
@@ -208,6 +209,7 @@ function ConnectionForm({
       onClose()
     },
   })
+  const confirm = useConfirm()
   const remove = useMutation({
     mutationFn: () => api.delete(`${base}/dns-connections/${conn!.id}`),
     onSuccess: () => {
@@ -233,7 +235,14 @@ function ConnectionForm({
               variant="ghost"
               className="mr-auto text-critical-ink"
               loading={remove.isPending}
-              onClick={() => confirm(t('dnsPage.deleteConfirm', { name: conn.name })) && remove.mutate()}
+              onClick={() =>
+                confirm({
+                  title: t('confirm.title.removeDnsProvider'),
+                  message: t('dnsPage.deleteConfirm', { name: conn.name }),
+                  confirmLabel: t('confirm.remove'),
+                  action: () => remove.mutateAsync(),
+                })
+              }
             >
               <Trash2 className="size-4" aria-hidden /> {t('dnsPage.delete')}
             </Button>
