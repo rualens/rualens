@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/rualens/rualens/core/internal/alerts"
@@ -30,6 +31,7 @@ import (
 	"github.com/rualens/rualens/core/internal/jobs"
 	"github.com/rualens/rualens/core/internal/locale"
 	"github.com/rualens/rualens/core/internal/notify"
+	"github.com/rualens/rualens/core/internal/ratelimit"
 	"github.com/rualens/rualens/core/internal/settings"
 	"github.com/rualens/rualens/core/internal/sources"
 	"github.com/rualens/rualens/core/internal/status"
@@ -181,6 +183,12 @@ func run(ctx context.Context, cmd string, cfg *config.Config) error {
 		authn := auth.New(cfg.OIDC.Issuer, cfg.OIDC.ClientID, cfg.OIDC.Audiences, cfg.OIDC.TrustEmail, cfg.OIDC.GroupsClaim,
 			httpClient, pool, settings.New(pool))
 		srv := api.New(cfg, pool, authn, box, jobClient, ingestor, instanceSettings, notify.NewWebhookSender(cfg.WebhookAllowPrivate), alertTypes, sourceKinds)
+		rdb, ok := redisOpt.MakeRedisClient().(redis.UniversalClient)
+		if !ok {
+			return errors.New("valkey: unexpected client type")
+		}
+		defer rdb.Close()
+		srv.SetRateLimiter(ratelimit.New(rdb))
 		g.Go(func() error { return srv.ListenAndServe(ctx) })
 	}
 	if runWorker {

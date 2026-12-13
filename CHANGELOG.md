@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The API limits the endpoints that test connections, sync sources, check DNS records or upload reports, per user or token and per organization, with `429 rate_limited` and `Retry-After`. The counts are kept in Valkey, so the limits hold across API replicas; they are far above what using the app needs.
+
 ### Changed
 
 - Updated dependencies: pgx 5.13, goose 3.30, go-jose 4.1.9, zap 1.28, libopenapi 0.45, golang.org/x/net 0.63 and go-imap 2.0.0-beta.9 in the core; i18next 27, react-i18next 17.1.13, Vite 8.4, React Router 8.5.3, TanStack Query 5.108 and Lucide 1.84 in the UI.

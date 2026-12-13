@@ -64,6 +64,9 @@ type Server struct {
 	dnsClient *http.Client
 	// resolver answers the DNS checks; tests replace it.
 	resolver dnscheck.SPFResolver
+	// limiter counts the requests of rate-limited endpoints; nil limits
+	// nothing.
+	limiter rateLimiter
 }
 
 type emailQueue interface {
@@ -137,7 +140,7 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.Get("/settings/{group}", s.handle(s.getInstanceSettings))
 				r.Put("/settings/{group}", s.handle(s.saveInstanceSettings))
 				r.Delete("/settings/{group}", s.handle(s.resetInstanceSettings))
-				r.Post("/settings/smtp/test", s.handle(s.testSMTP))
+				r.With(s.limit(limitTests)).Post("/settings/smtp/test", s.handle(s.testSMTP))
 			})
 
 			r.Route("/orgs/{orgID}", func(r chi.Router) {
@@ -173,22 +176,22 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.With(requireRole(roleAdmin)).Post("/domains", s.handle(s.createDomain))
 				r.With(requireRole(roleAdmin)).Post("/domains/bulk", s.handle(s.addDomainsBulk))
 				r.With(requireRole(roleAdmin)).Delete("/domains/{domainID}", s.handle(s.deleteDomain))
-				r.Get("/domains/{domainID}/dns", s.handle(s.checkDomainDNS))
+				r.With(s.limit(limitDNS)).Get("/domains/{domainID}/dns", s.handle(s.checkDomainDNS))
 				r.Get("/domains/{domainID}/dns/history", s.handle(s.dnsHistory))
-				r.With(requireRole(roleAdmin)).Post("/domains/{domainID}/dns/apply", s.handle(s.applyDNSFix))
-				r.Get("/domains/{domainID}/spf", s.handle(s.analyzeDomainSPF))
+				r.With(requireRole(roleAdmin), s.limit(limitDNS)).Post("/domains/{domainID}/dns/apply", s.handle(s.applyDNSFix))
+				r.With(s.limit(limitDNS)).Get("/domains/{domainID}/spf", s.handle(s.analyzeDomainSPF))
 				r.Get("/domains/{domainID}/onboarding", s.handle(s.getDomainOnboarding))
 				r.Get("/domains/{domainID}/rollout", s.handle(s.domainRollout))
-				r.With(requireRole(roleAdmin)).Post("/domains/{domainID}/rollout/apply", s.handle(s.applyRolloutStep))
+				r.With(requireRole(roleAdmin), s.limit(limitDNS)).Post("/domains/{domainID}/rollout/apply", s.handle(s.applyRolloutStep))
 				r.With(requireRole(roleAdmin)).Post("/domains/{domainID}/dkim-selectors", s.handle(s.addDKIMSelector))
 				r.With(requireRole(roleAdmin)).Delete("/domains/{domainID}/dkim-selectors/{selector}", s.handle(s.deleteDKIMSelector))
 
 				r.Get("/dns-providers", s.handle(s.listDNSProviders))
 				r.Get("/dns-connections", s.handle(s.listDNSConnections))
-				r.With(requireRole(roleAdmin)).Post("/dns-connections", s.handle(s.createDNSConnection))
-				r.With(requireRole(roleAdmin)).Patch("/dns-connections/{connectionID}", s.handle(s.updateDNSConnection))
+				r.With(requireRole(roleAdmin), s.limit(limitTests)).Post("/dns-connections", s.handle(s.createDNSConnection))
+				r.With(requireRole(roleAdmin), s.limit(limitTests)).Patch("/dns-connections/{connectionID}", s.handle(s.updateDNSConnection))
 				r.With(requireRole(roleAdmin)).Delete("/dns-connections/{connectionID}", s.handle(s.deleteDNSConnection))
-				r.With(requireRole(roleAdmin)).Post("/dns-connections/{connectionID}/check", s.handle(s.checkDNSConnection))
+				r.With(requireRole(roleAdmin), s.limit(limitTests)).Post("/dns-connections/{connectionID}/check", s.handle(s.checkDNSConnection))
 
 				r.Get("/senders", s.handle(s.listSenders))
 				r.Get("/senders/{senderKey}", s.handle(s.getSender))
@@ -201,21 +204,21 @@ func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 				r.With(requireUser, requireRole(roleAdmin)).Post("/sources/oauth/{kind}", s.handle(s.startOAuth))
 				r.With(requireRole(roleAdmin)).Patch("/sources/{sourceID}", s.handle(s.updateSource))
 				r.With(requireRole(roleAdmin)).Delete("/sources/{sourceID}", s.handle(s.deleteSource))
-				r.With(requireRole(roleAdmin)).Post("/sources/{sourceID}/test", s.handle(s.testSource))
-				r.With(requireRole(roleAdmin)).Post("/sources/{sourceID}/sync", s.handle(s.syncSource))
+				r.With(requireRole(roleAdmin), s.limit(limitTests)).Post("/sources/{sourceID}/test", s.handle(s.testSource))
+				r.With(requireRole(roleAdmin), s.limit(limitSync)).Post("/sources/{sourceID}/sync", s.handle(s.syncSource))
 
 				r.Get("/notification-channels", s.handle(s.listChannels))
 				r.With(requireRole(roleAdmin)).Post("/notification-channels", s.handle(s.createChannel))
 				r.With(requireRole(roleAdmin)).Patch("/notification-channels/{channelID}", s.handle(s.updateChannel))
 				r.With(requireRole(roleAdmin)).Delete("/notification-channels/{channelID}", s.handle(s.deleteChannel))
-				r.With(requireRole(roleAdmin)).Post("/notification-channels/{channelID}/test", s.handle(s.testChannel))
+				r.With(requireRole(roleAdmin), s.limit(limitTests)).Post("/notification-channels/{channelID}/test", s.handle(s.testChannel))
 
 				r.Get("/alert-rules", s.handle(s.listAlertRules))
 				r.With(requireRole(roleAdmin)).Patch("/alert-rules/{type}", s.handle(s.updateAlertRule))
 				r.Get("/alerts", s.handle(s.listAlerts))
 				r.Get("/alerts/{alertID}", s.handle(s.getAlert))
 
-				r.With(requireRole(roleAdmin)).Post("/uploads", s.handle(s.upload))
+				r.With(requireRole(roleAdmin), s.limit(limitUploads)).Post("/uploads", s.handle(s.upload))
 
 				r.Get("/reports", s.handle(s.listReports))
 				r.Get("/reports/{reportID}", s.handle(s.getReport))

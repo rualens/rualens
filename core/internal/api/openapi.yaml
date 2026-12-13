@@ -562,6 +562,7 @@ paths:
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
 
   /api/v1/instance/update:
     get:
@@ -1351,6 +1352,7 @@ paths:
               schema: {$ref: '#/components/schemas/DNSCheck'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
 
   /api/v1/orgs/{orgID}/domains/{domainID}/dns/history:
     parameters:
@@ -1477,6 +1479,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
 
   /api/v1/orgs/{orgID}/domains/{domainID}/spf:
     parameters:
@@ -1496,6 +1499,7 @@ paths:
               schema: {$ref: '#/components/schemas/SPFAnalysis'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
 
   /api/v1/orgs/{orgID}/domains/{domainID}/onboarding:
     parameters:
@@ -1598,6 +1602,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
 
   /api/v1/orgs/{orgID}/domains/{domainID}/dkim-selectors:
     parameters:
@@ -1712,6 +1717,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
 
   /api/v1/orgs/{orgID}/dns-connections/{connectionID}:
     parameters:
@@ -1738,6 +1744,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
     delete:
       operationId: deleteDNSConnection
       tags: [DNS providers]
@@ -1771,6 +1778,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
 
   /api/v1/orgs/{orgID}/senders:
     parameters:
@@ -2028,6 +2036,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
 
   /api/v1/orgs/{orgID}/sources/{sourceID}/sync:
     parameters:
@@ -2045,6 +2054,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
 
   /api/v1/orgs/{orgID}/notification-channels:
     parameters:
@@ -2147,6 +2157,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
 
   /api/v1/orgs/{orgID}/alert-rules:
     parameters:
@@ -2293,6 +2304,7 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '413': {$ref: '#/components/responses/TooLarge'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
 
   /api/v1/orgs/{orgID}/reports:
     parameters:
@@ -2772,6 +2784,18 @@ components:
       description: |
         The organization does not exist or the caller is not a member, or
         the resource does not exist (`not_found`).
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    TooManyRequests:
+      description: |
+        Too many requests to this group of endpoints by the caller or the
+        organization in the last minute (`rate_limited`). The limits are
+        far above what using the app needs.
+      headers:
+        Retry-After:
+          description: The seconds after which the request may be made again.
+          schema: {type: integer}
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
