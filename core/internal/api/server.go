@@ -103,7 +103,7 @@ func (s *Server) Handler() http.Handler {
 // that needs a user (tests replace it).
 func (s *Server) routes(authn func(http.Handler) http.Handler) http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.RealIP, requestLogger, middleware.Recoverer)
+	r.Use(middleware.RequestID, middleware.RealIP, requestLogger, middleware.Recoverer, securityHeaders)
 
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	r.Get("/readyz", s.handle(s.ready))
@@ -384,6 +384,18 @@ func pathUUID(r *http.Request, name string) (uuid.UUID, error) {
 		return id, errNotFound
 	}
 	return id, nil
+}
+
+// securityHeaders sets the defaults of API responses, which are data: never
+// sniffed, framed or allowed to load anything. Handlers that serve files set
+// their own policy (see setDownloadHeaders and getLogo).
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		next.ServeHTTP(w, r)
+	})
 }
 
 func requestLogger(next http.Handler) http.Handler {

@@ -52,3 +52,13 @@ func TestRawReportDownload(t *testing.T) {
 	}
 	checkDownloadHeaders(t, rec)
 }
+
+func TestAPISecurityHeaders(t *testing.T) {
+	h := (&Server{}).routes(func(next http.Handler) http.Handler { return next })
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/unknown", nil))
+	if rec.Header().Get("X-Content-Type-Options") != "nosniff" ||
+		rec.Header().Get("Content-Security-Policy") != "default-src 'none'; frame-ancestors 'none'" {
+		t.Errorf("headers = %v", rec.Header())
+	}
+}
