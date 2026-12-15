@@ -1,0 +1,864 @@
+#!/bin/sh
+# Installs RuaLens with Docker Compose, without cloning the repository.
+#
+#   curl -fsSLO https://github.com/rualens/rualens/releases/latest/download/install.sh
+#   sh install.sh
+#
+# It downloads the deploy bundle of a release, verifies its signature, asks a
+# few questions (or reads them from options), writes .env with random secrets,
+# verifies the images and starts the stack. Run it with --help for the options,
+# and see https://docs.rualens.app/install/.
+set -eu
+
+REPO=rualens/rualens
+RELEASES_URL=https://www.rualens.app/releases/v1.json
+COSIGN_IMAGE=ghcr.io/sigstore/cosign/cosign:v3.0.2
+CERT_ISSUER=https://token.actions.githubusercontent.com
+MIN_COMPOSE=2.24.4
+DOCS=https://docs.rualens.app
+
+usage() {
+	cat <<'EOF'
+Usage: install.sh [options]
+
+Installs RuaLens with Docker Compose. Without options it asks what it needs;
+without a terminal it reads everything from the options below.
+
+Installation:
+  --dir DIR             Installation folder (default: ./rualens)
+  --version X.Y.Z       Release to install (default: the latest stable release)
+  --bundle FILE         Use a downloaded deploy bundle instead of downloading it;
+                        its signature is read from FILE.sigstore.json
+  --no-verify           Do not verify the signatures of the bundle and the images
+  --no-start            Write the files without starting the stack
+  --yes                 Accept the defaults without asking
+
+Addresses and certificates:
+  --local               Try RuaLens on this computer (http://localhost)
+  --url URL             App URL, e.g. https://dmarc.example.com
+  --auth-url URL        Sign-in URL (default: auth. and the app's domain)
+  --tls MODE            auto (Let's Encrypt, default), custom, external (a proxy
+                        in front terminates TLS) or internal (local authority)
+  --cert FILE           Certificate chain covering both names (--tls custom)
+  --key FILE            Its private key (--tls custom)
+  --http-port PORT      Plain HTTP port of a server (default: 80; 8080 with
+                        --tls external)
+
+Sign-in:
+  --admin-email EMAIL   Administrator's email (with --external-idp, the email of
+                        your account at the provider)
+  --admin-password PWD  Administrator's password, at least 12 characters with
+                        upper and lower case letters, a digit and a symbol
+                        (default: generated)
+  --external-idp        Sign in with an external OIDC provider instead of the
+                        bundled Zitadel
+  --oidc-issuer URL     Issuer of the external provider
+  --oidc-client-id ID   Client ID of the RuaLens web app at the provider
+  --oidc-audiences LIST Extra accepted audiences, comma-separated
+
+  -h, --help            Show this help
+EOF
+}
+
+# --- Output ------------------------------------------------------------------
+
+color=no
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then
+	color=yes
+fi
+esc=$(printf '\033')
+paint() { # code text
+	if [ "$color" = yes ]; then printf '%s[%sm%s%s[0m' "$esc" "$1" "$2" "$esc"; else printf '%s' "$2"; fi
+}
+say() { printf '%s\n' "$*"; }
+step() { printf '\n%s\n' "$(paint 1 "$*")"; }
+ok() { printf '  %s %s\n' "$(paint 32 '✓')" "$*"; }
+warn() { printf '  %s %s\n' "$(paint 33 '!')" "$*" >&2; warnings=$((warnings + 1)); }
+die() {
+	printf '%s %s\n' "$(paint 31 'Error:')" "$*" >&2
+	exit 1
+}
+warnings=0
+
+brand() {
+	if [ "$color" != yes ]; then
+		printf '%s' "$1"
+	elif [ "$(tput colors 2>/dev/null || echo 8)" -ge 256 ]; then
+		paint '38;5;35' "$1"
+	else
+		paint 32 "$1"
+	fi
+}
+
+banner() {
+	say
+	say "$(brand "      .-''''-.         ")"
+	say "$(brand "    .'  .--.  '.       ")"
+	say "$(brand "   /   / () \\   \\      ")$(paint 1 RuaLens)"
+	say "$(brand "   \\   \\    /   /      ")Self-hosted DMARC report analyzer"
+	say "$(brand "    '.  '--'  .'       ")installing v$1"
+	say "$(brand "      '-....-'         ")"
+}
+
+# --- Questions -----------------------------------------------------------------
+
+interactive=no
+
+# ask VAR "Question" [default]: sets VAR, unless an option already did.
+ask() {
+	eval "cur=\${$1:-}"
+	[ -n "$cur" ] && return 0
+	if [ "$interactive" = yes ]; then
+		if [ -n "${3:-}" ]; then
+			printf '%s [%s]: ' "$2" "$3" >/dev/tty
+		else
+			printf '%s: ' "$2" >/dev/tty
+		fi
+		IFS= read -r answer </dev/tty || answer=
+		[ -n "$answer" ] || answer=${3:-}
+		eval "$1=\$answer"
+	else
+		eval "$1=\${3:-}"
+	fi
+}
+
+# ask_yn VAR "Question" yes|no
+ask_yn() {
+	eval "cur=\${$1:-}"
+	[ -n "$cur" ] && return 0
+	if [ "$interactive" = yes ]; then
+		if [ "$3" = yes ]; then hint=Y/n; else hint=y/N; fi
+		printf '%s [%s] ' "$2" "$hint" >/dev/tty
+		IFS= read -r answer </dev/tty || answer=
+		case "$answer" in
+		[yY]*) eval "$1=yes" ;;
+		[nN]*) eval "$1=no" ;;
+		*) eval "$1=\$3" ;;
+		esac
+	else
+		eval "$1=\$3"
+	fi
+}
+
+# --- Helpers -----------------------------------------------------------------
+
+# version_ge A B: whether version A is B or later.
+version_ge() {
+	a=$1 b=$2
+	while [ -n "$a$b" ]; do
+		x=${a%%.*} y=${b%%.*}
+		x=${x:-0} y=${y:-0}
+		[ "$x" -gt "$y" ] 2>/dev/null && return 0
+		[ "$x" -lt "$y" ] 2>/dev/null && return 1
+		case "$a" in *.*) a=${a#*.} ;; *) a= ;; esac
+		case "$b" in *.*) b=${b#*.} ;; *) b= ;; esac
+	done
+	return 0
+}
+
+rand() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | cut -c1-"$1"; }
+
+# url_host URL: the host of URL, without scheme, port or path.
+url_host() {
+	h=${1#*://}
+	h=${h%%/*}
+	case "$h" in
+	\[*) h=${h%%]*}] ;;
+	*) h=${h%%:*} ;;
+	esac
+	printf '%s' "$h"
+}
+
+# url_port URL: the port of URL, or the default of its scheme.
+url_port() {
+	h=${1#*://}
+	h=${h%%/*}
+	case "$h" in
+	*\]:*) printf '%s' "${h##*]:}" ;;
+	\[*) default_port "$1" ;;
+	*:*) printf '%s' "${h##*:}" ;;
+	*) default_port "$1" ;;
+	esac
+}
+default_port() { case "$1" in https://*) echo 443 ;; *) echo 80 ;; esac; }
+
+# normalize_url URL: adds https:// to a bare host name and drops a final slash.
+normalize_url() {
+	u=$1
+	case "$u" in
+	http://* | https://*) ;;
+	*) u="https://$u" ;;
+	esac
+	u=${u%/}
+	printf '%s' "$u"
+}
+
+valid_port() { case "$1" in '' | *[!0-9]*) return 1 ;; esac; [ "$1" -ge 1 ] && [ "$1" -le 65535 ]; }
+
+# port_in_use PORT: whether a program listens on PORT; false when it cannot tell.
+port_in_use() {
+	if command -v ss >/dev/null 2>&1; then
+		ss -Htln "sport = :$1" 2>/dev/null | grep -q .
+	elif command -v lsof >/dev/null 2>&1; then
+		lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
+	elif command -v netstat >/dev/null 2>&1; then
+		netstat -an 2>/dev/null | grep -i listen | grep -Eq "[.:]$1[[:space:]]"
+	else
+		return 1
+	fi
+}
+
+# resolve NAME: the addresses NAME resolves to, one per line.
+resolve() {
+	if command -v getent >/dev/null 2>&1; then
+		getent ahosts "$1" 2>/dev/null | awk '{ print $1 }' | sort -u
+	elif command -v dscacheutil >/dev/null 2>&1; then
+		dscacheutil -q host -a name "$1" 2>/dev/null | awk '/address:/ { print $2 }' | sort -u
+	fi
+}
+
+# local_addresses: the addresses of this machine's interfaces, one per line.
+local_addresses() {
+	if command -v ip >/dev/null 2>&1; then
+		ip -o addr show 2>/dev/null | awk '{ sub(/\/.*/, "", $4); print $4 }'
+	elif command -v ifconfig >/dev/null 2>&1; then
+		ifconfig 2>/dev/null | awk '$1 == "inet" || $1 == "inet6" { sub(/%.*/, "", $2); print $2 }'
+	fi
+}
+
+check_dns() {
+	addrs=$(resolve "$1")
+	if [ -z "$addrs" ]; then
+		warn "$1 does not resolve yet: point it to this server before starting."
+		return 0
+	fi
+	mine=$(local_addresses)
+	for a in $addrs; do
+		if printf '%s\n' "$mine" | grep -qxF "$a"; then
+			ok "$1 points to this server ($a)."
+			return 0
+		fi
+	done
+	warn "$1 resolves to $(printf '%s' "$addrs" | tr '\n' ' ')which is not an address of this server; ignore this if a router or load balancer forwards it here."
+}
+
+# cert_covers CERT NAME: whether a DNS name of CERT, wildcards included,
+# covers NAME.
+cert_covers() {
+	n=$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')
+	openssl x509 -in "$1" -noout -text 2>/dev/null |
+		awk '/Subject Alternative Name/ { getline; print }' | tr ',' '\n' |
+		sed -n 's/^[[:space:]]*DNS:\([^[:space:]]*\).*/\1/p' | tr '[:upper:]' '[:lower:]' | (
+		while IFS= read -r c; do
+			[ "$c" = "$n" ] && exit 0
+			case "$c" in
+			"*."*) [ "${n#*.}" = "${c#??}" ] && exit 0 ;;
+			esac
+		done
+		exit 1
+	)
+}
+
+abspath() { # FILE: its absolute path, when it exists
+	if [ -f "$1" ]; then
+		printf '%s/%s' "$(cd "$(dirname "$1")" && pwd)" "$(basename "$1")"
+	else
+		printf '%s' "$1"
+	fi
+}
+
+sha256_check() { # in the current folder
+	if command -v sha256sum >/dev/null 2>&1; then
+		out=$(sha256sum -c --strict MANIFEST 2>&1) || { printf '%s\n' "$out" | grep -v ': OK$' >&2; return 1; }
+	else
+		out=$(shasum -a 256 -c MANIFEST 2>&1) || { printf '%s\n' "$out" | grep -v ': OK$' >&2; return 1; }
+	fi
+}
+
+# cosign ARGS: runs cosign 3, or its image when cosign 3 is not installed. The
+# current folder is mounted at /work for the files to verify.
+cosign_run() {
+	if command -v cosign >/dev/null 2>&1 &&
+		[ "$(cosign version 2>/dev/null | sed -n 's/^GitVersion:[[:space:]]*v\{0,1\}\([0-9]*\).*/\1/p')" -ge 3 ] 2>/dev/null; then
+		cosign "$@"
+	else
+		docker run --rm -v "$PWD:/work:ro" -w /work "$COSIGN_IMAGE" "$@"
+	fi
+}
+
+identity() { printf 'https://github.com/%s/.github/workflows/release.yml@refs/tags/v%s' "$REPO" "$version"; }
+
+# env_quote VALUE: VALUE as .env needs it.
+env_quote() {
+	case "$1" in
+	*[!A-Za-z0-9._:/@+,=-]*) printf "'%s'" "$1" ;;
+	*) printf '%s' "$1" ;;
+	esac
+}
+
+latest_version() {
+	curl -fsSL "$RELEASES_URL" | grep -o '"version"[[:space:]]*:[[:space:]]*"v[0-9]*\.[0-9]*\.[0-9]*"' |
+		head -n 1 | sed 's/.*"v\([0-9.]*\)"/\1/'
+}
+
+compose() { docker compose "$@"; }
+
+# --- Options -------------------------------------------------------------------
+
+dir='' version='' bundle='' no_verify='' no_start='' yes=''
+mode='' app_url='' auth_url='' tls='' cert='' key='' http_port=''
+admin_email='' admin_password='' external_idp='' oidc_issuer='' oidc_client_id='' oidc_audiences=''
+try='' bundled='' verify='' start='' go=''
+dir_set=no
+version_set=no
+
+need() {
+	if [ $# -lt 2 ] || [ -z "$2" ]; then
+		echo "$1 needs a value; see --help" >&2
+		exit 2
+	fi
+}
+
+while [ $# -gt 0 ]; do
+	opt=$1
+	case "$opt" in
+	--*=*)
+		val=${opt#*=}
+		opt=${opt%%=*}
+		shift
+		set -- "$opt" "$val" "$@"
+		continue
+		;;
+	esac
+	case "$opt" in
+	-h | --help) usage; exit 0 ;;
+	--dir) need "$@"; dir=$2; dir_set=yes; shift ;;
+	--version) need "$@"; version=${2#v}; version_set=yes; shift ;;
+	--bundle) need "$@"; bundle=$2; shift ;;
+	--no-verify) no_verify=yes ;;
+	--no-start) no_start=yes ;;
+	--yes) yes=yes ;;
+	--local) mode=local ;;
+	--url) need "$@"; app_url=$2; shift ;;
+	--auth-url) need "$@"; auth_url=$2; shift ;;
+	--tls) need "$@"; tls=$2; shift ;;
+	--cert) need "$@"; cert=$2; shift ;;
+	--key) need "$@"; key=$2; shift ;;
+	--http-port) need "$@"; http_port=$2; shift ;;
+	--admin-email) need "$@"; admin_email=$2; shift ;;
+	--admin-password) need "$@"; admin_password=$2; shift ;;
+	--external-idp) external_idp=yes ;;
+	--oidc-issuer) need "$@"; oidc_issuer=$2; external_idp=yes; shift ;;
+	--oidc-client-id) need "$@"; oidc_client_id=$2; external_idp=yes; shift ;;
+	--oidc-audiences) need "$@"; oidc_audiences=$2; external_idp=yes; shift ;;
+	*) echo "unknown option $opt; see --help" >&2; exit 2 ;;
+	esac
+	shift
+done
+
+[ -n "$app_url" ] && [ -z "$mode" ] && mode=server
+case "$tls" in '' | auto | custom | external | internal) ;; *) echo "--tls is auto, custom, external or internal" >&2; exit 2 ;; esac
+[ -n "$cert$key" ] && [ -z "$tls" ] && tls=custom
+[ -z "$http_port" ] || valid_port "$http_port" || { echo "--http-port is a port number" >&2; exit 2; }
+if [ -n "$version" ] && ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+	echo "--version is a release such as 0.12.0" >&2
+	exit 2
+fi
+
+if [ "$yes" != yes ] && [ -t 1 ] && (: </dev/tty) 2>/dev/null; then
+	interactive=yes
+fi
+
+# --- Where the files come from ---------------------------------------------------
+
+# Next to a compose.yml (a clone's deploy folder, or an extracted bundle), the
+# script installs in place with those files.
+here=$(cd "$(dirname "$0")" 2>/dev/null && pwd || echo .)
+source=download
+if [ -n "$bundle" ]; then
+	[ -f "$bundle" ] || die "$bundle does not exist."
+	bundle=$(cd "$(dirname "$bundle")" && pwd)/$(basename "$bundle")
+	source=bundle
+elif [ -f "$here/compose.yml" ] && [ -f "$here/.env.example" ]; then
+	source=local
+	[ "$dir_set" = yes ] && [ "$(cd "$dir" 2>/dev/null && pwd)" != "$here" ] &&
+		die "this script is in an installation folder, $here, and installs there: run it without --dir, or run a downloaded install.sh."
+	dir=$here
+	if [ -f "$here/.env" ]; then
+		say "RuaLens is already installed in $here."
+		say "Run ./install.sh --check to check it, and see $DOCS/upgrade/ to upgrade it."
+		exit 1
+	fi
+fi
+[ -n "$dir" ] || dir=./rualens
+
+if [ -z "$version" ]; then
+	if [ "$source" = local ] && [ -f "$dir/VERSION" ]; then
+		version=$(cat "$dir/VERSION")
+	elif [ "$source" = local ] && tag=$(git -C "$dir" describe --tags --exact-match 2>/dev/null); then
+		version=${tag#v}
+	elif [ "$source" = bundle ]; then
+		version=$(tar -xzOf "$bundle" ./VERSION 2>/dev/null) || die "$bundle is not a RuaLens deploy bundle."
+	else
+		version=$(latest_version) || true
+		[ -n "$version" ] || die "could not read the latest release from $RELEASES_URL; give one with --version."
+		[ "$source" = local ] && local_untagged=yes
+	fi
+fi
+
+[ "$interactive" = yes ] && banner "$version"
+
+# --- Prerequisites -------------------------------------------------------------
+
+step "Checking this computer"
+os=$(uname -s)
+arch=$(uname -m)
+case "$os" in Linux | Darwin) ;; *) die "RuaLens installs on Linux or macOS, not $os." ;; esac
+case "$arch" in x86_64 | amd64 | aarch64 | arm64) ;; *) die "RuaLens images exist for amd64 and arm64, not $arch." ;; esac
+ok "$os on $arch"
+for c in curl openssl tar; do
+	command -v "$c" >/dev/null 2>&1 || die "$c is required."
+done
+command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || die "sha256sum or shasum is required."
+command -v docker >/dev/null 2>&1 || die "Docker is required: see https://docs.docker.com/engine/install/."
+if ! err=$(docker info 2>&1 >/dev/null); then
+	case "$err" in
+	*"permission denied"*) die "this user cannot use Docker: add it to the docker group, or run the script with sudo." ;;
+	*) die "Docker is not running." ;;
+	esac
+fi
+cv=$(docker compose version --short 2>/dev/null) || die "Docker Compose is required: see https://docs.docker.com/compose/install/."
+cv=${cv#v}
+cv=${cv%%[-+]*}
+version_ge "$cv" "$MIN_COMPOSE" || die "Docker Compose $MIN_COMPOSE or later is required, this is $cv."
+ok "Docker $(docker version --format '{{.Server.Version}}' 2>/dev/null), Compose $cv"
+# compose.yml names the Compose project, so a second installation would share
+# the containers and volumes, and the data, of the first.
+project=${COMPOSE_PROJECT_NAME:-rualens}
+if [ -n "$(docker ps -aq --filter "label=com.docker.compose.project=$project")$(docker volume ls -q --filter "label=com.docker.compose.project=$project")" ]; then
+	die "Docker already has the containers or volumes of a RuaLens installation (Compose project $project). Run install.sh --check in its folder; remove it before installing RuaLens again on this machine."
+fi
+if [ "$source" != local ] && [ -e "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
+	if [ -f "$dir/.env" ]; then
+		say "RuaLens is already installed in $dir."
+		say "Run $dir/install.sh --check to check it, and see $DOCS/upgrade/ to upgrade it."
+		exit 1
+	fi
+	die "$dir is not empty: choose another folder with --dir."
+fi
+
+# --- Questions ---------------------------------------------------------------------
+
+[ "$interactive" = yes ] && step "Questions (press Enter for the default)"
+
+if [ "$source" != local ] && [ "$dir_set" = no ]; then
+	answer_dir=''
+	ask answer_dir "Installation folder" "$dir"
+	dir=$answer_dir
+fi
+if [ -z "$mode" ]; then
+	if [ "$interactive" = yes ]; then
+		ask_yn try "Try RuaLens on this computer only? Answer n for a server with a domain name." no
+		if [ "$try" = yes ]; then mode=local; else mode=server; fi
+	else
+		mode=server
+	fi
+fi
+
+if [ "$mode" = local ]; then
+	[ -z "$app_url$auth_url$tls$cert$key$http_port" ] || die "--local cannot be combined with --url, --auth-url, --tls, --cert, --key or --http-port."
+	http_port=8080
+	app_url=http://localhost:$http_port
+	auth_url=http://auth.localhost:$http_port
+	tls=auto
+else
+	ask app_url "App URL, e.g. https://dmarc.example.com"
+	if [ -n "$app_url" ]; then
+		app_url=$(normalize_url "$app_url")
+	fi
+	if [ "$external_idp" != yes ] && [ "$interactive" = yes ]; then
+		ask_yn bundled "Sign in with the bundled Zitadel? Answer n for an external OIDC provider such as Entra ID or Keycloak." yes
+		[ "$bundled" = yes ] || external_idp=yes
+	fi
+	if [ "$external_idp" != yes ] && [ -n "$app_url" ]; then
+		h=$(url_host "$app_url")
+		case "$h" in
+		*.*.*) parent=${h#*.} ;;
+		*) parent=$h ;;
+		esac
+		p=$(url_port "$app_url")
+		suffix=
+		[ "$p" = 443 ] || suffix=:$p
+		ask auth_url "Sign-in URL" "https://auth.$parent$suffix"
+		auth_url=$(normalize_url "$auth_url")
+	fi
+	if [ "$interactive" = yes ] && [ -z "$tls" ]; then
+		say "Certificates: auto (Let's Encrypt, the names must be public), custom (your own certificate),"
+		say "external (another proxy in front terminates TLS) or internal (a local authority, for internal networks)."
+	fi
+	ask tls "Certificates" auto
+	case "$tls" in auto | custom | external | internal) ;; *) die "certificates are auto, custom, external or internal." ;; esac
+	if [ "$tls" = custom ]; then
+		ask cert "Certificate chain file (cert.pem)"
+		ask key "Private key file (key.pem)"
+	fi
+	if [ "$tls" = external ]; then
+		ask http_port "Port the proxy in front forwards to" 8080
+	else
+		[ -n "$http_port" ] || http_port=80
+	fi
+fi
+
+if [ "$external_idp" = yes ]; then
+	ask oidc_issuer "Issuer URL of the OIDC provider"
+	ask oidc_client_id "Client ID of the RuaLens web app at the provider"
+	ask oidc_audiences "Extra accepted audiences, comma-separated (optional)"
+	ask admin_email "Email of your account at the provider"
+elif [ "$mode" = local ]; then
+	ask admin_email "Administrator's email" admin@example.com
+else
+	ask admin_email "Administrator's email"
+fi
+
+if [ "$source" = download ] && [ "$version_set" = no ]; then
+	answer_version=''
+	ask answer_version "Version" "$version"
+	version=${answer_version#v}
+	printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || die "$version is not a release such as 0.12.0."
+fi
+ask_yn verify "Verify the signatures of the bundle and the images?" "$( [ "$no_verify" = yes ] && echo no || echo yes)"
+[ "$verify" = yes ] || no_verify=yes
+ask_yn start "Start RuaLens when installed?" "$( [ "$no_start" = yes ] && echo no || echo yes)"
+[ "$start" = yes ] || no_start=yes
+
+# --- Checks of the answers ---------------------------------------------------------
+
+missing=
+[ "$mode" = server ] && [ -z "$app_url" ] && missing="$missing --url"
+[ "$tls" = custom ] && [ -z "$cert" ] && missing="$missing --cert"
+[ "$tls" = custom ] && [ -z "$key" ] && missing="$missing --key"
+[ "$external_idp" = yes ] && [ -z "$oidc_issuer" ] && missing="$missing --oidc-issuer"
+[ "$external_idp" = yes ] && [ -z "$oidc_client_id" ] && missing="$missing --oidc-client-id"
+[ -z "$admin_email" ] && missing="$missing --admin-email"
+if [ -n "$missing" ]; then
+	echo "Missing options:$missing" >&2
+	echo "Nothing was written. Run the script in a terminal to answer questions, or see --help." >&2
+	exit 2
+fi
+
+case "$admin_email" in *@*.* | *@localhost) ;; *) die "$admin_email is not an email address." ;; esac
+case "$admin_email" in *[[:space:]\'\"]*) die "$admin_email is not an email address." ;; esac
+if [ -n "$admin_password" ]; then
+	[ "${#admin_password}" -ge 12 ] || die "the administrator's password needs at least 12 characters."
+	case "$admin_password" in *[A-Z]*) ;; *) die "the administrator's password needs an upper case letter." ;; esac
+	case "$admin_password" in *[a-z]*) ;; *) die "the administrator's password needs a lower case letter." ;; esac
+	case "$admin_password" in *[0-9]*) ;; *) die "the administrator's password needs a digit." ;; esac
+	case "$admin_password" in *[!A-Za-z0-9]*) ;; *) die "the administrator's password needs a symbol." ;; esac
+	case "$admin_password" in *\'*) die "the administrator's password cannot contain a single quote." ;; esac
+fi
+case "$oidc_issuer$oidc_client_id$oidc_audiences" in *\'*) die "the OIDC settings cannot contain a single quote." ;; esac
+[ -z "$oidc_issuer" ] || case "$oidc_issuer" in https://*) ;; *) die "the issuer URL must start with https://." ;; esac
+
+if [ "$mode" = server ]; then
+	case "$app_url" in https://*) ;; *) die "the app URL must start with https:// (use --local to try RuaLens over HTTP)." ;; esac
+	app_host=$(url_host "$app_url")
+	https_port=$(url_port "$app_url")
+	if [ -z "$app_host" ] || ! valid_port "$https_port"; then die "$app_url is not a valid URL."; fi
+	if [ "$external_idp" != yes ]; then
+		case "$auth_url" in https://*) ;; *) die "the sign-in URL must start with https://." ;; esac
+		auth_host=$(url_host "$auth_url")
+		[ "$auth_host" != "$app_host" ] || die "the app and the sign-in URL need different host names."
+		[ "$(url_port "$auth_url")" = "$https_port" ] || die "the app and the sign-in URL must use the same port."
+	fi
+	valid_port "$http_port" || die "$http_port is not a port number."
+	if [ "$tls" = custom ]; then
+		[ -f "$cert" ] || die "$cert does not exist."
+		[ -f "$key" ] || die "$key does not exist."
+		cert=$(abspath "$cert")
+		key=$(abspath "$key")
+		openssl x509 -in "$cert" -noout 2>/dev/null || die "$cert is not a PEM certificate."
+		for h in "$app_host" ${auth_host:+"$auth_host"}; do
+			cert_covers "$cert" "$h" || die "$cert does not cover $h."
+		done
+		openssl x509 -in "$cert" -noout -checkend 0 >/dev/null 2>&1 || die "$cert has expired."
+		[ "$(openssl x509 -in "$cert" -noout -pubkey 2>/dev/null)" = "$(openssl pkey -in "$key" -pubout 2>/dev/null)" ] ||
+			die "$key is not the private key of $cert."
+	fi
+fi
+
+if [ "$source" = download ] || [ "$source" = bundle ]; then
+	case "$dir" in /*) ;; *) dir=$(pwd)/${dir#./} ;; esac
+	if [ -e "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
+		die "$dir is not empty: choose another folder with --dir."
+	fi
+fi
+
+# Ports and names
+step "Checking the ports and names"
+# Compose always publishes PROXY_HTTPS_PORT; it stays 8443 unless the proxy
+# serves HTTPS itself.
+proxy_https_port=8443
+[ "$mode" = server ] && [ "$tls" != external ] && proxy_https_port=$https_port
+ports="$http_port $proxy_https_port"
+[ "$http_port" != "$proxy_https_port" ] || die "the HTTP and HTTPS ports must differ."
+for p in $ports; do
+	if port_in_use "$p"; then
+		die "port $p is in use by another program."
+	fi
+done
+ok "Ports $(printf '%s' "$ports" | sed 's/ /, /') are free."
+if [ "$mode" = server ] && [ "$tls" != external ]; then
+	check_dns "$app_host"
+	[ -z "${auth_host:-}" ] || check_dns "$auth_host"
+fi
+
+if [ "$interactive" = yes ]; then
+	step "Summary"
+	say "  Folder:        $dir"
+	say "  Version:       $version"
+	say "  App URL:       $app_url"
+	if [ "$external_idp" = yes ]; then
+		say "  Sign-in:       $oidc_issuer"
+	else
+		say "  Sign-in URL:   $auth_url"
+	fi
+	[ "$mode" = server ] && say "  Certificates:  $tls"
+	say "  Administrator: $admin_email"
+	ask_yn go "Install?" yes
+	[ "$go" = yes ] || { say "Nothing was written."; exit 1; }
+fi
+
+# --- Files ---------------------------------------------------------------------------
+
+work=$(mktemp -d)
+created_dir=no
+wrote_env=no
+started=no
+# An installation that fails before starting removes what it wrote, the folder
+# it created or .env and the certificates, so it can be run again.
+cleanup() {
+	status=$?
+	rm -rf "${work:?}"
+	if [ "$status" -eq 0 ] || [ "$started" = yes ]; then return 0; fi
+	if [ "$created_dir" = yes ]; then
+		rm -rf "${dir:?}"
+		say "Removed $dir." >&2
+	elif [ "$wrote_env" = yes ]; then
+		rm -f "${dir:?}/.env" "${dir:?}/.env.tmp"
+		[ "$tls" != custom ] || rm -f "${dir:?}/certs/cert.pem" "${dir:?}/certs/key.pem"
+		say "Removed the .env it wrote in $dir." >&2
+	fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+verify_blob() { # FILE in the current folder
+	cosign_run verify-blob "$1" --bundle "$1.sigstore.json" \
+		--certificate-identity "$(identity)" --certificate-oidc-issuer "$CERT_ISSUER" >/dev/null 2>&1
+}
+
+if [ "$source" != local ]; then
+	step "Getting RuaLens $version"
+	name=rualens-deploy-$version.tar.gz
+	if [ "$source" = download ]; then
+		base=https://github.com/$REPO/releases/download/v$version
+		curl -fsSL -o "$work/$name" "$base/$name" ||
+			die "could not download $base/$name: does release $version exist?"
+		curl -fsSL -o "$work/$name.sigstore.json" "$base/$name.sigstore.json" ||
+			die "could not download the signature of the bundle."
+		ok "Downloaded $name"
+	else
+		cp "$bundle" "$work/$name"
+		[ ! -f "$bundle.sigstore.json" ] || cp "$bundle.sigstore.json" "$work/$name.sigstore.json"
+	fi
+	if [ "$no_verify" = yes ]; then
+		warn "The signature of the bundle is not verified."
+	else
+		[ -f "$work/$name.sigstore.json" ] || die "$bundle.sigstore.json is missing: download it next to the bundle, or use --no-verify."
+		(cd "$work" && verify_blob "$name") ||
+			die "the signature of $name does not verify: it was not published by the release workflow of $REPO for v$version."
+		ok "The bundle is signed by the release workflow of v$version."
+	fi
+	mkdir -p "$work/files"
+	tar -xzf "$work/$name" -C "$work/files"
+	[ -f "$work/files/MANIFEST" ] || die "$name has no MANIFEST."
+	(cd "$work/files" && sha256_check) || die "the files of $name do not match its MANIFEST."
+	[ "$(cat "$work/files/VERSION")" = "$version" ] || die "$name is the bundle of $(cat "$work/files/VERSION"), not $version."
+	ok "Every file matches the manifest."
+	mkdir -p "$dir"
+	created_dir=yes
+	cp -R "$work/files/." "$dir/"
+	ok "Copied the files to $dir"
+elif [ -f "$dir/MANIFEST" ]; then
+	(cd "$dir" && sha256_check) || die "the files in $dir do not match its MANIFEST."
+fi
+[ "${local_untagged:-}" = yes ] && warn "The files in $dir are not those of a release; the images of $version are used."
+
+cd "$dir"
+for f in install.sh setup.sh proxy-entrypoint.sh postgres/init.sh; do
+	[ ! -f "$f" ] || chmod 755 "$f"
+done
+
+step "Writing the settings"
+if [ -z "$admin_password" ] && [ "$external_idp" != yes ]; then
+	admin_password="$(rand 20)Aa1!"
+	generated_password=yes
+fi
+if [ "$mode" = local ]; then
+	zitadel_domain=auth.localhost zitadel_port=$http_port zitadel_secure=false zitadel_scheme=http
+else
+	zitadel_domain=${auth_host:-auth.localhost} zitadel_port=$https_port zitadel_secure=true zitadel_scheme=https
+fi
+env_value() { # KEY: the value the answers give KEY, or failure
+	case "$1" in
+	RUALENS_PUBLIC_URL) v=$app_url ;;
+	AUTH_PUBLIC_URL) [ -n "$auth_url" ] || return 1; v=$auth_url ;;
+	PROXY_HTTP_PORT) v=$http_port ;;
+	PROXY_HTTPS_PORT) v=$proxy_https_port ;;
+	PROXY_TLS) v=$tls ;;
+	ZITADEL_DOMAIN | ZITADEL_EXTERNALPORT | ZITADEL_EXTERNALSECURE | ZITADEL_PUBLIC_SCHEME)
+		[ "$external_idp" != yes ] || return 1
+		case "$1" in
+		ZITADEL_DOMAIN) v=$zitadel_domain ;;
+		ZITADEL_EXTERNALPORT) v=$zitadel_port ;;
+		ZITADEL_EXTERNALSECURE) v=$zitadel_secure ;;
+		*) v=$zitadel_scheme ;;
+		esac
+		;;
+	RUALENS_ADMIN_EMAIL) v=$admin_email ;;
+	RUALENS_ADMIN_PASSWORD) [ -n "$admin_password" ] || return 1; v=$admin_password ;;
+	RUALENS_OIDC_ISSUER) v=$oidc_issuer ;;
+	RUALENS_OIDC_CLIENT_ID) v=$oidc_client_id ;;
+	RUALENS_OIDC_AUDIENCES) v=$oidc_audiences ;;
+	RUALENS_VERSION) v=$version ;;
+	*) return 1 ;;
+	esac
+	env_quote "$v"
+}
+
+umask 077
+wrote_env=yes
+if [ "$tls" = custom ]; then
+	cp "$cert" certs/cert.pem
+	cp "$key" certs/key.pem
+	chmod 644 certs/cert.pem
+	chmod 600 certs/key.pem
+	ok "Copied the certificate to certs/"
+fi
+while IFS= read -r line || [ -n "$line" ]; do
+	case "$line" in
+	"# COMPOSE_FILE="*)
+		if [ "$external_idp" = yes ]; then printf '%s\n' "${line#\# }"; else printf '%s\n' "$line"; fi
+		continue
+		;;
+	[A-Z]*=*)
+		k=${line%%=*}
+		if v=$(env_value "$k"); then
+			printf '%s=%s\n' "$k" "$v"
+			continue
+		fi
+		case "$line" in
+		RUALENS_ENCRYPTION_KEY=__GENERATE__) printf '%s\n' "RUALENS_ENCRYPTION_KEY=$(openssl rand -base64 32)"; continue ;;
+		ZITADEL_MASTERKEY=__GENERATE__) printf '%s\n' "ZITADEL_MASTERKEY=$(rand 32)"; continue ;;
+		RUALENS_ADMIN_PASSWORD=__GENERATE__) printf '%s\n' "RUALENS_ADMIN_PASSWORD="; continue ;;
+		*=__GENERATE__) printf '%s\n' "$k=$(rand 40)"; continue ;;
+		esac
+		;;
+	esac
+	printf '%s\n' "$line"
+done <.env.example >.env.tmp
+mv .env.tmp .env
+chmod 600 .env
+umask 022
+ok "Wrote .env, readable by its owner only"
+
+# --- Images ------------------------------------------------------------------------
+
+step "Getting the images"
+# Images already on this machine (loaded on a server without internet access,
+# or built in CI) are used when they cannot be downloaded.
+compose pull --quiet --ignore-pull-failures || true
+missing=''
+for img in $(compose config --images | sort -u); do
+	docker image inspect "$img" >/dev/null 2>&1 || missing="$missing $img"
+done
+[ -z "$missing" ] || die "could not download$missing."
+ok "The images are ready."
+if [ "$no_verify" = yes ]; then
+	warn "The signatures of the images are not verified."
+else
+	for img in $(compose config --images | grep "^ghcr.io/$REPO-" | sort -u); do
+		ref=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$img" | grep "^${img%:*}@" | head -n 1)
+		[ -n "$ref" ] || die "could not read the digest of $img."
+		cosign_run verify "$ref" --certificate-identity "$(identity)" --certificate-oidc-issuer "$CERT_ISSUER" >/dev/null 2>&1 ||
+			die "the signature of $img does not verify: it was not published by the release workflow of $REPO for v$version."
+		ok "$img is signed by the release workflow of v$version."
+	done
+fi
+
+# --- Start -------------------------------------------------------------------------
+
+if [ "$no_start" = yes ]; then
+	step "Installed in $dir"
+	say "Start RuaLens with: cd $dir && docker compose up -d"
+else
+	step "Starting RuaLens"
+	started=yes
+	compose up -d --quiet-pull >/dev/null 2>&1 || { compose up -d; die "the stack did not start."; }
+	ok "Started the containers"
+	if [ "$external_idp" = yes ]; then
+		what=api
+	else
+		what=bootstrap
+	fi
+	printf '  Waiting for %s' "$what"
+	i=0
+	while :; do
+		if [ "$what" = bootstrap ]; then
+			state=$(compose ps -a --format '{{.State}} {{.ExitCode}}' bootstrap 2>/dev/null || true)
+			[ "$state" = "exited 0" ] && break
+		else
+			state=$(compose ps --format '{{.Health}}' api 2>/dev/null || true)
+			[ "$state" = healthy ] && break
+		fi
+		i=$((i + 5))
+		if [ "$i" -ge 600 ]; then
+			printf '\n'
+			compose logs --tail 30 "$what" >&2 || true
+			die "$what did not finish within 10 minutes; see the logs above and $DOCS/install/production/."
+		fi
+		printf '.'
+		sleep 5
+	done
+	printf '\n'
+	ok "RuaLens is running."
+fi
+
+step "Done"
+say "  Open:     $app_url"
+if [ "$external_idp" = yes ]; then
+	say "  Sign in with your account $admin_email at $oidc_issuer."
+	say "  Register $app_url/auth/callback as the redirect URI of the client $oidc_client_id,"
+	say "  a public client with PKCE: $DOCS/install/sign-in/"
+else
+	say "  Email:    $admin_email"
+	if [ "${generated_password:-}" = yes ]; then
+		say "  Password: $admin_password"
+		say "  (also in .env as RUALENS_ADMIN_PASSWORD; change it after signing in)"
+	else
+		say "  Password: the one you chose"
+	fi
+fi
+if [ "$tls" = internal ] && [ "$mode" = server ]; then
+	say
+	say "  Browsers warn until they trust the local authority: $DOCS/install/production/#trust-the-local-authority"
+fi
+if [ "$tls" = external ]; then
+	say
+	say "  Forward both names from the proxy in front to port $http_port of this server:"
+	say "  $DOCS/install/production/#behind-an-existing-reverse-proxy"
+fi
+say
+say "  Back up $dir/.env with the databases: without it the data cannot be read."
+say "  $DOCS/upgrade/backups/"
+[ "$warnings" -eq 0 ] || say "  See the warnings above."

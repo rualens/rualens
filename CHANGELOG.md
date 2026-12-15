@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Each GitHub Release has the files of the `deploy` folder as `rualens-deploy-X.Y.Z.tar.gz`, with a `MANIFEST` of their SHA-256 checksums, and the install script, both signed with cosign keyless signing by the release workflow. `SECURITY.md` describes how to verify them.
+- `install.sh` installs RuaLens without cloning the repository: it checks Docker and Compose, asks for the URLs, the certificates (Let's Encrypt, your own, a proxy in front or a local authority), the sign-in (the bundled Zitadel or an external OIDC provider) and the administrator, or reads them from options, derives the `ZITADEL_*` and `PROXY_*` values, checks the DNS names, downloads and verifies the deploy bundle and the images, writes `.env` with random secrets and starts the stack. Without a terminal it lists the options it misses and writes nothing. Run in a clone's `deploy` folder, it uses the clone's files.
+
+### Changed
+
+- `deploy/setup.sh` is replaced by `install.sh`: it runs `install.sh` with its options and is removed in v0.13.
 
 ## [0.11.0] - 2026-12-14
 

@@ -1,8 +1,7 @@
 # RuaLens all-in-one stack: web UI, API, worker, scheduler, PostgreSQL,
 # Valkey (Redis-compatible queue) and Zitadel for identity.
 #
-#   ./setup.sh            # creates .env with random secrets
-#   docker compose up -d
+#   ./install.sh          # writes .env with random secrets and starts the stack
 #
 # To sign in with an external OIDC provider instead of Zitadel, add
 # compose.external-idp.yml through COMPOSE_FILE in .env.
