@@ -95,10 +95,10 @@ This is the high-level direction of RuaLens. Individual tasks and bugs are track
 
 ## v0.12 — Installation
 
-- [ ] Signed bundle of the deploy folder with each release
-- [ ] Install script that needs no clone of the repository
-- [ ] Check of existing installations and running stacks
-- [ ] Backups and restores with the install script
+- [x] Signed bundle of the deploy folder with each release
+- [x] Install script that needs no clone of the repository
+- [x] Check of existing installations and running stacks
+- [x] Backups and restores with the install script
 
 ## v0.13 — DNS record editors
 
