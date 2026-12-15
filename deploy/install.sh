@@ -885,10 +885,13 @@ wait_ready() {
 	while :; do
 		if [ "$1" = bootstrap ]; then
 			state=$(compose ps -a --format '{{.State}} {{.ExitCode}}' bootstrap 2>/dev/null || true)
-			[ "$state" = "exited 0" ] && break
 		else
 			state=$(compose ps --format '{{.Health}}' "$1" 2>/dev/null || true)
-			[ "$state" = healthy ] && break
+			[ "$state" != healthy ] || state="exited 0"
+		fi
+		# Then every service with a health check is healthy too.
+		if [ "$state" = "exited 0" ] && ! compose ps --format '{{.Health}}' 2>/dev/null | grep -q starting; then
+			break
 		fi
 		i=$((i + 5))
 		if [ "$i" -ge 600 ]; then
