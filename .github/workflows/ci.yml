@@ -229,7 +229,7 @@ jobs:
           validate -e PROXY_TLS=internal -e RUALENS_PUBLIC_URL=https://localhost:8443
           validate -e PROXY_TLS=external -e RUALENS_PUBLIC_URL=https://localhost
       - name: Check shell scripts
-        run: shellcheck setup.sh postgres/init.sh proxy-entrypoint.sh ../.github/scripts/deploy-bundle.sh
+        run: shellcheck install.sh setup.sh postgres/init.sh proxy-entrypoint.sh ../.github/scripts/deploy-bundle.sh
       - name: Build the deploy bundle
         working-directory: .
         run: |
@@ -241,6 +241,70 @@ jobs:
           # Every tracked file of deploy/ is in the bundle and its manifest.
           diff <(git -C "$GITHUB_WORKSPACE" ls-files deploy | sed 's|^deploy/||' | sort) \
             <(cut -c67- MANIFEST | grep -vx VERSION | sort)
+
+  # Installs the stack with install.sh from a bundle of this commit, with the
+  # images built from it, as a server without internet access would.
+  install:
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the core image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: core
+          load: true
+          tags: ghcr.io/rualens/rualens-core:0.0.0
+          build-args: VERSION=0.0.0
+          cache-from: type=gha,scope=core
+      - name: Build the UI image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ui
+          load: true
+          tags: ghcr.io/rualens/rualens-ui:0.0.0
+          build-args: VERSION=0.0.0
+          cache-from: type=gha,scope=ui
+      - name: Build the login image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: login
+          load: true
+          tags: ghcr.io/rualens/rualens-login:0.0.0
+          build-args: VERSION=0.0.0
+          cache-from: type=gha,scope=login
+      - name: Build the deploy bundle
+        run: .github/scripts/deploy-bundle.sh 0.0.0 "$RUNNER_TEMP/assets"
+      - name: Missing options are listed and nothing is written
+        run: |
+          set +e
+          sh "$RUNNER_TEMP/assets/install.sh" --bundle "$RUNNER_TEMP/assets/rualens-deploy-0.0.0.tar.gz" \
+            --dir "$RUNNER_TEMP/rualens" </dev/null
+          status=$?
+          set -e
+          test "$status" -eq 2
+          test ! -e "$RUNNER_TEMP/rualens"
+      - name: Install
+        run: |
+          sh "$RUNNER_TEMP/assets/install.sh" --bundle "$RUNNER_TEMP/assets/rualens-deploy-0.0.0.tar.gz" \
+            --no-verify --local --dir "$RUNNER_TEMP/rualens" --admin-email admin@example.com </dev/null
+      - name: Check the stack
+        working-directory: ${{ runner.temp }}/rualens
+        run: |
+          docker compose ps -a
+          test "$(stat -c %a .env)" = 600
+          curl -fsS http://localhost:8080/api/v1/config | tee /dev/stderr | grep -q '"version":"0.0.0"'
+          curl -fsS -o /dev/null --resolve auth.localhost:8080:127.0.0.1 \
+            http://auth.localhost:8080/.well-known/openid-configuration
+      - name: Logs
+        if: failure()
+        working-directory: ${{ runner.temp }}/rualens
+        run: docker compose logs --tail 100 || true
 
   workflows:
     needs: changes
@@ -258,7 +322,7 @@ jobs:
   # Single check to require in branch protection: it passes when every job
   # that ran passed, and skipped jobs count as passed.
   ci:
-    needs: [changes, core, ui, login, deploy, workflows]
+    needs: [changes, core, ui, login, deploy, install, workflows]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
