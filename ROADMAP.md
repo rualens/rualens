@@ -99,6 +99,13 @@ This is the high-level direction of RuaLens. Individual tasks and bugs are track
 - [ ] Install script that needs no clone of the repository
 - [ ] Check of existing installations
 
+## v0.13 — DNS record editors
+
+- [ ] Editors for the DMARC, SPF, DKIM, TLS-RPT, MTA-STS and BIMI records through the DNS provider
+- [ ] Restore of earlier record values from the DNS history
+- [ ] SPF and DKIM records offered when approving a sender
+- [ ] Null MX of parked domains applied through the DNS provider
+
 ## v1.0 — Stable
 
 - [ ] Stable API and database upgrade guarantees
