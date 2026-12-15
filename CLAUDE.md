@@ -29,7 +29,7 @@ pnpm build        # tsc -b && vite build
 
 Login (run in `login/`, same Node and pnpm): `pnpm install`, `pnpm generate` (fetches Zitadel's API definitions for `ZITADEL_VERSION` and builds the client libraries), `pnpm dev`, `pnpm lint`, `pnpm test`, `pnpm build`.
 
-Full stack (run in `deploy/`): `./setup.sh` once to generate `.env`, then `docker compose up -d --build`. App on http://localhost:8080, Zitadel on http://auth.localhost:8080. See `docs/development.md` for running core/UI from source against the containerized dependencies.
+Full stack (run in `deploy/`): `./install.sh --local --yes --no-start` once to generate `.env`, then `docker compose up -d --build`. `install.sh` also installs a release without a clone (see `README.md`). App on http://localhost:8080, Zitadel on http://auth.localhost:8080. See `docs/development.md` for running core/UI from source against the containerized dependencies.
 
 `scripts/generate-sample-reports.py --days N --out file.zip` produces synthetic reports for upload testing.
 

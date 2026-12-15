@@ -48,17 +48,20 @@ which of them fail and why, and what to fix in DNS.
 
 ## Quick start
 
-You need Docker with Compose 2.20 or later, `git` and `openssl`.
+You need Linux or macOS with Docker and Compose 2.24.4 or later, `curl` and `openssl`. No clone of the repository
+is needed:
 
 ```sh
-git clone https://github.com/rualens/rualens.git
-cd rualens/deploy
-./setup.sh             # writes .env and prints the admin password
-docker compose up -d
+curl -fsSLO https://github.com/rualens/rualens/releases/latest/download/install.sh
+sh install.sh --local
 ```
 
-Open <http://localhost:8080> and sign in with the credentials printed by `setup.sh`. The
-[quick start guide](https://docs.rualens.app/getting-started/quick-start/) takes you from there to your first
+`install.sh` downloads the deploy files of the latest release, verifies their signature and the images', writes
+`.env` with random secrets and starts RuaLens. Open <http://localhost:8080> and sign in with the credentials it
+prints. Without `--local` it asks for the URLs, certificates and sign-in of a server; `sh install.sh --help` lists
+its options, and [SECURITY.md](SECURITY.md) shows how to verify the script itself.
+
+The [quick start guide](https://docs.rualens.app/getting-started/quick-start/) takes you from there to your first
 report. To run RuaLens on a server with HTTPS, follow the [installation guide](https://docs.rualens.app/install/).
 
 ## Contributing

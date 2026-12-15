@@ -13,7 +13,7 @@ The simplest loop runs the dependencies and Zitadel in Docker, and the core and 
 1. Start the stack once so Zitadel is initialized and the OIDC app exists:
 
    ```sh
-   cd deploy && ./setup.sh && docker compose up -d
+   cd deploy && ./install.sh --local --yes
    ```
 
 2. Stop the containers you want to run from source:
