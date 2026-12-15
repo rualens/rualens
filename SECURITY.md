@@ -61,3 +61,27 @@ provenance, which names the workflow, its commit and the tag:
 ```sh
 docker buildx imagetools inspect ghcr.io/rualens/rualens-core:0.11.0 --format '{{ json .Provenance }}'
 ```
+
+## Verifying the deploy bundle and the install script
+
+From v0.12.0, each GitHub Release also has `rualens-deploy-X.Y.Z.tar.gz`, the files of the `deploy` folder at the
+tag with a `MANIFEST` of their SHA-256 checksums, and `install.sh`. The release workflow signs both with cosign
+keyless signing and attaches their Sigstore bundles, `rualens-deploy-X.Y.Z.tar.gz.sigstore.json` and
+`install.sh.sigstore.json`. To check them, with cosign 3 or later:
+
+```sh
+for f in rualens-deploy-0.12.0.tar.gz install.sh; do
+  cosign verify-blob "$f" --bundle "$f.sigstore.json" \
+    --certificate-identity https://github.com/rualens/rualens/.github/workflows/release.yml@refs/tags/v0.12.0 \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+done
+```
+
+Then check the files of the bundle against its manifest:
+
+```sh
+mkdir rualens && tar -xzf rualens-deploy-0.12.0.tar.gz -C rualens
+(cd rualens && sha256sum -c --strict MANIFEST)
+```
+
+On macOS, use `shasum -a 256 -c` instead of `sha256sum -c --strict`.
