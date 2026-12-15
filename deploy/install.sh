@@ -20,9 +20,17 @@ DOCS=https://docs.rualens.app
 usage() {
 	cat <<'EOF'
 Usage: install.sh [options]
+       install.sh --check [--target X.Y.Z] [--no-verify] [--dir DIR]
 
 Installs RuaLens with Docker Compose. Without options it asks what it needs;
 without a terminal it reads everything from the options below.
+
+Checking an installation (changes nothing; exits with 1 when a check fails):
+  --check               Check the installation in DIR (default: the folder of
+                        this script, or the current one): its version, its
+                        files and settings against those of its release, the
+                        Compose files and the signatures of its images
+  --target X.Y.Z        Also show what upgrading to X.Y.Z would change
 
 Installation:
   --dir DIR             Installation folder (default: ./rualens)
@@ -286,7 +294,16 @@ cosign_run() {
 	fi
 }
 
-identity() { printf 'https://github.com/%s/.github/workflows/release.yml@refs/tags/v%s' "$REPO" "$version"; }
+identity() { printf 'https://github.com/%s/.github/workflows/release.yml@refs/tags/v%s' "$REPO" "${1:-$version}"; }
+
+verify_blob() { # FILE [VERSION], in the current folder
+	cosign_run verify-blob "$1" --bundle "$1.sigstore.json" \
+		--certificate-identity "$(identity "${2:-}")" --certificate-oidc-issuer "$CERT_ISSUER" >/dev/null 2>&1
+}
+
+sha256() {
+	if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi
+}
 
 # env_quote VALUE: VALUE as .env needs it.
 env_quote() {
@@ -311,6 +328,8 @@ admin_email='' admin_password='' external_idp='' oidc_issuer='' oidc_client_id='
 try='' bundled='' verify='' start='' go=''
 dir_set=no
 version_set=no
+action=install
+target=''
 
 need() {
 	if [ $# -lt 2 ] || [ -z "$2" ]; then
@@ -336,6 +355,8 @@ while [ $# -gt 0 ]; do
 	--version) need "$@"; version=${2#v}; version_set=yes; shift ;;
 	--bundle) need "$@"; bundle=$2; shift ;;
 	--no-verify) no_verify=yes ;;
+	--check) action=check ;;
+	--target) need "$@"; target=${2#v}; shift ;;
 	--no-start) no_start=yes ;;
 	--yes) yes=yes ;;
 	--local) mode=local ;;
@@ -363,6 +384,296 @@ case "$tls" in '' | auto | custom | external | internal) ;; *) echo "--tls is au
 if [ -n "$version" ] && ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
 	echo "--version is a release such as 0.12.0" >&2
 	exit 2
+fi
+
+# --- Check -----------------------------------------------------------------------
+
+problems=0
+problem() { # TEXT [WHAT TO DO]
+	printf '  %s %s\n' "$(paint 31 '✗')" "$1"
+	[ -z "${2:-}" ] || printf '    %s\n' "$2"
+	problems=$((problems + 1))
+}
+
+env_get() { # KEY: its value in .env, without quotes
+	v=$(sed -n "s/^$1=//p" .env | tail -n 1)
+	case "$v" in
+	\'*\') v=${v#\'} v=${v%\'} ;;
+	\"*\") v=${v#\"} v=${v%\"} ;;
+	esac
+	printf '%s' "$v"
+}
+
+env_keys() { sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' "$1" | sort -u; }
+
+is_release() { printf '%s' "$1" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; }
+
+make_manifest() { # in the current folder
+	find . -type f ! -name MANIFEST | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r f; do
+		sha256 "$f"
+	done >"$work/manifest.tmp"
+	mv "$work/manifest.tmp" MANIFEST
+}
+
+# fetch_release VERSION DEST: the deploy files of VERSION in DEST, from its
+# signed bundle, or from its tag for releases before the first bundle. Fails
+# with 2 when a bundle does not verify.
+fetch_release() {
+	fv=$1 dest=$2
+	mkdir -p "$dest"
+	name=rualens-deploy-$fv.tar.gz
+	base=https://github.com/$REPO/releases/download/v$fv
+	if curl -fsSL -o "$work/$name" "$base/$name" 2>/dev/null; then
+		if [ "$no_verify" != yes ]; then
+			curl -fsSL -o "$work/$name.sigstore.json" "$base/$name.sigstore.json" 2>/dev/null || return 2
+			(cd "$work" && verify_blob "$name" "$fv") || return 2
+		fi
+		tar -xzf "$work/$name" -C "$dest"
+		return
+	fi
+	paths=$(curl -fsSL "https://api.github.com/repos/$REPO/git/trees/v$fv?recursive=1" 2>/dev/null |
+		grep -o '"path": *"deploy/[^"]*"' | sed 's/.*"deploy\/\([^"]*\)"$/\1/') || return 1
+	[ -n "$paths" ] || return 1
+	for f in $paths; do
+		mkdir -p "$dest/$(dirname "$f")"
+		# Folders of the tree do not download.
+		curl -fsSL -o "$dest/$f" "https://raw.githubusercontent.com/$REPO/v$fv/deploy/$f" 2>/dev/null || rm -f "${dest:?}/${f:?}"
+	done
+	(cd "$dest" && make_manifest)
+}
+
+# hardening ARGS: the settings that keep the RuaLens services confined, as
+# docker compose ARGS config gives them, one per line.
+hardening() {
+	compose "$@" config 2>/dev/null | awk '
+		/^services:/ { s = 1; next }
+		/^[^ ]/ { s = 0 }
+		s && /^  [^ ]/ { svc = $1; sub(/:$/, "", svc); key = ""; next }
+		svc !~ /^(api|worker|scheduler|bootstrap|ui|zitadel-login)$/ { next }
+		s && /^    [^ ]/ {
+			key = $1; sub(/:.*/, "", key)
+			if (key ~ /^(image|read_only|cap_drop|cap_add|security_opt|tmpfs|privileged|pid|ipc|network_mode)$/) {
+				v = $0; sub(/^    [^:]*:[ ]*/, "", v); print svc ": " key " " v
+			} else key = ""
+			next
+		}
+		s && key != "" && /^      - / { v = $0; sub(/^      - /, "", v); print svc ": " key " " v }
+	' | sort
+}
+
+check_version() {
+	step "Version"
+	version=$(env_get RUALENS_VERSION)
+	running=$(compose exec -T api /usr/local/bin/rualens version 2>/dev/null | tr -d '\r' || true)
+	ref=$version
+	if ! is_release "$version"; then
+		ref=$running
+		problem "RUALENS_VERSION is ${version:-empty}, not a release." \
+			"Set it to the release you run${running:+, $running}, so that a restart never pulls another release."
+	fi
+	if [ -z "$running" ]; then
+		say "  - The API is not running: the version it runs is not checked."
+	elif [ "$running" != "$version" ] && is_release "$version"; then
+		problem "The API runs $running, but .env sets $version." "Run docker compose up -d to run the images of $version."
+	else
+		ok "RuaLens $running"
+	fi
+	if ! is_release "$ref" && [ -f VERSION ]; then
+		ref=$(cat VERSION)
+	fi
+	is_release "$ref" || die "the version of this installation is unknown: set RUALENS_VERSION in .env."
+}
+
+check_files() {
+	step "Files"
+	rel=$work/release
+	got=0
+	fetch_release "$ref" "$rel" || got=$?
+	if [ "$got" -eq 2 ]; then
+		problem "The deploy bundle of $ref does not verify." "Check the network, or run the check with --no-verify."
+		return 1
+	elif [ "$got" -ne 0 ]; then
+		if [ -f MANIFEST ] && [ "$(cat VERSION 2>/dev/null)" = "$ref" ]; then
+			warn "Could not download the files of $ref: comparing with the local MANIFEST."
+			mkdir -p "$rel"
+			# The files compared with the manifest stand for the release's.
+			cp MANIFEST "$rel/MANIFEST"
+			for f in .env.example compose*.yml; do
+				[ ! -f "$f" ] || cp "$f" "$rel/"
+			done
+		else
+			problem "Could not download the files of $ref." "Check the network, or run the check again later."
+			return 1
+		fi
+	fi
+	before=$problems
+	while read -r h f; do
+		[ "$f" = VERSION ] && continue
+		if [ ! -f "$f" ]; then
+			problem "$f is missing." "Restore it from the deploy bundle of $ref."
+		elif [ "$(sha256 "$f" | cut -d' ' -f1)" != "$h" ]; then
+			problem "$f differs from release $ref." \
+				"Move your changes to compose.override.yml, and restore the file from the deploy bundle of $ref."
+		fi
+	done <"$rel/MANIFEST"
+	[ "$problems" -ne "$before" ] || ok "Every file of release $ref is unchanged."
+
+	[ -f "$rel/.env.example" ] || return 0
+	step "Settings"
+	before=$problems
+	for k in $(env_keys "$rel/.env.example"); do
+		grep -q "^$k=" .env ||
+			problem "$k is missing from .env." "Add it from .env.example of $ref: $(grep "^$k=" "$rel/.env.example" | head -n 1)"
+	done
+	known=$(
+		{
+			sed -n 's/^#[[:space:]]*\([A-Z_][A-Z0-9_]*\)=.*/\1/p' "$rel/.env.example"
+			env_keys "$rel/.env.example"
+			# shellcheck disable=SC2016 # a literal ${
+			cat "$rel"/compose*.yml 2>/dev/null | grep -o '\${[A-Z_][A-Z0-9_]*' | cut -c3-
+		} | sort -u
+	)
+	for k in $(env_keys .env); do
+		case "$k" in COMPOSE_*) continue ;; esac
+		printf '%s\n' "$known" | grep -qx "$k" ||
+			problem "$k in .env is not read by release $ref." "Remove it, or check its name in .env.example."
+	done
+	[ "$problems" -ne "$before" ] || ok "Every setting of release $ref is in .env."
+}
+
+check_compose() {
+	step "Compose"
+	cv=$(docker compose version --short 2>/dev/null || echo 0)
+	cv=${cv#v}
+	cv=${cv%%[-+]*}
+	if version_ge "$cv" "$MIN_COMPOSE"; then
+		ok "Compose $cv"
+	else
+		problem "Compose is $cv." "Update Docker Compose to $MIN_COMPOSE or later."
+	fi
+	base=''
+	files=$(env_get COMPOSE_FILE)
+	for f in $(printf '%s' "${files:-compose.yml}" | tr ':' ' '); do
+		case "$f" in compose.yml | compose.external-idp.yml) base="$base -f $f" ;; esac
+	done
+	# shellcheck disable=SC2086 # base is a list of options
+	hardening $base >"$work/base"
+	hardening >"$work/effective"
+	if cmp -s "$work/base" "$work/effective"; then
+		ok "The Compose files keep the images and the confinement of the RuaLens services."
+		return 0
+	fi
+	comm -3 "$work/base" "$work/effective" | sed 's/^[[:space:]]*//' >"$work/diff"
+	sed 's/:.*//' "$work/diff" | sort -u >"$work/services"
+	while IFS= read -r svc; do
+		keys=$(grep "^$svc: " "$work/diff" | awk '{ print $2 }' | sort -u | tr '\n' ' ')
+		problem "Your Compose files change ${keys% } of the $svc service." \
+			"Keep its image, read-only file system, capabilities and tmpfs mounts: see $DOCS/upgrade/versions/v0-11/."
+	done <"$work/services"
+}
+
+check_images() {
+	step "Images"
+	if [ "$no_verify" = yes ]; then
+		say "  - Not verified (--no-verify)."
+		return 0
+	fi
+	# The image each container runs, by name and ID, or those Compose would run.
+	refs=$(compose ps -q 2>/dev/null | xargs docker inspect --format '{{.Config.Image}} {{.Image}}' 2>/dev/null || true)
+	[ -n "$refs" ] || refs=$(compose config --images | awk '{ print $1, $1 }')
+	printf '%s\n' "$refs" | grep "^ghcr.io/$REPO-" | sort -u >"$work/images"
+	while read -r img id; do
+		d=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$id" 2>/dev/null |
+			grep "^${img%:*}@" | head -n 1 || true)
+		if [ -z "$d" ]; then
+			problem "$img was built or loaded on this machine: it has no published digest." \
+				"Run docker compose pull and docker compose up -d to run the published images of $ref."
+		elif cosign_run verify "$d" --certificate-identity "$(identity "$ref")" --certificate-oidc-issuer "$CERT_ISSUER" >/dev/null 2>&1; then
+			ok "${img%:*} is signed by the release workflow of v$ref."
+		else
+			problem "$img (${d#*@}) is not signed by the release workflow of v$ref." \
+				"Run docker compose pull and docker compose up -d to run the published images of $ref."
+		fi
+	done <"$work/images"
+}
+
+check_target() {
+	step "Upgrading to $target"
+	is_release "$target" || die "--target is a release such as 0.12.0."
+	if [ "$target" = "$ref" ] || ! version_ge "$target" "$ref"; then
+		die "--target must be later than $ref."
+	fi
+	trel=$work/target
+	fetch_release "$target" "$trel" || die "could not get the files of $target."
+	added=0
+	for k in $(env_keys "$trel/.env.example"); do
+		grep -q "^$k=" .env && continue
+		[ "$added" -gt 0 ] || say "  New settings, to add to .env:"
+		say "    $(grep "^$k=" "$trel/.env.example" | head -n 1)"
+		added=$((added + 1))
+	done
+	[ "$added" -gt 0 ] || say "  No new settings."
+	if [ -f "$rel/MANIFEST" ]; then
+		changes=$(
+			{
+				awk '{ print $2, $1 }' "$rel/MANIFEST"
+				awk '{ print "+" $2, $1 }' "$trel/MANIFEST"
+			} | awk '
+				/^\+/ { f = substr($1, 2); t[f] = $2; next }
+				{ o[$1] = $2 }
+				END {
+					for (f in t) if (!(f in o)) print "added:   " f; else if (o[f] != t[f]) print "changed: " f
+					for (f in o) if (!(f in t)) print "removed: " f
+				}' | grep -v ' VERSION$' | sort
+		)
+		if [ -n "$changes" ]; then
+			say "  Files of the deploy folder:"
+			printf '%s\n' "$changes" | sed 's/^/    /'
+		fi
+	fi
+	say "  Read before upgrading:"
+	major=${ref%%.*}
+	m=${ref#*.}
+	m=${m%%.*}
+	tmajor=${target%%.*}
+	tm=${target#*.}
+	tm=${tm%%.*}
+	if [ "$major" = "$tmajor" ]; then
+		while [ "$m" -lt "$tm" ]; do
+			m=$((m + 1))
+			page=$DOCS/upgrade/versions/v$major-$m/
+			if curl -fsI "$page" >/dev/null 2>&1; then say "    $page"; fi
+		done
+	fi
+	say "    $DOCS/upgrade/"
+	say "  Nothing was changed."
+}
+
+check_main() {
+	[ -f .env ] || die "no .env in $PWD: run the check in the installation folder, or give it with --dir."
+	work=$(mktemp -d)
+	trap 'rm -rf "${work:?}"' EXIT
+	check_version
+	check_files || true
+	check_compose
+	check_images
+	[ -z "$target" ] || check_target
+	echo
+	if [ "$problems" -eq 0 ]; then
+		say "$(paint 32 "The installation matches release $ref.")"
+		return 0
+	fi
+	say "$(paint 31 "Problems found: $problems.")"
+	return 1
+}
+
+if [ "$action" = check ]; then
+	if [ "$dir_set" = no ]; then
+		here=$(cd "$(dirname "$0")" 2>/dev/null && pwd || echo .)
+		if [ -f "$here/.env" ]; then dir=$here; else dir=.; fi
+	fi
+	cd "$dir" 2>/dev/null || die "$dir does not exist."
+	if check_main; then exit 0; else exit 1; fi
 fi
 
 if [ "$yes" != yes ] && [ -t 1 ] && (: </dev/tty) 2>/dev/null; then
@@ -651,11 +962,6 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
-
-verify_blob() { # FILE in the current folder
-	cosign_run verify-blob "$1" --bundle "$1.sigstore.json" \
-		--certificate-identity "$(identity)" --certificate-oidc-issuer "$CERT_ISSUER" >/dev/null 2>&1
-}
 
 if [ "$source" != local ]; then
 	step "Getting RuaLens $version"

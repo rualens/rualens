@@ -301,6 +301,27 @@ jobs:
           curl -fsS http://localhost:8080/api/v1/config | tee /dev/stderr | grep -q '"version":"0.0.0"'
           curl -fsS -o /dev/null --resolve auth.localhost:8080:127.0.0.1 \
             http://auth.localhost:8080/.well-known/openid-configuration
+      - name: Check the installation
+        working-directory: ${{ runner.temp }}/rualens
+        run: |
+          find . -type f -exec sha256sum {} + | sort > "$RUNNER_TEMP/before"
+          ./install.sh --check --no-verify
+          find . -type f -exec sha256sum {} + | sort | diff "$RUNNER_TEMP/before" -
+          # A changed file, a missing setting and an override that drops the
+          # read-only file system each fail the check.
+          cp compose.yml "$RUNNER_TEMP/compose.yml"
+          echo "# changed" >> compose.yml
+          if ./install.sh --check --no-verify; then exit 1; fi
+          cp "$RUNNER_TEMP/compose.yml" compose.yml
+          sed -i '/^RUALENS_LOG_LEVEL=/d' .env
+          if ./install.sh --check --no-verify; then exit 1; fi
+          echo RUALENS_LOG_LEVEL=info >> .env
+          printf 'services:\n  api:\n    read_only: false\n' > compose.override.yml
+          if ./install.sh --check --no-verify; then exit 1; fi
+          rm compose.override.yml
+          ./install.sh --check --no-verify
+          # Images built here have no published signature.
+          if ./install.sh --check; then exit 1; fi
       - name: Logs
         if: failure()
         working-directory: ${{ runner.temp }}/rualens
