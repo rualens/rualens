@@ -93,6 +93,12 @@ This is the high-level direction of RuaLens. Individual tasks and bugs are track
 - [x] Lockout and password policies in the bundled Zitadel
 - [x] Alert rules split into DMARC data and system, with an API token expiry alert
 
+## v0.12 — Installation
+
+- [ ] Signed bundle of the deploy folder with each release
+- [ ] Install script that needs no clone of the repository
+- [ ] Check of existing installations
+
 ## v1.0 — Stable
 
 - [ ] Stable API and database upgrade guarantees
