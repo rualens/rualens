@@ -20,7 +20,7 @@ DOCS=https://docs.rualens.app
 usage() {
 	cat <<'EOF'
 Usage: install.sh [options]
-       install.sh --check [--target X.Y.Z] [--no-verify] [--dir DIR]
+       install.sh --check [--files | --stack] [--target X.Y.Z] [--no-verify] [--dir DIR]
 
 Installs RuaLens with Docker Compose. Without options it asks what it needs;
 without a terminal it reads everything from the options below.
@@ -29,7 +29,11 @@ Checking an installation (changes nothing; exits with 1 when a check fails):
   --check               Check the installation in DIR (default: the folder of
                         this script, or the current one): its version, its
                         files and settings against those of its release, the
-                        Compose files and the signatures of its images
+                        Compose files and the signatures of its images, then
+                        the running stack: containers, addresses and
+                        certificates, sign-in, database, queue and disk
+  --files               With --check: only the files, settings and images
+  --stack               With --check: only the running stack
   --target X.Y.Z        Also show what upgrading to X.Y.Z would change
 
 Backups (run in the installation folder, or give it with --dir):
@@ -341,6 +345,7 @@ dir_set=no
 version_set=no
 action=install
 target=''
+scope=all
 backup_dir='' keep='' restore_file=''
 
 need() {
@@ -368,6 +373,8 @@ while [ $# -gt 0 ]; do
 	--bundle) need "$@"; bundle=$2; shift ;;
 	--no-verify) no_verify=yes ;;
 	--check) action=check ;;
+	--files) scope=files ;;
+	--stack) scope=stack ;;
 	--backup) need "$@"; action=backup; backup_dir=$2; shift ;;
 	--keep) need "$@"; keep=$2; shift ;;
 	--restore) need "$@"; action=restore; restore_file=$2; shift ;;
@@ -666,14 +673,185 @@ check_target() {
 	say "  Nothing was changed."
 }
 
+# --- Checks of the running stack ---------------------------------------------------
+
+# url_hostport URL: the host of URL with its port when it is not the default.
+url_hostport() {
+	hp=${1#*://}
+	printf '%s' "${hp%%/*}"
+}
+
+check_containers() {
+	step "Containers"
+	before=$problems
+	for svc in $(compose config --services); do
+		IFS='|' read -r st health code <<EOF
+$(compose ps -a --format '{{.State}}|{{.Health}}|{{.ExitCode}}' "$svc" 2>/dev/null | head -n 1)
+EOF
+		if [ "$svc" = bootstrap ]; then
+			if [ "$st" != exited ] || [ "$code" != 0 ]; then
+				problem "bootstrap has not completed (${st:-not created}${code:+, exit code $code})." \
+					"See docker compose logs bootstrap."
+			fi
+		elif [ "$st" != running ]; then
+			problem "$svc is ${st:-not created}." "Start it with docker compose up -d, and see docker compose logs $svc."
+		elif [ -n "$health" ] && [ "$health" != healthy ]; then
+			problem "$svc is $health." "See docker compose logs $svc."
+		fi
+	done
+	if [ "$problems" -eq "$before" ]; then
+		if compose config --services | grep -qx bootstrap; then
+			ok "Every service is running, and bootstrap has completed."
+		else
+			ok "Every service is running."
+		fi
+	fi
+}
+
+check_addresses() {
+	step "Addresses and certificates"
+	tls=$(env_get PROXY_TLS)
+	# Caddy's local authority issues certificates for 12 hours and renews them
+	# with 4 hours left; other certificates should have 14 days left.
+	if [ "$tls" = internal ]; then
+		margin=7200 margin_text="2 hours"
+	else
+		margin=1209600 margin_text="14 days"
+	fi
+	urls=$(env_get RUALENS_PUBLIC_URL)
+	if compose config --services | grep -qx zitadel-api; then urls="$urls $(env_get AUTH_PUBLIC_URL)"; fi
+	for u in $urls; do
+		h=$(url_host "$u")
+		case "$h" in
+		localhost | *.localhost | 127.* | ::1) ;;
+		*) [ "$tls" = external ] || check_dns "$h" ;;
+		esac
+		if curl -sSk -o /dev/null --max-time 15 "$u/" 2>/dev/null; then
+			ok "$u answers."
+		else
+			problem "$u does not answer." "Check the proxy service (docker compose logs proxy), the firewall and the DNS."
+			continue
+		fi
+		case "$u" in https://*) ;; *) continue ;; esac
+		p=$(url_port "$u")
+		openssl s_client -connect "$h:$p" -servername "$h" </dev/null 2>/dev/null | openssl x509 >"$work/site.pem" 2>/dev/null || true
+		if [ ! -s "$work/site.pem" ]; then
+			problem "Could not read the certificate of $h." "See docker compose logs proxy."
+			continue
+		fi
+		end=$(openssl x509 -in "$work/site.pem" -noout -enddate | cut -d= -f2)
+		if ! cert_covers "$work/site.pem" "$h"; then
+			problem "The certificate of $h does not cover $h." "Check the certificate settings: $DOCS/install/production/#3-choose-the-certificates."
+		elif ! openssl x509 -in "$work/site.pem" -noout -checkend 0 >/dev/null; then
+			problem "The certificate of $h expired on $end." "Renew it; see docker compose logs proxy."
+		elif ! openssl x509 -in "$work/site.pem" -noout -checkend "$margin" >/dev/null; then
+			case "$tls" in
+			custom) todo="Renew certs/cert.pem, then run docker compose restart proxy." ;;
+			external) todo="Renew it on the proxy in front." ;;
+			*) todo="Caddy renews it 30 days before: see docker compose logs proxy for what stops it." ;;
+			esac
+			problem "The certificate of $h expires on $end, in less than $margin_text." "$todo"
+		else
+			ok "The certificate of $h is valid until $end."
+		fi
+	done
+}
+
+# in_proxy ARGS: runs ARGS in the proxy container, which is on the network of
+# the API and has wget.
+in_proxy() { compose exec -T proxy "$@" 2>/dev/null; }
+
+check_signin() {
+	step "Sign-in"
+	if compose config --services | grep -qx zitadel-api; then
+		issuer=$(env_get AUTH_PUBLIC_URL)
+		host=$(url_hostport "$issuer")
+		# The API calls Zitadel on the internal network with the public host name.
+		if in_proxy wget -q -T 10 -O- --header "Host: $host" http://zitadel-api:8080/.well-known/openid-configuration | grep -q '"issuer"' &&
+			in_proxy wget -q -T 10 -O- --header "Host: $host" http://zitadel-api:8080/oauth/v2/keys | grep -q '"keys"'; then
+			ok "The bundled Zitadel serves the configuration and the keys of $issuer."
+		else
+			problem "The API cannot read the configuration or the keys of the bundled Zitadel." \
+				"See docker compose logs zitadel-api; ZITADEL_DOMAIN must be the host of AUTH_PUBLIC_URL."
+		fi
+	else
+		issuer=$(env_get RUALENS_OIDC_ISSUER)
+		issuer=${issuer%/}
+		conf=$(in_proxy wget -q -T 10 -O- "$issuer/.well-known/openid-configuration" || true)
+		jwks=$(printf '%s' "$conf" | tr ',' '\n' | sed -n 's/.*"jwks_uri"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+		if [ -z "$jwks" ]; then
+			problem "The API cannot read the OpenID configuration of $issuer." \
+				"Check RUALENS_OIDC_ISSUER, and that the server reaches the provider (DNS, firewall, proxy)."
+		elif in_proxy wget -q -T 10 -O- "$jwks" | grep -q '"keys"'; then
+			ok "The API reads the configuration and the keys of $issuer."
+		else
+			problem "The API cannot read the keys of $issuer at $jwks." "Check that the server reaches the provider."
+		fi
+	fi
+}
+
+check_services() {
+	step "Database and queue"
+	if compose exec -T api /usr/local/bin/rualens healthcheck >/dev/null 2>&1; then
+		ok "The API reaches PostgreSQL."
+	else
+		problem "The API does not answer or does not reach PostgreSQL." "See docker compose logs api postgres."
+	fi
+	if [ "$(compose exec -T valkey valkey-cli ping 2>/dev/null | tr -d '\r')" = PONG ]; then
+		ok "Valkey answers."
+	else
+		problem "Valkey does not answer." "See docker compose logs valkey."
+	fi
+	applied=$(compose exec -T postgres psql -U postgres -d rualens -tAc \
+		"SELECT max(version_id) FROM goose_db_version WHERE is_applied" 2>/dev/null | tr -d '\r' || true)
+	latest=$(curl -fsSL "https://api.github.com/repos/$REPO/git/trees/v$ref?recursive=1" 2>/dev/null |
+		grep -o '"path": *"core/internal/db/migrations/[0-9]*' | sed 's/.*migrations\/0*//' | sort -n | tail -n 1 || true)
+	if [ -z "$applied" ]; then
+		problem "The schema version of the database cannot be read." "See docker compose logs api postgres."
+	elif [ -z "$latest" ]; then
+		say "  - Schema version $applied; the latest of $ref could not be read."
+	elif [ "$applied" -lt "$latest" ]; then
+		problem "The database has schema $applied, release $ref needs $latest." "Restart the API, which applies the migrations: docker compose up -d api."
+	else
+		ok "The database schema is up to date ($applied)."
+	fi
+}
+
+check_disk() {
+	step "Disk"
+	# shellcheck disable=SC2046 # the fields of df's line
+	set -- $(in_proxy df -P /data | tail -n 1)
+	if [ $# -lt 4 ]; then
+		say "  - The free space of Docker's data could not be read."
+		return 0
+	fi
+	free=$(($4 * 100 / $2))
+	if [ "$free" -lt 10 ]; then
+		problem "Docker's data has $free% free space ($(($4 / 1048576)) GB)." "Free space, or move Docker's data to a larger disk, before PostgreSQL stops."
+	else
+		ok "Docker's data has $free% free space ($(($4 / 1048576)) GB)."
+	fi
+}
+
+check_stack() {
+	check_containers
+	check_addresses
+	check_signin
+	check_services
+	check_disk
+}
+
 check_main() {
 	[ -f .env ] || die "no .env in $PWD: run the check in the installation folder, or give it with --dir."
 	work=$(mktemp -d)
 	trap 'rm -rf "${work:?}"' EXIT
 	check_version
-	check_files || true
-	check_compose
-	check_images
+	if [ "$scope" != stack ]; then
+		check_files || true
+		check_compose
+		check_images
+	fi
+	[ "$scope" = files ] || check_stack
 	[ -z "$target" ] || check_target
 	echo
 	if [ "$problems" -eq 0 ]; then

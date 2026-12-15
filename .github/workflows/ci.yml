@@ -322,6 +322,14 @@ jobs:
           ./install.sh --check --no-verify
           # Images built here have no published signature.
           if ./install.sh --check; then exit 1; fi
+          # The running stack: a stopped service fails the check, not the
+          # files part.
+          ./install.sh --check --stack
+          docker compose stop worker
+          if ./install.sh --check --stack; then exit 1; fi
+          ./install.sh --check --files --no-verify
+          docker compose start worker
+          ./install.sh --check --stack
       - name: Back up and restore
         working-directory: ${{ runner.temp }}/rualens
         run: |
