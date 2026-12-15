@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Each GitHub Release has the files of the `deploy` folder as `rualens-deploy-X.Y.Z.tar.gz`, with a `MANIFEST` of their SHA-256 checksums, and the install script, both signed with cosign keyless signing by the release workflow. `SECURITY.md` describes how to verify them.
+
 ## [0.11.0] - 2026-12-14
 
 ### Added

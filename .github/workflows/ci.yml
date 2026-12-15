@@ -54,6 +54,7 @@ jobs:
               - '.github/workflows/**'
             deploy:
               - 'deploy/**'
+              - '.github/scripts/deploy-bundle.sh'
               - '.github/workflows/**'
 
   core:
@@ -228,7 +229,18 @@ jobs:
           validate -e PROXY_TLS=internal -e RUALENS_PUBLIC_URL=https://localhost:8443
           validate -e PROXY_TLS=external -e RUALENS_PUBLIC_URL=https://localhost
       - name: Check shell scripts
-        run: shellcheck setup.sh postgres/init.sh proxy-entrypoint.sh
+        run: shellcheck setup.sh postgres/init.sh proxy-entrypoint.sh ../.github/scripts/deploy-bundle.sh
+      - name: Build the deploy bundle
+        working-directory: .
+        run: |
+          .github/scripts/deploy-bundle.sh 0.0.0 "$RUNNER_TEMP/assets"
+          mkdir "$RUNNER_TEMP/bundle"
+          tar -xzf "$RUNNER_TEMP/assets/rualens-deploy-0.0.0.tar.gz" -C "$RUNNER_TEMP/bundle"
+          cd "$RUNNER_TEMP/bundle"
+          sha256sum -c --strict --quiet MANIFEST
+          # Every tracked file of deploy/ is in the bundle and its manifest.
+          diff <(git -C "$GITHUB_WORKSPACE" ls-files deploy | sed 's|^deploy/||' | sort) \
+            <(cut -c67- MANIFEST | grep -vx VERSION | sort)
 
   workflows:
     needs: changes

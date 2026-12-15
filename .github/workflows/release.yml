@@ -143,14 +143,34 @@ jobs:
   github-release:
     needs: images
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: write
+      # Keyless signing of the deploy bundle and the install script.
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TAG }}
           persist-credentials: false
+      # The bundle script comes from the workflow's commit, so older tags
+      # published by hand get a bundle too.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .ci
+          sparse-checkout: .github/scripts/deploy-bundle.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Build the deploy bundle
+        run: .ci/.github/scripts/deploy-bundle.sh "${TAG#v}" "$RUNNER_TEMP/assets"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      # Each file gets a Sigstore bundle (.sigstore.json) whose certificate
+      # names this workflow and its ref, like the signatures of the images.
+      - name: Sign the deploy bundle and the install script
+        run: |
+          for f in "$RUNNER_TEMP"/assets/*; do
+            cosign sign-blob --yes --bundle "$f.sigstore.json" "$f"
+          done
       - name: Extract release notes from CHANGELOG.md
         run: |
           version="${TAG#v}"
@@ -177,3 +197,4 @@ jobs:
           else
             gh release create "$TAG" --verify-tag --title "$TAG" --notes-file release-notes.md "${prerelease[@]}"
           fi
+          gh release upload "$TAG" "$RUNNER_TEMP"/assets/* --clobber
