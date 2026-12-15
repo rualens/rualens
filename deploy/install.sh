@@ -32,6 +32,17 @@ Checking an installation (changes nothing; exits with 1 when a check fails):
                         Compose files and the signatures of its images
   --target X.Y.Z        Also show what upgrading to X.Y.Z would change
 
+Backups (run in the installation folder, or give it with --dir):
+  --backup DIR          Write one archive to DIR with both databases, the
+                        files of the installation folder with .env, and the
+                        volumes of the certificates and the Zitadel tokens
+  --keep N              With --backup: remove the oldest backups in DIR
+                        beyond N
+  --restore FILE        Restore a backup in the installation folder, which
+                        must run the same version, or in an empty folder
+                        (default: ./rualens), e.g. on a new server; asks for
+                        confirmation unless --yes
+
 Installation:
   --dir DIR             Installation folder (default: ./rualens)
   --version X.Y.Z       Release to install (default: the latest stable release)
@@ -330,6 +341,7 @@ dir_set=no
 version_set=no
 action=install
 target=''
+backup_dir='' keep='' restore_file=''
 
 need() {
 	if [ $# -lt 2 ] || [ -z "$2" ]; then
@@ -356,6 +368,9 @@ while [ $# -gt 0 ]; do
 	--bundle) need "$@"; bundle=$2; shift ;;
 	--no-verify) no_verify=yes ;;
 	--check) action=check ;;
+	--backup) need "$@"; action=backup; backup_dir=$2; shift ;;
+	--keep) need "$@"; keep=$2; shift ;;
+	--restore) need "$@"; action=restore; restore_file=$2; shift ;;
 	--target) need "$@"; target=${2#v}; shift ;;
 	--no-start) no_start=yes ;;
 	--yes) yes=yes ;;
@@ -409,10 +424,12 @@ env_keys() { sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' "$1" | sort -u; }
 is_release() { printf '%s' "$1" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; }
 
 make_manifest() { # in the current folder
+	mf=$(mktemp)
 	find . -type f ! -name MANIFEST | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r f; do
 		sha256 "$f"
-	done >"$work/manifest.tmp"
-	mv "$work/manifest.tmp" MANIFEST
+	done >"$mf"
+	mv "$mf" MANIFEST
+	chmod 644 MANIFEST
 }
 
 # fetch_release VERSION DEST: the deploy files of VERSION in DEST, from its
@@ -678,6 +695,278 @@ fi
 
 if [ "$yes" != yes ] && [ -t 1 ] && (: </dev/tty) 2>/dev/null; then
 	interactive=yes
+fi
+
+# --- Backup and restore ----------------------------------------------------------
+
+# wait_ready SERVICE: waits until bootstrap has finished, or the API is
+# healthy, for up to 10 minutes.
+wait_ready() {
+	printf '  Waiting for %s' "$1"
+	i=0
+	while :; do
+		if [ "$1" = bootstrap ]; then
+			state=$(compose ps -a --format '{{.State}} {{.ExitCode}}' bootstrap 2>/dev/null || true)
+			[ "$state" = "exited 0" ] && break
+		else
+			state=$(compose ps --format '{{.Health}}' "$1" 2>/dev/null || true)
+			[ "$state" = healthy ] && break
+		fi
+		i=$((i + 5))
+		if [ "$i" -ge 600 ]; then
+			printf '\n'
+			compose logs --tail 30 "$1" >&2 || true
+			die "$1 did not finish within 10 minutes; see the logs above and $DOCS/install/production/."
+		fi
+		printf '.'
+		sleep 5
+	done
+	printf '\n'
+}
+
+# The services and volumes a backup holds.
+BACKUP_VOLUMES='zitadel-bootstrap caddy-data'
+
+project_name() { compose config 2>/dev/null | sed -n 's/^name: *//p' | head -n 1; }
+
+# The PostgreSQL image of the stack, already on this machine, has the tar that
+# copies the volumes.
+tool_image() { compose config --images | grep '^postgres:' | head -n 1; }
+
+psql_exec() { compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -tA "$@"; }
+
+backup_main() {
+	[ -f .env ] || die "no .env in $PWD: run the backup in the installation folder, or give it with --dir."
+	case "$keep" in '' | *[!0-9]*) [ -z "$keep" ] || die "--keep is a number." ;; esac
+	[ "$(compose ps --format '{{.State}}' postgres 2>/dev/null)" = running ] ||
+		die "PostgreSQL is not running: start RuaLens with docker compose up -d first."
+	mkdir -p "$backup_dir" || die "cannot create $backup_dir."
+	backup_dir=$(cd "$backup_dir" && pwd)
+	version=$(env_get RUALENS_VERSION)
+	project=$(project_name)
+	stamp=$(date -u +%Y%m%d-%H%M%S)
+	name=rualens-backup-$version-$stamp.tar.gz
+
+	umask 077
+	work=$(mktemp -d "$backup_dir/.rualens-backup.XXXXXX")
+	trap 'rm -rf "${work:?}"' EXIT
+	step "Backing up RuaLens $version"
+
+	dbs=''
+	for db in rualens zitadel; do
+		[ "$(psql_exec -c "SELECT 1 FROM pg_database WHERE datname = '$db'")" = 1 ] || continue
+		compose exec -T postgres pg_dump -U postgres -Fc "$db" >"$work/$db.dump" ||
+			die "could not dump the $db database."
+		dbs="$dbs $db"
+		ok "Database $db"
+	done
+
+	# The deploy folder, without the backups when they are kept inside it.
+	if [ "$backup_dir" = "$PWD" ]; then
+		tar -czf "$work/deploy.tar.gz" --exclude='./rualens-backup-*' --exclude='./.rualens-backup.*' .
+	else
+		case "$backup_dir" in
+		"$PWD"/*) tar -czf "$work/deploy.tar.gz" --exclude="./${backup_dir#"$PWD"/}" . ;;
+		*) tar -czf "$work/deploy.tar.gz" . ;;
+		esac
+	fi
+	ok "Files of $PWD, .env included"
+
+	vols=''
+	for v in $BACKUP_VOLUMES; do
+		docker volume inspect "${project}_$v" >/dev/null 2>&1 || continue
+		docker run --rm --entrypoint sh -v "${project}_$v:/data:ro" -v "$work:/backup" "$(tool_image)" \
+			-c "tar -czf /backup/$v.tar.gz -C /data ." || die "could not back up the $v volume."
+		vols="$vols $v"
+		ok "Volume $v"
+	done
+
+	{
+		echo "version=$version"
+		echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+		echo "project=$project"
+		echo "databases=${dbs# }"
+		echo "volumes=${vols# }"
+	} >"$work/backup-info"
+	(cd "$work" && make_manifest)
+	tar -czf "$backup_dir/$name.tmp" -C "$work" .
+	mv "$backup_dir/$name.tmp" "$backup_dir/$name"
+	chmod 600 "$backup_dir/$name"
+	ok "Wrote $backup_dir/$name ($(du -h "$backup_dir/$name" | cut -f1)), readable by its owner only"
+
+	if [ -n "$keep" ] && [ "$keep" -gt 0 ]; then
+		# shellcheck disable=SC2012 # the names are ours, without spaces
+		ls -1t "$backup_dir"/rualens-backup-*.tar.gz 2>/dev/null | tail -n +"$((keep + 1))" | while IFS= read -r old; do
+			rm -f "${old:?}"
+			ok "Removed $(basename "$old")"
+		done
+	fi
+	say
+	say "  The backup holds .env: with it, it gives access to every mailbox connected to RuaLens."
+	say "  Copy it off this server and keep it safe. Restore it with: install.sh --restore FILE"
+}
+
+info() { sed -n "s/^$1=//p" "$work/backup-info"; }
+
+# The steps of a restore; a failed one is reported with those done and those
+# left.
+steps="stop files postgres databases volumes start"
+done_steps=''
+current=''
+run_step() { current=$1; }
+end_step() {
+	done_steps="$done_steps $current"
+	current=''
+}
+restore_report() {
+	status=$?
+	rm -rf "${work:?}"
+	if [ "$status" -eq 0 ] || [ -z "$current" ]; then return 0; fi
+	say >&2
+	say "The restore stopped at: $current." >&2
+	[ -z "$done_steps" ] || say "Done:$done_steps." >&2
+	say "Not done: $current${steps#*"$current"}." >&2
+	say "Fix the error above and run the restore again." >&2
+}
+
+restore_main() {
+	[ -f "$restore_file" ] || die "$restore_file does not exist."
+	restore_file=$(abspath "$restore_file")
+	work=$(mktemp -d)
+	trap 'rm -rf "${work:?}"' EXIT
+
+	step "Checking the backup"
+	tar -xzf "$restore_file" -C "$work" 2>/dev/null || die "$restore_file is not a RuaLens backup, or it is damaged."
+	if [ ! -f "$work/MANIFEST" ] || [ ! -f "$work/backup-info" ]; then die "$restore_file is not a RuaLens backup."; fi
+	(cd "$work" && sha256_check) || die "the files of $restore_file do not match its manifest: it is damaged or changed."
+	bversion=$(info version)
+	dbs=$(info databases)
+	vols=$(info volumes)
+	mkdir -p "$work/deploy"
+	tar -xzf "$work/deploy.tar.gz" -C "$work/deploy" 2>/dev/null || die "the files of the backup do not extract."
+	if [ ! -f "$work/deploy/.env" ] || [ ! -f "$work/deploy/compose.yml" ]; then
+		die "the backup has no .env or compose.yml: it cannot be restored."
+	fi
+	case " $dbs " in *" rualens "*) ;; *) die "the backup has no rualens database." ;; esac
+	ok "RuaLens $bversion, backed up on $(info date)"
+
+	if [ -f "$dir/.env" ]; then
+		mode=existing
+		cd "$dir"
+		version=$(env_get RUALENS_VERSION)
+		[ "$version" = "$bversion" ] ||
+			die "this installation runs $version, the backup is of $bversion: install RuaLens $bversion first, or restore in an empty folder."
+	elif [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
+		die "$dir is not empty and has no .env: restore in an empty folder, or in the installation folder."
+	else
+		mode=new
+		project=$(sed -n 's/^name: *//p' "$work/deploy/compose.yml" | head -n 1)
+		project=${COMPOSE_PROJECT_NAME:-${project:-rualens}}
+		if [ -n "$(docker ps -aq --filter "label=com.docker.compose.project=$project")$(docker volume ls -q --filter "label=com.docker.compose.project=$project")" ]; then
+			die "Docker already has the containers or volumes of another RuaLens installation (Compose project $project): restore in its folder."
+		fi
+	fi
+	dir=$(mkdir -p "$dir" && cd "$dir" && pwd) || die "cannot create $dir."
+	cd "$dir"
+
+	step "Restoring"
+	say "  This replaces, in $dir:"
+	say "    the files of the folder, .env included, with those of the backup"
+	for db in $dbs; do say "    the $db database"; done
+	for v in $vols; do say "    the $v volume"; done
+	if [ "$yes" != yes ]; then
+		[ "$interactive" = yes ] || die "run the restore in a terminal to confirm it, or add --yes. Nothing was changed."
+		go=''
+		ask_yn go "Replace them?" no
+		[ "$go" = yes ] || { say "Nothing was changed."; exit 1; }
+	fi
+
+	trap restore_report EXIT
+
+	run_step stop
+	if [ "$mode" = existing ]; then
+		compose stop >/dev/null 2>&1 || die "could not stop RuaLens."
+		ok "Stopped RuaLens"
+	fi
+	end_step
+
+	run_step files
+	(cd "$work/deploy" && tar -cf - .) | tar -xpf - -C "$dir"
+	chmod 600 .env
+	ok "Restored the files and .env"
+	end_step
+
+	run_step postgres
+	project=$(project_name)
+	compose up --no-start >/dev/null 2>&1 || die "could not create the containers."
+	compose up -d postgres >/dev/null 2>&1 || die "could not start PostgreSQL."
+	i=0
+	until [ "$(compose ps --format '{{.Health}}' postgres 2>/dev/null)" = healthy ]; do
+		i=$((i + 2))
+		[ "$i" -lt 120 ] || die "PostgreSQL did not start."
+		sleep 2
+	done
+	ok "Started PostgreSQL"
+	end_step
+
+	run_step databases
+	for db in $dbs; do
+		pw=$(env_get "$(printf '%s' "$db" | tr '[:lower:]' '[:upper:]')_DB_PASSWORD")
+		# The roles take the passwords of the restored .env.
+		psql_exec -v pw="$pw" >/dev/null <<EOF || die "could not recreate the $db database."
+SELECT format('CREATE ROLE %I LOGIN', '$db') WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '$db')\gexec
+ALTER ROLE $db PASSWORD :'pw';
+DROP DATABASE IF EXISTS $db WITH (FORCE);
+CREATE DATABASE $db OWNER $db;
+EOF
+		compose exec -T postgres pg_restore -U postgres -d "$db" --exit-on-error <"$work/$db.dump" ||
+			die "could not restore the $db database."
+		ok "Restored the $db database"
+	done
+	end_step
+
+	run_step volumes
+	image=$(tool_image)
+	for v in $vols; do
+		docker run --rm --entrypoint sh -v "${project}_$v:/data" -v "$work:/backup:ro" "$image" \
+			-c "find /data -mindepth 1 -delete && tar -xzf /backup/$v.tar.gz -C /data" ||
+			die "could not restore the $v volume."
+		ok "Restored the $v volume"
+	done
+	end_step
+
+	run_step start
+	# A new bootstrap container, so its result is that of this start.
+	compose rm -fs bootstrap >/dev/null 2>&1 || true
+	compose up -d >/dev/null 2>&1 || { compose up -d; die "the stack did not start."; }
+	if compose config --services | grep -qx bootstrap; then wait_ready bootstrap; else wait_ready api; fi
+	ok "RuaLens is running."
+	end_step
+	say
+	say "  Restored RuaLens $bversion from $(basename "$restore_file")."
+}
+
+if [ "$action" = backup ] || [ "$action" = restore ]; then
+	if [ "$dir_set" = no ]; then
+		here=$(cd "$(dirname "$0")" 2>/dev/null && pwd || echo .)
+		if [ -f "$here/.env" ]; then
+			dir=$here
+		elif [ -f .env ]; then
+			dir=.
+		elif [ "$action" = restore ]; then
+			dir=./rualens
+		else
+			dir=.
+		fi
+	fi
+	if [ "$action" = backup ]; then
+		case "$backup_dir" in /*) ;; *) backup_dir=$(pwd)/$backup_dir ;; esac
+		cd "$dir" 2>/dev/null || die "$dir does not exist."
+		backup_main
+	else
+		restore_main
+	fi
+	exit 0
 fi
 
 # --- Where the files come from ---------------------------------------------------
@@ -1112,31 +1401,7 @@ else
 	started=yes
 	compose up -d --quiet-pull >/dev/null 2>&1 || { compose up -d; die "the stack did not start."; }
 	ok "Started the containers"
-	if [ "$external_idp" = yes ]; then
-		what=api
-	else
-		what=bootstrap
-	fi
-	printf '  Waiting for %s' "$what"
-	i=0
-	while :; do
-		if [ "$what" = bootstrap ]; then
-			state=$(compose ps -a --format '{{.State}} {{.ExitCode}}' bootstrap 2>/dev/null || true)
-			[ "$state" = "exited 0" ] && break
-		else
-			state=$(compose ps --format '{{.Health}}' api 2>/dev/null || true)
-			[ "$state" = healthy ] && break
-		fi
-		i=$((i + 5))
-		if [ "$i" -ge 600 ]; then
-			printf '\n'
-			compose logs --tail 30 "$what" >&2 || true
-			die "$what did not finish within 10 minutes; see the logs above and $DOCS/install/production/."
-		fi
-		printf '.'
-		sleep 5
-	done
-	printf '\n'
+	if [ "$external_idp" = yes ]; then wait_ready api; else wait_ready bootstrap; fi
 	ok "RuaLens is running."
 fi
 

@@ -322,10 +322,33 @@ jobs:
           ./install.sh --check --no-verify
           # Images built here have no published signature.
           if ./install.sh --check; then exit 1; fi
+      - name: Back up and restore
+        working-directory: ${{ runner.temp }}/rualens
+        run: |
+          marker() { docker compose exec -T postgres psql -U postgres -d rualens -tAc "$1"; }
+          marker "CREATE TABLE ci_marker (x text); INSERT INTO ci_marker VALUES ('backed up')"
+          for _ in 1 2 3; do ./install.sh --backup "$RUNNER_TEMP/backups" --keep 2; sleep 1; done
+          test "$(find "$RUNNER_TEMP/backups" -name 'rualens-backup-*.tar.gz' | wc -l)" -eq 2
+          backup=$(find "$RUNNER_TEMP/backups" -name 'rualens-backup-*.tar.gz' | sort | tail -n 1)
+          test "$(stat -c %a "$backup")" = 600
+          marker "UPDATE ci_marker SET x = 'changed'"
+          # Without a terminal and without --yes, nothing changes.
+          if ./install.sh --restore "$backup" </dev/null; then exit 1; fi
+          test "$(marker 'SELECT x FROM ci_marker')" = changed
+          ./install.sh --restore "$backup" --yes
+          test "$(marker 'SELECT x FROM ci_marker')" = "backed up"
+          # On a new server: an empty folder, without the stack's volumes.
+          docker compose down -v
+          sh "$RUNNER_TEMP/assets/install.sh" --restore "$backup" --dir "$RUNNER_TEMP/restored" --yes
+          cd "$RUNNER_TEMP/restored"
+          test "$(marker 'SELECT x FROM ci_marker')" = "backed up"
+          curl -fsS http://localhost:8080/api/v1/config >/dev/null
       - name: Logs
         if: failure()
-        working-directory: ${{ runner.temp }}/rualens
-        run: docker compose logs --tail 100 || true
+        run: |
+          for d in "$RUNNER_TEMP/restored" "$RUNNER_TEMP/rualens"; do
+            if [ -f "$d/.env" ]; then (cd "$d" && docker compose logs --tail 100) || true; break; fi
+          done
 
   workflows:
     needs: changes
