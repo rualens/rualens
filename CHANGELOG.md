@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-16
+
 ### Added
 
 - Each GitHub Release has the files of the `deploy` folder as `rualens-deploy-X.Y.Z.tar.gz`, with a `MANIFEST` of their SHA-256 checksums, and the install script, both signed with cosign keyless signing by the release workflow. `SECURITY.md` describes how to verify them.
@@ -299,7 +301,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Docker Compose stack with Caddy, PostgreSQL, Valkey and Zitadel.
 - Fixed top bar with organization breadcrumb switcher, search (Cmd/Ctrl+K) over pages, domains and reporters, and a user menu with theme (system, light, dark), language and sign out.
 
-[Unreleased]: https://github.com/rualens/rualens/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/rualens/rualens/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/rualens/rualens/releases/tag/v0.12.0
 [0.11.0]: https://github.com/rualens/rualens/releases/tag/v0.11.0
 [0.10.0]: https://github.com/rualens/rualens/releases/tag/v0.10.0
 [0.9.0]: https://github.com/rualens/rualens/releases/tag/v0.9.0
